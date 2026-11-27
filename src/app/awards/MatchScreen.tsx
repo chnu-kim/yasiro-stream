@@ -15,12 +15,13 @@ import { cardMedia, preloadUrl } from '@/lib/awards/media';
 import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, progress } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
+import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
 
-// 대결 화면(3차 시안 v1): 머리말(영문 줄 · 라운드 · 전체 진행 막대 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
-// + 되돌리기·처음으로(화면 아래 모서리, 모바일은 엄지 영역). 대결 중에는 nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer).
+// 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
+// + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 대결 중에는 nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer).
 export default function MatchScreen({
   run,
   byId,
@@ -101,6 +102,7 @@ export default function MatchScreen({
       img.src = url;
       img.decode().catch(() => {});
       imgs.push(img);
+      void measureBrightness(url);
     }
     preloaded.current = imgs;
   }, [run, byId]);
@@ -141,10 +143,6 @@ export default function MatchScreen({
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
           {label}
         </h2>
-        {/* 진행 표시는 하나: 라운드 아래 회색 가는 막대가 전체 진행이다. 글자는 화면 낭독기에만 */}
-        <div className={styles.bar} aria-hidden="true">
-          <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
-        </div>
         <p className={styles.srOnly}>
           {DIVISION_LABEL[run.division]} · {overallLabel(p.done, p.total)}
         </p>
@@ -181,7 +179,8 @@ export default function MatchScreen({
           onPick={() => pick(b.id)}
           onPlay={() => togglePlay(b.id)}
         />
-        <span className={styles.glow} aria-hidden="true" />
+        {/* 판마다 새로 붙여 가운데에서 시작한다(고른 쪽으로 기운 채 다음 판이 뜨지 않게) */}
+        <span key={match.pickIndex} className={styles.glow} aria-hidden="true" />
         <span className={styles.vs} aria-hidden="true" />
         {activeEntry !== null && activeClip?.kind === 'clip' && (
           <HighlightPlayer
@@ -199,6 +198,15 @@ export default function MatchScreen({
           <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기
         </button>
+        {/* 진행 표시는 하나: 아래 가운데 가는 막대 + 지금 판 번호 "9/15". 글자 설명은 머리말의 화면 낭독기용 줄 */}
+        <div className={styles.progress} aria-hidden="true">
+          <div className={styles.bar}>
+            <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
+          </div>
+          <span>
+            {Math.min(p.done + 1, p.total)}/{p.total}
+          </span>
+        </div>
         <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
           처음으로
         </button>

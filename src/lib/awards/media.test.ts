@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardMedia, highlightEmbedUrl, photoDateLabel, preloadUrl, stillChain, stillMedia } from "./media.ts";
+import { cardMedia, highlightEmbedUrl, photoCaption, photoDateLabel, preloadUrl, stillChain, stillMedia } from "./media.ts";
 import type { Vod } from "../games/types.ts";
 
 const POSTER = "https://nng-phinf.pstatic.net/x.png";
@@ -79,5 +79,10 @@ describe("stillChain · preloadUrl · photoDateLabel", () => {
   });
   it("photoDateLabel: MM.DD", () => {
     expect(photoDateLabel("2026-04-06")).toBe("04.06");
+  });
+  it("photoCaption: 첫 플레이와 같은 날이면 날짜를 뺀다", () => {
+    expect(photoCaption("2026-04-07", "2026-04-07")).toBe("그날 방송 장면");
+    expect(photoCaption("2026-04-07", "2026-03-01")).toBe("그날 방송 장면 · 04.07");
+    expect(photoCaption("2026-04-07", null)).toBe("그날 방송 장면 · 04.07");
   });
 });

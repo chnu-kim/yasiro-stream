@@ -190,7 +190,8 @@
   letter-spacing: 0.16em;
   margin-right: -0.16em;
   text-transform: uppercase;
-  color: rgba(168, 159, 142, 0.78);
+  /* 중성 회색(상아·금과 섞이지 않게, 3차 v1 심사 1-10) */
+  color: rgba(255, 255, 255, 0.42);
 }
 
 /* 라운드: 나눔명조 상아 단색(금박 그라데이션 없음) */
@@ -209,11 +210,22 @@
   outline: none;
 }
 
-/* 진행 표시는 이것 하나: 라운드 아래 회색 가는 막대 = 전체 진행(진행분만 상아 0.5, 금 없음) */
+/* 진행 표시는 이것 하나: 화면 아래 가운데(되돌리기·처음으로 사이) 가는 막대 + 작은 숫자 "9/15" = 전체 진행.
+   라운드 바로 아래에 두면 제목 밑줄로 읽혔다(3차 v1 심사 1-6). 진행분만 상아 0.5, 금 없음 */
+.progress {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.42);
+}
+
 .bar {
-  width: 120px;
+  width: 96px;
   height: 2px;
-  margin-top: 10px;
   border-radius: 1px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -252,8 +264,9 @@
   left: 50%;
   top: var(--ring-y);
   z-index: 2;
-  width: 200px;
-  height: 200px;
+  /* 틈(76px)보다 조금 크게: 200px이면 틈에서만 보여 세로 빛 기둥이 됐다(3차 v1 심사 1-7) */
+  width: 136px;
+  height: 136px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(236, 222, 186, 0.26), rgba(224, 200, 142, 0.08) 45%, transparent 70%);
   mix-blend-mode: screen;
@@ -332,7 +345,15 @@
   display: flex;
   flex-direction: column;
   /* 판마다 key로 다시 붙어 떠오른다. backwards: 끝난 뒤 transform이 남으면 카드 안 절대 위치 요소의 기준 상자가 바뀐다 */
-  animation: fadeUp var(--dur-base) var(--ease-out) backwards;
+  animation: cardIn var(--dur-base) var(--ease-out) backwards;
+}
+
+/* 새 판 등장: 0이 아니라 0.4에서 시작한다(투명에서 시작하면 카드가 없는 빈 무대 프레임이 생겼다, 3차 v1 심사 1-4) */
+@keyframes cardIn {
+  from {
+    opacity: 0.4;
+    transform: translateY(6px);
+  }
 }
 
 /* 그림 자리: 기본 테두리는 흰 0.07(중성). 금 테두리는 고른 카드에만. 가리켜도 들리지 않는다 */
@@ -399,34 +420,30 @@
   background: linear-gradient(180deg, rgba(255, 238, 205, 0.04), transparent 32%, transparent 62%, rgba(7, 7, 10, 0.28));
 }
 
+/* 그림 밝기 상한(--lift, 0.68~1): 원본 휘도로 정한다(AwardArt · lib/awards/brightness) */
 .artImg {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: brightness(var(--lift, 1));
+  transition: filter 0.3s ease;
 }
 
-/* 현장 사진: 위에 16:9로 폭 가득(기울이지 않음), 아래는 같은 사진을 아주 어둡게 흐려 채운다(진흙처럼 보이지 않게 밝기 0.2·채도 0.5) */
-.artFill {
-  position: absolute;
-  left: -30px;
-  top: -30px;
-  width: calc(100% + 60px);
-  height: calc(100% + 60px);
-  max-width: none;
-  object-fit: cover;
-  filter: blur(18px) brightness(0.2) saturate(0.5);
+/* 현장 사진(나): 거의 검은 면 위 세로 가운데에 16:9 한 장. 위아래 여백이 같은 액자 */
+.art[data-kind='photo'] {
+  background: #0b0a0e;
 }
 
 .artShot {
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
+  top: 50%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent);
-  mask-image: linear-gradient(180deg, #000 80%, transparent);
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 /* hqdefault(4:3)의 위아래 검은 띠는 16:9 틀에서 cover로 잘린다 */
@@ -435,48 +452,48 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  filter: brightness(var(--lift, 1));
+  transition: filter 0.3s ease;
 }
 
+/* 꼬리말: 사진 바로 아래(사진 설명). 카드 바닥에 두면 사진과 떨어져 떠 보였다 */
 .artCap {
   position: absolute;
   left: 14px;
-  bottom: 12px;
+  right: 14px;
+  top: calc(50% + var(--cw) * 9 / 32 + 10px);
   z-index: 1;
   font-size: 12px;
   line-height: 16px;
-  color: rgba(233, 226, 210, 0.55);
+  color: rgba(233, 226, 210, 0.5);
 }
 
-/* 그림 없음: 검은 면 + 위에서 떨어지는 옅은 빛 + 작은 링(안에 한 점) */
+/* 그림 없음(b2): 검은 면 + 위에서 떨어지는 아주 옅은 빛 + 명조 이름. 링·점·바닥 빛은 없다(링은 VS 하나) */
 .art[data-kind='none'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
   background:
-    radial-gradient(ellipse 34% 5% at 50% 86%, rgba(236, 224, 196, 0.06), transparent 100%),
-    radial-gradient(ellipse 58% 100% at 50% -12%, rgba(236, 224, 196, 0.08), rgba(236, 224, 196, 0.02) 55%, transparent 80%),
-    linear-gradient(180deg, #141318, #0c0b10);
+    radial-gradient(ellipse 60% 70% at 50% -10%, rgba(236, 224, 196, 0.06), transparent 75%),
+    linear-gradient(180deg, #131217, #0b0a0e);
 }
 
-.artRing {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 1px solid rgba(224, 200, 142, 0.38);
-  transform: translate(-50%, -50%);
-}
-
-.artRing::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: rgba(240, 228, 196, 0.7);
-  box-shadow: 0 0 10px rgba(240, 228, 196, 0.35);
-  transform: translate(-50%, -50%);
+.artTitle {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: rgba(233, 226, 210, 0.82);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* 이름: 카드 아래 한 번. 2줄 말줄임, 한 글자가 홀로 떨어지지 않게 balance */
@@ -504,7 +521,7 @@
   transition: color 0.24s ease;
 }
 
-/* 하이라이트 재생: 그림 왼쪽 위의 어두운 반투명 원 + 1px 선(금 아님). 누르는 면 44px */
+/* 하이라이트 재생: 그림 왼쪽 위의 어두운 반투명 모서리 둥근 사각(원 + 선이면 VS 링과 링이 셋이 됐다, 3차 v1 심사 1-11). 누르는 면 44px */
 .play {
   position: absolute;
   top: 10px;
@@ -515,9 +532,9 @@
   width: var(--tap);
   height: var(--tap);
   padding: 0;
-  border: 1px solid rgba(233, 226, 210, 0.32);
-  border-radius: 50%;
-  background: rgba(7, 7, 10, 0.55);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: rgba(7, 7, 10, 0.6);
   color: rgba(233, 226, 210, 0.85);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -529,13 +546,12 @@
 }
 
 .play svg {
-  /* 삼각형의 시각 중심을 원 가운데로 */
+  /* 삼각형의 시각 중심을 칸 가운데로 */
   margin-left: 2px;
 }
 
 .play:hover {
-  border-color: rgba(233, 226, 210, 0.6);
-  background: rgba(7, 7, 10, 0.72);
+  background: rgba(7, 7, 10, 0.8);
 }
 
 .play:focus-visible,
@@ -545,7 +561,7 @@
 }
 
 .play[aria-pressed='true'] {
-  border-color: rgba(233, 226, 210, 0.7);
+  background: rgba(233, 226, 210, 0.18);
 }
 
 /* 고른 순간(CHOSEN_MS): 고른 카드만 금 1px 테두리, 진 쪽은 그림만 흐리게(이름은 읽히게 0.5). 물체는 움직이지 않는다 */
@@ -661,10 +677,18 @@
   left: 0;
   right: 0;
   bottom: calc(8px + env(safe-area-inset-bottom));
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   pointer-events: none;
+}
+
+.tools > .toolBtn:first-child {
+  justify-self: start;
+}
+
+.tools > .toolBtn:last-child {
+  justify-self: end;
 }
 
 /* 되돌리기·처음으로: 위촉장의 취소와 같은 조용한 글자 버튼(밑줄 없이) */
@@ -697,16 +721,15 @@
   outline-offset: 2px;
 }
 
-/* 모바일 m1: 나란히(옆 여백 12, 틈 8). 블록은 Nav와 엄지 영역 사이 가운데, 되돌리기·처음으로는 아래 엄지 영역(누르는 면 56px).
-   링은 두 그림 아래 가장자리 이음매에 반쯤 걸친다(이름 줄 가운데에 두면 라디오 단추로 읽혔다, judge-2 5) */
+/* 모바일 m1: 나란히(옆 여백 12, 틈 8). 블록은 Nav 바로 아래부터(가운데 두면 위아래로 160px씩 비었다), 되돌리기·진행·처음으로는 아래 엄지 영역(누르는 면 56px).
+   카드는 3:4.4로 키운다(포스터는 양옆이 조금 잘린다). 작은 화면은 높이로 줄인다. 링·빛은 두지 않는다(아래 .vs, 3차 v1 심사 1-8) */
 @media (max-width: 640px) {
   .match {
     --gap: 8px;
     --cw: calc((100vw - 24px - var(--gap)) / 2);
-    --ch: calc(var(--cw) * 4 / 3);
-    --ring: 28px;
-    --ring-y: var(--ch);
-    padding: 12px 0 calc(56px + env(safe-area-inset-bottom));
+    --ch: min(calc(var(--cw) * 4.4 / 3), calc(100dvh - 330px));
+    justify-content: flex-start;
+    padding: 20px 0 calc(56px + env(safe-area-inset-bottom));
   }
 
   .matchKicker {
@@ -724,26 +747,32 @@
     margin-top: 22px;
   }
 
-  .glow {
-    width: 120px;
-    height: 120px;
+  /* 모바일은 링·빛을 두지 않는다. 틈이 8px라 링을 어디에 둬도 그림 위에 얹힌다:
+     그림 아래 모서리는 이름 줄 위 "가운데 단추"로 읽혔고(v1), 그림 높이 가운데는 포스터 제목 글자를 가로질렀다(v2 시험).
+     빛이 빠지면 링 속이 비어 원칙(빈 링은 지운다)에도 어긋난다. 두 카드 사이 어두운 이음매가 대결 축이다 */
+  .glow,
+  .vs {
+    display: none;
   }
 
-  /* 이음매의 링: 그림 모서리 위라 속을 반투명 어둠으로(불투명 원판이면 단추처럼 보였다) */
-  .vs {
-    background: radial-gradient(circle, rgba(240, 228, 196, 0.22), rgba(7, 7, 10, 0.55) 72%);
-    box-shadow: 0 0 14px rgba(224, 200, 142, 0.16);
+  .art[data-kind='none'] {
+    padding: 0 14px;
+  }
+
+  .artTitle {
+    font-size: 16px;
+  }
+
+  .artCap {
+    left: 8px;
+    right: 8px;
+    top: calc(50% + var(--cw) * 9 / 32 + 6px);
+    font-size: 11px;
   }
 
   .cardName {
     margin-top: 12px;
     font-size: 16px;
-  }
-
-  .artCap {
-    left: 10px;
-    bottom: 8px;
-    font-size: 11px;
   }
 
   .play {
@@ -767,6 +796,14 @@
 
   .toolBtn {
     min-height: 56px;
+  }
+
+  .progress {
+    gap: 8px;
+  }
+
+  .bar {
+    width: 64px;
   }
 }
 

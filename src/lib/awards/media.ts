@@ -43,6 +43,11 @@ export function photoDateLabel(date: string): string {
   return date.slice(5).replace("-", ".");
 }
 
+/** 현장 사진 꼬리말. 사진 날짜가 첫 플레이와 같으면 날짜를 뺀다(카드 아래 "첫 플레이 …"와 겹친다) */
+export function photoCaption(date: string, firstPlayed: string | null): string {
+  return date === firstPlayed ? "그날 방송 장면" : `그날 방송 장면 · ${photoDateLabel(date)}`;
+}
+
 /** 시작 시각이 적힌 다시보기(highlightVod)가 있으면 clip(정지 그림은 stillMedia), 없으면 stillMedia.
  *  시각이 없는 다시보기는 처음부터 틀지 않는다(여러 게임 방송이면 엉뚱한 장면) */
 export function cardMedia(entry: MediaSource): CardMedia {

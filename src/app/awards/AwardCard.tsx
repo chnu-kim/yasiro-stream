@@ -14,7 +14,7 @@ import styles from './awards.module.css';
 // 고르기는 꾹 누르기(HOLD_MS)다. 누르는 동안 그림 아래 막대가 차오르고 손을 떼거나 밖으로 벗어나면 취소된다. 새 판이 뜬 직후
 // ARM_MS 동안은 누르기를 받지 않는다(규칙은 lib/awards/hold). 키보드는 Enter·Space를 누르고 있는 동안이다. 보조기기의 활성화(포인터·키
 // 없이 오는 click, detail 0)는 바로 고른다.
-// 재생 버튼(그림 왼쪽 위의 어두운 반투명 원 + 1px 선)은 시작 시각이 적힌 다시보기(cardMedia의 clip)가 있을 때만 나온다. 영상은 MatchScreen의 HighlightPlayer가 연다.
+// 재생 버튼(그림 왼쪽 위의 어두운 반투명 둥근 사각, 원은 VS 링 하나만)은 시작 시각이 적힌 다시보기(cardMedia의 clip)가 있을 때만 나온다. 영상은 MatchScreen의 HighlightPlayer가 연다.
 export default function AwardCard({
   entry,
   matchKey,
