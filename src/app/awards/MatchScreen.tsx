@@ -11,14 +11,16 @@ import {
   RESTART_CONFIRM,
 } from '@/lib/awards/labels';
 import { CHOSEN_MS } from '@/lib/awards/hold';
-import { cardMedia } from '@/lib/awards/media';
+import { cardMedia, preloadUrl } from '@/lib/awards/media';
+import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, progress } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
 
-// 대결 화면: 진행 표시 + 두 카드(항상 가로 2열) + 되돌리기·처음으로.
+// 대결 화면(3차 시안 v1): 머리말(영문 줄 · 라운드 · 전체 진행 막대 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
+// + 되돌리기·처음으로(화면 아래 모서리, 모바일은 엄지 영역). 대결 중에는 nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer).
 export default function MatchScreen({
   run,
   byId,
@@ -84,6 +86,24 @@ export default function MatchScreen({
       onPick(id, pickIndex);
     }, CHOSEN_MS);
   };
+  // 다음 판 그림 미리 풀기: 지금 판의 두 결과 각각에서 다음에 뜰 후보의 정지 그림을 decode해 둔다(새 판이 뜰 때 그림이 늦게 차지 않게).
+  // 같은 주소·referrerPolicy라 카드의 <img>가 메모리 캐시를 쓴다. 다음 판까지 참조를 들고 있는다
+  const preloaded = useRef<HTMLImageElement[]>([]);
+  useEffect(() => {
+    const imgs: HTMLImageElement[] = [];
+    for (const id of upcomingIds(run)) {
+      const entry = byId.get(id);
+      const url = entry === undefined ? null : preloadUrl(entry);
+      if (url === null) continue;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.src = url;
+      img.decode().catch(() => {});
+      imgs.push(img);
+    }
+    preloaded.current = imgs;
+  }, [run, byId]);
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     setPlaying(null);
@@ -103,7 +123,7 @@ export default function MatchScreen({
   };
 
   return (
-    <div className={styles.wrap}>
+    <div className={styles.match} data-screen="match" data-nav-quiet="" data-hide-footer="">
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       <div className={styles.fromBlack} aria-hidden="true" />
       {card && (
@@ -117,77 +137,71 @@ export default function MatchScreen({
         </div>
       )}
       <header className={styles.matchHeader}>
-        <p className={styles.kicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
-        {/* 라운드 아래 금선이 곧 전체 진행 막대다(따로 한 줄을 차지하지 않는다) */}
-        <div className={styles.roundBlock}>
-          <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
-            {label}
-          </h2>
-          <div className={styles.bar} aria-hidden="true">
-            <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
-          </div>
+        <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
+        <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
+          {label}
+        </h2>
+        {/* 진행 표시는 하나: 라운드 아래 회색 가는 막대가 전체 진행이다. 글자는 화면 낭독기에만 */}
+        <div className={styles.bar} aria-hidden="true">
+          <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
         </div>
+        <p className={styles.srOnly}>
+          {DIVISION_LABEL[run.division]} · {overallLabel(p.done, p.total)}
+        </p>
+        <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
       </header>
       <p className={styles.srOnly} aria-live="polite">
         {matchAnnouncement(p, a.name, b.name)}
       </p>
 
-      {activeEntry !== null && activeClip?.kind === 'clip' && (
-        <HighlightPlayer
-          key={activeEntry.id}
-          name={activeEntry.name}
-          videoId={activeClip.videoId}
-          startSec={activeClip.startSec}
-          onClose={closePlayer}
+      <div
+        className={`${styles.versus} ${styles.versusIn}`}
+        data-chosen={chosen !== null || undefined}
+        data-playing={activeEntry !== null || undefined}
+      >
+        <AwardCard
+          entry={a}
+          matchKey={match.pickIndex}
+          state={cardState(a.id)}
+          playing={active === a.id}
+          playRef={(el) => {
+            playRefs.current[a.id] = el;
+          }}
+          onPick={() => pick(a.id)}
+          onPlay={() => togglePlay(a.id)}
         />
-      )}
-
-      {/* 안내·진행 줄, 카드, 되돌리기·처음으로가 같은 폭(카드열)을 쓴다 */}
-      <div className={styles.matchBody}>
-        <div className={styles.matchMeta}>
-          <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
-          <p className={styles.overall}>
-            {DIVISION_LABEL[run.division]} · <span className={styles.num}>{overallLabel(p.done, p.total)}</span>
-          </p>
-        </div>
-        <div className={`${styles.versus} ${styles.versusIn}`} data-chosen={chosen !== null || undefined}>
-          <span className={styles.spot} aria-hidden="true" />
-          <AwardCard
-            entry={a}
-            matchKey={match.pickIndex}
-            state={cardState(a.id)}
-            playing={active === a.id}
-            playRef={(el) => {
-              playRefs.current[a.id] = el;
-            }}
-            onPick={() => pick(a.id)}
-            onPlay={() => togglePlay(a.id)}
+        <AwardCard
+          entry={b}
+          matchKey={match.pickIndex}
+          state={cardState(b.id)}
+          playing={active === b.id}
+          playRef={(el) => {
+            playRefs.current[b.id] = el;
+          }}
+          onPick={() => pick(b.id)}
+          onPlay={() => togglePlay(b.id)}
+        />
+        <span className={styles.glow} aria-hidden="true" />
+        <span className={styles.vs} aria-hidden="true" />
+        {activeEntry !== null && activeClip?.kind === 'clip' && (
+          <HighlightPlayer
+            key={activeEntry.id}
+            name={activeEntry.name}
+            videoId={activeClip.videoId}
+            startSec={activeClip.startSec}
+            onClose={closePlayer}
           />
-          <span className={styles.vs} aria-hidden="true">
-            VS
-          </span>
-          <AwardCard
-            entry={b}
-            matchKey={match.pickIndex}
-            state={cardState(b.id)}
-            playing={active === b.id}
-            playRef={(el) => {
-              playRefs.current[b.id] = el;
-            }}
-            onPick={() => pick(b.id)}
-            onPlay={() => togglePlay(b.id)}
-          />
-        </div>
+        )}
+      </div>
 
-        <div className={styles.tools}>
-          <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} onClick={undo}>
-            <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
-            되돌리기
-          </button>
-          <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
-            처음으로
-          </button>
-        </div>
+      <div className={styles.tools}>
+        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} onClick={undo}>
+          <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
+          되돌리기
+        </button>
+        <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
+          처음으로
+        </button>
       </div>
 
       <dialog ref={confirmRef} className={`${styles.judgeDialog} ${styles.confirmDialog}`} aria-labelledby="restart-title">

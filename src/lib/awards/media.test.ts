@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardMedia, highlightEmbedUrl, stillMedia } from "./media.ts";
+import { cardMedia, highlightEmbedUrl, photoDateLabel, preloadUrl, stillChain, stillMedia } from "./media.ts";
 import type { Vod } from "../games/types.ts";
 
 const POSTER = "https://nng-phinf.pstatic.net/x.png";
@@ -62,5 +62,22 @@ describe("cardMedia: 하이라이트(clip)", () => {
   });
   it("highlightEmbedUrl", () => {
     expect(highlightEmbedUrl(ID, 5025)).toBe(`https://www.youtube-nocookie.com/embed/${ID}?start=5025&autoplay=1&playsinline=1&rel=0`);
+  });
+});
+
+describe("stillChain · preloadUrl · photoDateLabel", () => {
+  it("포스터 + 사진: 포스터 → 사진 → 그림 없음 순서", () => {
+    expect(stillChain({ name: "이름", posterUrl: POSTER, vods: [solo] }).map((m) => m.kind)).toEqual(["poster", "photo", "specimen"]);
+  });
+  it("그림이 없으면 specimen 하나", () => {
+    expect(stillChain({ name: "이름", vods: [] })).toEqual([{ kind: "specimen" }]);
+  });
+  it("preloadUrl: 첫 그림 주소, 없으면 null", () => {
+    expect(preloadUrl({ name: "이름", posterUrl: POSTER, vods: [solo] })).toBe(POSTER);
+    expect(preloadUrl({ name: "이름", vods: [solo] })).toBe("https://i.ytimg.com/vi/WAB1r0yczck/hqdefault.jpg");
+    expect(preloadUrl({ name: "이름", vods: [] })).toBeNull();
+  });
+  it("photoDateLabel: MM.DD", () => {
+    expect(photoDateLabel("2026-04-06")).toBe("04.06");
   });
 });

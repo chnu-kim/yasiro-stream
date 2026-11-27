@@ -17,9 +17,30 @@ type MediaSource = Pick<AwardEntry, "posterUrl" | "vods" | "name" | "originalTit
 
 /** 포스터 → 현장 사진(fieldPhoto) → 표본 라벨. /games Poster.tsx의 표시 순서와 같다 */
 export function stillMedia(entry: MediaSource): StillMedia {
-  if (entry.posterUrl !== undefined) return { kind: "poster", url: entry.posterUrl };
-  const photo = fieldPhoto(entry);
-  return photo === null ? { kind: "specimen" } : { kind: "photo", url: photo.thumbnailUrl, date: photo.date };
+  return stillChain(entry)[0];
+}
+
+/** 그릴 수 있는 정지 그림을 순서대로(포스터 → 현장 사진 → 그림 없음). 마지막은 늘 specimen이다.
+ *  어워즈 대결 카드(AwardArt)는 그림 읽기에 실패하면 다음 것으로 내려간다 */
+export function stillChain(entry: MediaSource): StillMedia[] {
+  const chain: StillMedia[] = [];
+  if (entry.posterUrl !== undefined) chain.push({ kind: "poster", url: entry.posterUrl });
+  // 포스터가 있어도 현장 사진을 뒤에 둔다(포스터 읽기 실패 때 쓴다). fieldPhoto는 포스터가 있으면 null이라 포스터를 빼고 묻는다
+  const photo = fieldPhoto({ ...entry, posterUrl: undefined });
+  if (photo !== null) chain.push({ kind: "photo", url: photo.thumbnailUrl, date: photo.date });
+  chain.push({ kind: "specimen" });
+  return chain;
+}
+
+/** 다음 판을 위해 미리 풀어 둘 그림 주소(정지 그림의 첫째). 그림이 없으면 null */
+export function preloadUrl(entry: MediaSource): string | null {
+  const first = stillMedia(entry);
+  return first.kind === "specimen" ? null : first.url;
+}
+
+/** 현장 사진 꼬리말 날짜 "MM.DD"(/games 표본 라벨과 같은 표기) */
+export function photoDateLabel(date: string): string {
+  return date.slice(5).replace("-", ".");
 }
 
 /** 시작 시각이 적힌 다시보기(highlightVod)가 있으면 clip(정지 그림은 stillMedia), 없으면 stillMedia.

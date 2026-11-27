@@ -21,3 +21,11 @@
     padding-top: var(--space-6);
   }
 }
+
+/* 대결 화면(MatchScreen data-screen="match"): 한 화면 높이를 대결이 차지한다. 위아래 여백은 대결 화면이 정하고,
+   위에서 내려오는 넓은 조명은 끈다(빛은 VS 링 뒤 한 점뿐, 3차 시안) */
+.page:has([data-screen='match']) {
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--gala-bg);
+}
