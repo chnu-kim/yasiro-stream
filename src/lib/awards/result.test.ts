@@ -18,8 +18,8 @@ describe("resultFrame", () => {
     expect(f.posterW).toBe(Math.round(f.posterH * POSTER_ASPECT));
     expect(f.kickerBottom).toBe(f.posterTop - 18);
     expect(f.bodyTop).toBe(f.posterTop + f.posterH + 24);
-    // 아래: 글자 덩어리 + 40px(알림 줄 자리) 안에 꼭 맞는다
-    expect(Math.abs(f.bodyTop + desk.bodyH + 40 - desk.height)).toBeLessThanOrEqual(1);
+    // 아래: 글자 덩어리 + 54px(알림 줄 자리 + 아래 여백) 안에 꼭 맞는다
+    expect(Math.abs(f.bodyTop + desk.bodyH + 54 - desk.height)).toBeLessThanOrEqual(1);
     // 위: 트로피 꼭대기가 nav 아래 6px
     const ringTop = f.posterTop + f.posterH / 2 - f.ringR;
     expect(ringTop - f.trophyH * (1 - TROPHY_SINK) - 6).toBeCloseTo(64, 0);
@@ -43,7 +43,7 @@ describe("resultFrame", () => {
     const f = resultFrame(input);
     expect(f.posterH).toBe(Math.round(0.56 * 1400));
     const above = f.posterTop - 64 - (6 + 84 * (1 - TROPHY_SINK) + (f.ringR - f.posterH / 2));
-    const below = 1400 - (f.bodyTop + 230 + 40);
+    const below = 1400 - (f.bodyTop + 230 + 54);
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1.5);
   });
 
@@ -51,26 +51,64 @@ describe("resultFrame", () => {
     const input = { width: 390, height: 844, navH: 56, bodyH: 280, kickerW: 150 };
     const f = resultFrame(input);
     expect(f.compact).toBe(true);
-    expect(f.trophyH).toBe(64);
+    expect(f.trophyH).toBe(72);
     expect(f.ringR * 2).toBeLessThanOrEqual(390 - 12 + 1);
     expect(f.kickerBottom).toBe(f.posterTop - 14);
     expect(kickerClearance(input, 12, 14)).toBeGreaterThanOrEqual(12 - 0.5);
   });
 
-  it("낮은 데스크톱(높이 720 이하): 트로피 64px·띄움을 줄여 포스터에 높이를 준다", () => {
-    const input = { width: 1366, height: 640, navH: 64, bodyH: 180, kickerW: 182 };
+  it("낮은 데스크톱(높이 720 이하): 트로피 72px·띄움을 줄여 포스터에 높이를 준다", () => {
+    const input = { width: 1366, height: 640, navH: 64, bodyH: 140, kickerW: 182 };
     const f = resultFrame(input);
     expect(f.compact).toBe(false);
-    expect(f.trophyH).toBe(64);
-    expect(f.kickerBottom).toBe(f.posterTop - 16);
-    expect(f.bodyTop).toBe(f.posterTop + f.posterH + 18);
-    expect(f.posterH).toBeGreaterThan(190);
-    expect(kickerClearance(input, 14, 16)).toBeGreaterThanOrEqual(14 - 0.5);
+    expect(f.trophyH).toBe(72);
+    expect(f.kickerBottom).toBe(f.posterTop - 14);
+    expect(f.bodyTop).toBe(f.posterTop + f.posterH + 16);
+    // 1366×640에서 포스터 높이 36% 이상(결과 3차 심사 1의 5)
+    expect(f.posterH / 640).toBeGreaterThanOrEqual(0.36);
+    expect(kickerClearance(input, 14, 14)).toBeGreaterThanOrEqual(12 - 0.5);
   });
 
   it("아주 낮은 화면은 포스터 하한", () => {
     const f = resultFrame({ width: 1366, height: 400, navH: 64, bodyH: 260, kickerW: 190 });
     expect(f.posterH).toBe(MIN_POSTER);
+  });
+
+  describe("그림 없는 우승작(name)", () => {
+    const name = { w: 360, h: 63 };
+    const input = { ...desk, bodyH: 180, name };
+
+    it("링이 이름 상자 모서리와 머리말 양 끝을 감싼다(16px 이상)", () => {
+      const f = resultFrame(input);
+      const center = f.posterTop + f.posterH / 2;
+      expect(f.bodyTop).toBe(center - Math.round(63 / 2));
+      expect(f.ringR - Math.hypot(180, 31.5)).toBeGreaterThanOrEqual(16 - 0.5);
+      expect(f.ringR - Math.hypot(190 / 2, 31.5 + 18 + 14)).toBeGreaterThanOrEqual(16 - 0.5);
+      expect(f.kickerBottom).toBe(f.bodyTop - 18);
+    });
+
+    it("무대 크기(포스터 높이)는 그림이 있을 때와 같다", () => {
+      const withImage = resultFrame({ ...desk, bodyH: 180 });
+      expect(resultFrame(input).posterH).toBe(withImage.posterH);
+    });
+
+    it("트로피 → 링 → 글자 덩어리를 세로 가운데에 둔다", () => {
+      const f = resultFrame(input);
+      const ringTop = f.posterTop + f.posterH / 2 - f.ringR;
+      const above = ringTop - f.trophyH * (1 - TROPHY_SINK) - 6 - 64;
+      const below = 764 - (f.bodyTop + 180 + 54);
+      expect(Math.abs(above - below)).toBeLessThanOrEqual(1.5);
+    });
+
+    it("짧은 이름·짧은 머리말은 머리말 줄 위 띄움으로 정한다", () => {
+      const f = resultFrame({ ...input, kickerW: 0, name: { w: 40, h: 63 } });
+      expect(f.ringR).toBeCloseTo(31.5 + 18 + 14 + 16);
+    });
+
+    it("모바일: 링이 화면 양옆 안", () => {
+      const f = resultFrame({ width: 390, height: 844, navH: 56, bodyH: 200, kickerW: 150, name: { w: 400, h: 80 } });
+      expect(f.ringR).toBe(390 / 2 - 6);
+    });
   });
 });
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { stillMedia } from '@/lib/awards/media';
 import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
@@ -41,9 +42,14 @@ export default function AwardsStage({
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
     const it = orbitItems([hero], 1)[0];
-    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url) };
+    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(hero).kind === 'photo' };
   }, [hero]);
-  const items = useMemo(() => orbitItems(entries, MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) })), [entries]);
+  // 결과 장면: 우승작은 벽에 걸지 않는다(주인공이 벽에 한 번 더 나왔다, 결과 3차 심사 1의 6)
+  const heroId = hero?.id;
+  const items = useMemo(
+    () => orbitItems(heroId === undefined ? entries : entries.filter((e) => e.id !== heroId), MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) })),
+    [entries, heroId],
+  );
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);

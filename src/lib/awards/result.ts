@@ -14,11 +14,14 @@ export interface ResultFrameInput {
   bodyH: number;
   /** 머리말(영문 부문 라벨) 글자 폭. 링이 머리말 양 끝을 지나가지 않게 링을 키운다 */
   kickerW: number;
+  /** 그림 없는 우승작: 이름 글자 상자(폭·높이). 있으면 링이 포스터 대신 머리말과 이름을 감싼다(원칙 10, 결과 3차 심사 1) */
+  name?: { w: number; h: number };
 }
 
 /** 모든 값은 무대 맨 위 기준 CSS px */
 export interface ResultFrame {
   compact: boolean;
+  /** 포스터 자리. 그림 없는 우승작은 무대 크기(카메라 거리)를 정하는 보이지 않는 자리이고, 가운데가 링 중심이다 */
   posterTop: number;
   posterH: number;
   posterW: number;
@@ -44,10 +47,12 @@ export const SHORT_MAX = 720;
 export const TROPHY_SINK = 0.08;
 
 const LAYOUT = {
-  // trophyH: 리포트 3-3 남은 문제 5(64px은 첨탑 장식으로 읽힘 → 80~96 / 모바일 64). ringToKicker: 링과 글자 사이 12~16px 이상
-  wide: { trophyH: 84, topGap: 6, ringToKicker: 16, kicker: 14, kickerToPoster: 18, posterToBody: 24, bottom: 40, maxFrac: 0.56, side: 24 },
-  short: { trophyH: 64, topGap: 4, ringToKicker: 14, kicker: 14, kickerToPoster: 16, posterToBody: 18, bottom: 36, maxFrac: 0.56, side: 24 },
-  compact: { trophyH: 64, topGap: 6, ringToKicker: 12, kicker: 12, kickerToPoster: 14, posterToBody: 20, bottom: 44, maxFrac: 0.5, side: 6 },
+  // trophyH: 리포트 3-3 남은 문제 5(64px은 첨탑 장식으로 읽힘 → 80~96), 결과 3차 심사 1의 9(64px은 숟가락 → 모바일·낮은 화면 72).
+  // ringToKicker: 링과 글자 사이 12~16px 이상. bottom: 버튼 아래 알림 줄(28px) + 그 아래 24px 이상(심사 1의 8)
+  wide: { trophyH: 84, topGap: 6, ringToKicker: 16, kicker: 14, kickerToPoster: 18, posterToBody: 24, bottom: 54, maxFrac: 0.56, side: 24 },
+  // 낮은 데스크톱은 띄움을 2px씩 줄여 1366×640 포스터 높이 36%를 맞춘다(알림 글자 아래 여백은 26px 남는다)
+  short: { trophyH: 72, topGap: 4, ringToKicker: 12, kicker: 14, kickerToPoster: 14, posterToBody: 16, bottom: 48, maxFrac: 0.56, side: 24 },
+  compact: { trophyH: 72, topGap: 6, ringToKicker: 12, kicker: 12, kickerToPoster: 14, posterToBody: 20, bottom: 56, maxFrac: 0.5, side: 6 },
 } as const;
 
 export function resultFrame(input: ResultFrameInput): ResultFrame {
@@ -69,6 +74,7 @@ export function resultFrame(input: ResultFrameInput): ResultFrame {
   f = fit(f.h);
   f = fit(f.h);
   const posterH = Math.round(f.h);
+  if (input.name !== undefined) return nameFrame(input, input.name, c, compact, posterH);
   // 남는 높이는 덩어리 위아래로 반씩(세로 가운데)
   const posterTop = Math.round(input.navH + Math.max(0, f.avail - posterH) / 2 + f.crown);
   return {
@@ -80,6 +86,30 @@ export function resultFrame(input: ResultFrameInput): ResultFrame {
     trophyH: c.trophyH,
     kickerBottom: posterTop - c.kickerToPoster,
     bodyTop: posterTop + posterH + c.posterToBody,
+  };
+}
+
+/** 그림 없는 우승작: 링 꼭대기 트로피 → 링 안 머리말 → 링 가운데 이름 → 목록 → 버튼. 링은 이름(과 머리말 양 끝)을 감싸는 만큼만.
+ *  무대 크기(카메라 거리)는 그림이 있을 때와 같은 포스터 높이(posterH)로 두어 벽·단이 그대로 보이고, 그 보이지 않는 포스터의 가운데가 링 중심이다 */
+function nameFrame(input: ResultFrameInput, name: { w: number; h: number }, c: (typeof LAYOUT)[keyof typeof LAYOUT], compact: boolean, posterH: number): ResultFrame {
+  const above = c.kickerToPoster + c.kicker; // 이름 윗변 → 머리말 윗변
+  const ringR = Math.min(
+    Math.max(Math.hypot(name.w / 2, name.h / 2), Math.hypot(input.kickerW / 2, name.h / 2 + above), name.h / 2 + above) + c.ringToKicker,
+    input.width / 2 - c.side,
+  );
+  const crown = c.topGap + c.trophyH * (1 - TROPHY_SINK); // nav 아래 → 링 꼭대기
+  const total = crown + ringR - name.h / 2 + input.bodyH + c.bottom;
+  const center = Math.round(input.navH + Math.max(0, input.height - input.navH - total) / 2 + crown + ringR);
+  const bodyTop = center - Math.round(name.h / 2);
+  return {
+    compact,
+    posterTop: center - posterH / 2,
+    posterH,
+    posterW: Math.round(posterH * POSTER_ASPECT),
+    ringR,
+    trophyH: c.trophyH,
+    kickerBottom: bodyTop - c.kickerToPoster,
+    bodyTop,
   };
 }
 

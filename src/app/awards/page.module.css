@@ -29,3 +29,10 @@
   padding-bottom: 0;
   background: var(--gala-bg);
 }
+
+/* 결과 무대(ResultScreen data-result): 무대 한 장면이 화면 전체다. 아래 여백이 있으면 스크롤해 웹 페이지로 무너졌고,
+   모바일은 위 여백(space-6)과 무대의 끌어올림(space-8)이 어긋나 화면 아래에 바탕색 띠가 생겼다(결과 3차 심사 1의 3) */
+.page:has([data-result]) {
+  padding-top: 0;
+  padding-bottom: 0;
+}

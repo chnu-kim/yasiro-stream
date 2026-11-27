@@ -36,11 +36,24 @@ export function lumaStats(rgba: ArrayLike<number>): LumaStats | null {
   return { mean: sum / ys.length, top: topSum / (ys.length - topFrom) };
 }
 
-/** 그림에 곱할 밝기: clamp(min(64/mean, 180/top), 0.68, 1). 어두운 그림은 1(올리지 않는다), 못 쟀으면 LIFT_UNKNOWN */
-export function artBrightness(stats: LumaStats | null): number {
-  if (stats === null) return LIFT_UNKNOWN;
-  const byMean = stats.mean > 0 ? MEAN_TARGET / stats.mean : 1;
-  const byTop = stats.top > 0 ? TOP_TARGET / stats.top : 1;
+/** 밝기 목표(평균·상위 10%·하한) */
+export interface BrightnessTargets {
+  mean: number;
+  top: number;
+  min: number;
+}
+
+/** 대결 카드·데스크톱 결과 무대 */
+export const CARD_TARGETS: BrightnessTargets = { mean: MEAN_TARGET, top: TOP_TARGET, min: LIFT_MIN };
+/** 모바일 결과 무대: 그림 하나가 화면의 큰 몫이라(390×844에서 약 1/4) 그림 밝기가 곧 화면 밝기다.
+ *  화면 목표(평균 25 이하, 상위 10% 120 이하, 결과 3차 심사 1)에 맞춰 목표와 하한을 낮춘다 */
+export const COMPACT_HERO_TARGETS: BrightnessTargets = { mean: 48, top: 120, min: 0.5 };
+
+/** 그림에 곱할 밝기: clamp(min(mean목표/mean, top목표/top), 하한, 1). 어두운 그림은 1(올리지 않는다), 못 쟀으면 하한(기본 LIFT_UNKNOWN) */
+export function artBrightness(stats: LumaStats | null, targets: BrightnessTargets = CARD_TARGETS): number {
+  if (stats === null) return targets.min;
+  const byMean = stats.mean > 0 ? targets.mean / stats.mean : 1;
+  const byTop = stats.top > 0 ? targets.top / stats.top : 1;
   const v = Math.min(byMean, byTop);
-  return Math.round(Math.min(1, Math.max(LIFT_MIN, v)) * 1000) / 1000;
+  return Math.round(Math.min(1, Math.max(targets.min, v)) * 1000) / 1000;
 }

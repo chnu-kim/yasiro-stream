@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { FastForward, Pause, Play } from 'lucide-react';
 import { rankingsHref } from '@/lib/awards/entries';
 import { DIVISION_AWARD, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
+import { photoCaption, stillMedia } from '@/lib/awards/media';
 import { orbitItems } from '@/lib/awards/orbit';
 import { restRows, resultFrame, type ResultFrame } from '@/lib/awards/result';
 import { placements } from '@/lib/awards/tournament';
@@ -17,6 +18,8 @@ import styles from './awards.module.css';
 // 그 아래 준우승·3위 1px 선 목록과 테두리 버튼. 배치는 lib/awards/result resultFrame 하나가 정하고 무대(카메라)와 글자가 같이 따른다.
 // 월드컵을 여러 판 하므로 짧게: 포스터 공개 0.2~1.1초, 이름 1.1초, 버튼 1.7초. 아무 데나 누르거나 아무 키나 누르면 바로 끝 모습.
 // 동작 줄이기면 처음부터 끝 모습. 모두의 집계는 순위 페이지가 맡고, 제출 상태는 버튼 아래 한 줄(성공은 잠깐, 실패는 남는다).
+// v2(결과 3차 심사 1): 현장 사진은 3:4 칸 가운데 16:9 액자 + 꼬리말, 그림이 없으면 링이 이름을 감싼다, 데스크톱 목록은 한 줄,
+// nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer, 한 장면이라 스크롤하지 않는다).
 const CUES: Record<StageIntro, { name: number; cta: number }> = {
   full: { name: 1.1, cta: 1.7 },
   short: { name: 1.1, cta: 1.7 },
@@ -24,6 +27,14 @@ const CUES: Record<StageIntro, { name: number; cta: number }> = {
 };
 /** 이 글자 수를 넘는 이름은 한 단계 작게(두 줄이 되어도 덩어리가 무겁지 않게) */
 const LONG_NAME = 12;
+
+/** 요소 안 글자 줄 중 가장 긴 줄의 폭(px). 줄을 못 재면 상자 폭 */
+function textWidth(el: HTMLElement): number {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const widths = Array.from(range.getClientRects(), (r) => r.width);
+  return widths.length > 0 ? Math.ceil(Math.max(...widths)) : el.offsetWidth;
+}
 
 export default function ResultScreen({
   run,
@@ -84,17 +95,22 @@ export default function ResultScreen({
 
   // 그림 없는 우승작(또는 그림을 못 읽음): 포스터 자리에 빛만 남고 이름은 그 빛 가운데로
   const [hasImage, setHasImage] = useState(() => orbitItems([winner], 1).length > 0);
+  // 현장 사진 우승작: 3:4 칸 가운데 16:9 액자(무대) + 바로 아래 꼬리말(대결 카드와 같은 규칙·문구)
+  const still = stillMedia(winner);
+  const caption = hasImage && still.kind === 'photo' ? photoCaption(still.date, winner.firstPlayed) : null;
 
   // 배치: 무대 크기 + 글자 덩어리 높이 → 포스터 자리. 무대(카메라)와 글자가 같은 값을 쓴다
   const sectionRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const kickerRef = useRef<HTMLSpanElement>(null);
+  const nameRef = useRef<HTMLParagraphElement>(null);
   const [frame, setFrame] = useState<ResultFrame | null>(null);
   useLayoutEffect(() => {
     const section = sectionRef.current;
     const body = bodyRef.current;
     const kicker = kickerRef.current;
-    if (section === null || body === null || kicker === null) return;
+    const name = nameRef.current;
+    if (section === null || body === null || kicker === null || name === null) return;
     const measure = () => {
       const r = section.getBoundingClientRect();
       const navH = parseFloat(getComputedStyle(section).getPropertyValue('--nav-h')) || 64;
@@ -104,6 +120,8 @@ export default function ResultScreen({
         navH: Math.max(0, navH - Math.max(0, r.top + window.scrollY)),
         bodyH: body.offsetHeight,
         kickerW: kicker.offsetWidth,
+        // 그림이 없으면 링이 이름을 감싼다. 폭은 글자 줄 중 가장 긴 줄(두 줄로 접힌 이름은 상자가 max-width만큼 넓다)
+        ...(hasImage ? {} : { name: { w: textWidth(name), h: name.offsetHeight } }),
       });
       setFrame((prev) => (prev !== null && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
@@ -112,8 +130,9 @@ export default function ResultScreen({
     ro.observe(section);
     ro.observe(body);
     ro.observe(kicker);
+    ro.observe(name);
     return () => ro.disconnect();
-  }, []);
+  }, [hasImage]);
 
   const vars = (frame === null
     ? {}
@@ -136,6 +155,8 @@ export default function ResultScreen({
       data-playing={!finished || undefined}
       data-finished={finished || undefined}
       data-noimage={!hasImage || undefined}
+      data-nav-quiet=""
+      data-hide-footer=""
       onPointerDown={finished ? undefined : skip}
       style={vars}
     >
@@ -170,9 +191,15 @@ export default function ResultScreen({
         <span ref={kickerRef}>{DIVISION_AWARD[run.division]}</span>
       </p>
 
+      {caption !== null && (
+        <p className={styles.resultCaption} data-show={elapsed >= cues.name || undefined}>
+          {caption}
+        </p>
+      )}
+
       {/* 포스터 아래에 붙는 글자 덩어리. 높이를 재서 포스터 크기를 정하므로 숨겨도 자리는 차지한다(opacity) */}
       <div ref={bodyRef} className={styles.resultBody} data-ready={frame !== null || undefined}>
-        <p className={styles.resultName} data-show={elapsed >= cues.name || undefined} data-long={winner.name.length > LONG_NAME || undefined}>
+        <p ref={nameRef} className={styles.resultName} data-show={elapsed >= cues.name || undefined} data-long={winner.name.length > LONG_NAME || undefined}>
           {winner.name}
         </p>
         <div className={styles.resultMore} data-show={finished || undefined} inert={!finished}>

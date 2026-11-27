@@ -436,8 +436,8 @@
 
 /* ─── Nav 의식 모드(2차 리포트 P0-3): 어워즈 화면에서 nav가 제목 다음으로 밝지 않게 ───
    글자·로고·햄버거 0.5(현재 메뉴 0.62), 마름모·치지직 알약의 금 → 회색 선(흰 0.32·0.14). 가리킨 항목은 1로,
-   키보드 포커스가 nav에 들어오면(:focus-within) 모두 되돌린다. 지금은 data-nav-quiet를 단 순위 화면에만 건다
-   (다른 어워즈 화면은 각 시안에서 붙인다. data-ceremony는 nav를 띄우는 용도라 섞지 않는다) */
+   키보드 포커스가 nav에 들어오면(:focus-within) 모두 되돌린다. data-nav-quiet는 순위·대결·결과 화면이 단다
+   (입장 화면은 아직 없다. data-ceremony는 nav를 띄우는 용도라 섞지 않는다) */
 :global(:root:has([data-nav-quiet])) .nav:not(:focus-within) :is(.logo, .link, .account, .live, .hamburgerBtn) {
   opacity: 0.5;
   transition: opacity var(--dur-fast);

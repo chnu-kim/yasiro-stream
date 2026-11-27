@@ -1194,6 +1194,11 @@
   overflow: hidden;
 }
 
+/* 결과 무대는 .page 위 여백이 0이라(page.module.css) 끌어올리지 않는다 */
+.ceremony[data-result] {
+  margin-top: 0;
+}
+
 .stageCanvas,
 .stageFallback {
   position: absolute;
@@ -2096,6 +2101,32 @@
   opacity: 1;
 }
 
+/* 연출 중에는 링과 함께(0.3초) 나온다. 0초에 글자가 먼저 있으면 "꺼진 화면이 켜짐"으로 읽혔다(결과 3차 심사 1의 10) */
+.ceremony[data-playing] .resultKicker[data-show] {
+  transition-delay: 0.3s;
+}
+
+/* 현장 사진 꼬리말: 무대의 16:9 액자(3:4 칸 가운데) 바로 아래. 대결 카드 .artCap과 같은 문구·색 */
+.resultCaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--poster-mid, 44vh) + var(--poster-w, 200px) * 9 / 32 + 10px);
+  z-index: 3;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(233, 226, 210, 0.5);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s var(--ease-out);
+}
+
+.resultCaption[data-show] {
+  opacity: 1;
+}
+
 .resultBody {
   position: absolute;
   left: 0;
@@ -2113,23 +2144,52 @@
   visibility: hidden;
 }
 
-/* 글자 뒤 그늘: 단 아래 반사·금선이 이름·목록 뒤를 지나지 않게(빛이 아니라 어둠만 더한다) */
+/* 글자 뒤 그늘: 단 아래 반사·금선이 이름·목록 뒤를 지나지 않게(빛이 아니라 어둠만 더한다).
+   위끝은 포스터 밑변에서 140px에 걸쳐 녹인다(64px이면 벽과 이름 아래가 포스터 밑변에서 두 장으로 갈려 보였다, 결과 3차 심사 1의 3·6) */
 .resultBody::before {
   content: '';
   position: absolute;
   left: 50%;
-  top: -20px;
+  top: -24px;
   z-index: -1;
   width: 100vw;
   height: 100vh;
   transform: translateX(-50%);
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.66) 64px, rgba(0, 0, 0, 0.8));
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0),
+    rgba(0, 0, 0, 0.3) 50px,
+    rgba(0, 0, 0, 0.62) 100px,
+    rgba(0, 0, 0, 0.78) 140px,
+    rgba(0, 0, 0, 0.86) 260px
+  );
   pointer-events: none;
 }
 
-/* 그림 없는 우승작: 포스터 자리에 빛만 남고 이름은 그 빛 가운데(링 허리 아래)로 */
-.ceremony[data-noimage] .resultBody {
-  top: calc(var(--poster-mid, 44vh) + 16px);
+/* 그림 없는 우승작: 이름이 링 가운데(lib/awards/result nameFrame). 링이 이름을 감싸도록 이름 폭을 줄여 두 줄로,
+   그늘은 이름 아래부터(링 안은 빛 그대로) */
+.ceremony[data-noimage] .resultName {
+  max-width: min(9em, 100%);
+  /* 포스터가 없으니 이름이 주인공: 한 단계 크게(링이 이름 크기를 따른다) */
+  font-size: clamp(44px, min(4.2vw, 8vh), 72px);
+}
+
+.ceremony[data-noimage] .resultName[data-long] {
+  font-size: clamp(36px, min(3.2vw, 6.4vh), 54px);
+}
+
+@media (max-width: 640px) {
+  .ceremony[data-noimage] .resultName {
+    font-size: 36px;
+  }
+
+  .ceremony[data-noimage] .resultName[data-long] {
+    font-size: 28px;
+  }
+}
+
+.ceremony[data-noimage] .resultBody::before {
+  top: 50%;
 }
 
 .resultName {
@@ -2289,9 +2349,11 @@
   animation: noteFade 0.6s ease 2.4s forwards;
 }
 
-.resultNote[data-kind='failed'] {
-  color: var(--gala-text);
+.resultNote {
+  font-weight: 400;
 }
+
+/* 실패도 회색(경고처럼 밝으면 버튼과 다퉜다, 결과 3차 심사 1의 9). 다시 보내기 글자 버튼만 상아 */
 
 .resultRetry {
   padding: 4px 6px;
@@ -2309,21 +2371,49 @@
   outline-offset: 2px;
 }
 
-/* 결과 화면은 레터박스가 없어 연출 조작이 처음부터 nav 아래 오른쪽(모바일도. 아래 버튼과 겹치지 않게) */
+/* 결과 화면은 레터박스가 없어 연출 조작이 처음부터 nav 아래 오른쪽(모바일도. 아래 버튼과 겹치지 않게).
+   테두리·아이콘은 회색: 금 원이면 화면에 링이 둘이 된다(결과 3차 심사 1의 4) */
 .ceremony[data-result] .stageControl,
 .ceremony[data-result][data-finished] .stageControl {
   top: calc(var(--nav-h) + 12px);
   bottom: auto;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(233, 226, 210, 0.62);
+}
+
+/* 데스크톱: 준우승·3위를 한 줄로("준우승 A │ 공동 3위 B · C"). 두 줄 목록 높이만큼 포스터를 키운다(결과 3차 심사 1의 7) */
+@media (min-width: 641px) {
+  .resultRest {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+    max-width: 100%;
+    margin-top: 16px;
+    border-top: 0;
+  }
+
+  .resultRest li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 2px 20px;
+    border-bottom: 0;
+  }
+
+  .resultRest li + li {
+    border-left: 1px solid rgba(233, 226, 210, 0.14);
+  }
+
+  .resultRestLabel {
+    text-align: left;
+  }
 }
 
 /* 낮은 데스크톱(lib/awards/result SHORT_MAX와 같은 기준): 목록·버튼 사이를 줄여 포스터에 높이를 준다 */
 @media (min-width: 641px) and (max-height: 720px) {
   .resultRest {
-    margin-top: 14px;
-  }
-
-  .resultRest li {
-    padding: 5px 4px;
+    margin-top: 12px;
   }
 
   .resultActions {

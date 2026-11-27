@@ -20,14 +20,16 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { coverCrop } from '@/lib/awards/orbit';
-import { artBrightness, lumaStats } from '@/lib/awards/brightness';
+import { coverCrop, photoWindow } from '@/lib/awards/orbit';
+import { artBrightness, CARD_TARGETS, COMPACT_HERO_TARGETS, lumaStats, type BrightnessTargets } from '@/lib/awards/brightness';
 import { resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
 
 export interface StageItem {
   id: string;
   /** 텍스처 주소(stageTextureUrl을 거친 값) */
   url: string;
+  /** 현장 사진(유튜브 썸네일). 결과 장면은 3:4 칸을 채우지 않고 가운데 16:9 액자로 둔다(대결 카드와 같은 규칙) */
+  photo?: boolean;
 }
 
 export type StageIntro = 'full' | 'short' | 'none';
@@ -131,6 +133,10 @@ const BRIGHTNESS = {
 };
 
 const PRELOAD_MAX_MS = 2500;
+/** 결과 장면: 우승작 그림은 주인공이라 벽보다 오래(이 시간까지) 기다린 뒤 연출을 시작한다 */
+const HERO_WAIT_MS = 4500;
+/** 우승작 그림이 연출 뒤에 도착하면 이 시간(초)에 걸쳐 나타난다 */
+const HERO_LATE_FADE = 0.6;
 const STEPS = 8;
 const STAGE_TOP = 1.6;
 /** 트로피(glb, 높이 3.19m)를 무대 크기(약 6.6)에 맞추는 배율 */
@@ -155,7 +161,8 @@ const FOV_WIDE = 34;
 const HERO_SCALE = 1.45;
 /** 포스터 면의 z(트로피 자리보다 조금 앞). 빛줄기는 그 뒤로 지나가 포스터가 가린다(그림 위에 빛이 더해지지 않게) */
 const HERO_Z = 0.4;
-const HERO_BEAM_Z = HERO_Z - 0.7;
+// 1.4: 빔 원뿔은 아래로 갈수록 넓어져(바닥에서 반지름 약 0.9) 0.7 뒤에 두면 앞면이 포스터 앞으로 나와 그림 위에 세모로 비쳤다(결과 3차 심사 1의 1)
+const HERO_BEAM_Z = HERO_Z - 1.4;
 /** 결과 링이 남기는 각도: 위 반원 남짓. 끝(붓끝)이 포스터 허리에서 사라진다 */
 const HERO_ARC_SPAN = Math.PI * 1.04;
 /** 포스터 공개(흑백 ×0.55 → 색·적응형 밝기)가 시작하는 시각과 길이. 이름(HTML)은 1.1초(ResultScreen CUES) */
@@ -169,6 +176,13 @@ const HERO_LIFT_FALLBACK = 0.85;
 const HERO_BEAMS = { narrow: 0.3, wash: 0.4, back: 0.5, compact: 0.55 };
 /** 공개 뒤 벽 흐름 배율(거의 멈춤) */
 const HERO_WALL_DRIFT = 0.06;
+/** 공개 뒤 벽 밝기 배율 */
+const HERO_WALL_DIM = 0.5;
+/** 공개 뒤 벽 흐림(밉맵 LOD 치우침, 1 = 반 해상도) */
+const HERO_WALL_BLUR = 2.5;
+/** 결과 장면 빛줄기 위끝: 트로피 꼭대기 위 이 px에서 끊긴다(빔이 nav까지 올라가 nav가 무대 일부로 보였다). 그 아래 FADE px에 걸쳐 차오른다 */
+const HERO_BEAM_TOP_PX = 40;
+const HERO_BEAM_FADE_PX = 90;
 
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
 const smooth = (a: number, b: number, x: number) => {
@@ -196,7 +210,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // 데스크톱은 배율 1 화면에서도 1.5배로 그려 줄인다(슈퍼샘플링): MSAA는 윤곽만 다듬고 무광 금 위의 가는 하이라이트
   // (기둥 나선·깃 구슬) 반짝임은 못 다듬었다(11-27 "안티앨리어싱이 없는 것 같다"). 정지 장면 위주라 비용(픽셀 약 2.25배)을 감당한다
   const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(compact ? Math.min(dpr, 1.5) : Math.min(Math.max(dpr, 1.5), 2));
+  // 결과 장면은 2배: 링 꼭대기의 작은 트로피(72~84px) 윤곽이 계단으로 보였다(결과 3차 심사 1의 5·9). 트로피만 따로 그리는 대신
+  // 거의 멈춘 장면이라 화면 전체를 2배로 그린다
+  renderer.setPixelRatio(opts.hero !== undefined ? 2 : compact ? Math.min(dpr, 1.5) : Math.min(Math.max(dpr, 1.5), 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = BRIGHTNESS.exposure;
   // 불투명 검정: 페이지 배경의 CSS 조명이 비치지 않게. --gala-bg(#0F0C09)를 넣으면 후처리(OutputPass)를 거치며 갈색으로 떠서 검정을 쓴다
@@ -228,6 +244,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   // ── 재질 ──
   const marble = track(new THREE.MeshPhysicalMaterial({ color: 0x0b0907, metalness: 0.2, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.1 }));
+  // 결과 장면: 단 계단 모서리마다 조명판이 비쳐 글자 아래에 가로 줄무늬가 생겼다(결과 3차 심사 1의 3, 모바일 '밴딩'). 반사를 줄인다
+  if (opts.hero !== undefined) marble.envMapIntensity = 0.25;
   /** 빛을 내는 선(단상 금선·빛기둥·헤일로). 색 배율로 켜고 끈다 */
   const glow = () => track(new THREE.MeshBasicMaterial({ color: 0x000000, fog: true }));
 
@@ -239,9 +257,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     scene.add(mirror);
     disposables.push({ dispose: () => mirror.dispose() });
   }
+  // 결과 장면은 바닥이 빛을 받지 않는 거의 검은 막(위 조명이 단 앞 바닥을 밝혀 글자 아래에 수평 경계가 생겼다, 결과 3차 심사 1의 2·3)
   const floorTint = new THREE.Mesh(
     floorGeo,
-    track(new THREE.MeshStandardMaterial({ color: 0x0a0807, roughness: 0.5, metalness: 0.2, transparent: true, opacity: compact ? 1 : 0.82 })),
+    track(
+      opts.hero !== undefined
+        ? new THREE.MeshBasicMaterial({ color: 0x050403, transparent: !compact, opacity: compact ? 1 : 0.9 })
+        : new THREE.MeshStandardMaterial({ color: 0x0a0807, roughness: 0.5, metalness: 0.2, transparent: true, opacity: compact ? 1 : 0.82 }),
+    ),
   );
   floorTint.rotation.x = -Math.PI / 2;
   floorTint.position.y = 0.002;
@@ -390,14 +413,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   }
   scene.add(wall);
   // 포스터는 거의 흑백(따뜻한 회색)으로 물러나 있다가, 올리면(호버) 원래 색으로 돌아온다
+  /** 벽 포스터 흐림(밉맵 LOD 치우침). 결과 장면은 공개 뒤 올려 벽 포스터 제목 글자가 읽히지 않게 한다(결과 3차 심사 1의 6) */
+  const wallBlur = { value: 0 };
   for (const w of wallTiles) {
     const sat = { value: BRIGHTNESS.wallSat };
     w.sat = sat;
     w.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uSat = sat;
-      sh.fragmentShader = 'uniform float uSat;\n' + sh.fragmentShader.replace(
+      sh.uniforms.uBlur = wallBlur;
+      sh.fragmentShader = 'uniform float uSat;\nuniform float uBlur;\n' + sh.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);',
+        '#ifdef USE_MAP\n  diffuseColor *= texture2D(map, vMapUv, uBlur);\n#endif\n  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);',
       );
     };
     w.mat.customProgramCacheKey = () => 'wall-sat';
@@ -425,11 +451,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   /** 적응형 밝기(lib/awards/brightness). 그림을 읽으면 잰다 */
   let heroLift = HERO_LIFT_FALLBACK;
   let heroShadow: THREE.Mesh | null = null;
+  const heroPhoto = opts.hero?.photo === true;
   if (heroMode) {
-    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroH)), heroMat);
+    // 현장 사진은 3:4 칸 가운데 16:9 액자(대결 카드와 같은 규칙). 칸은 거의 검은 면(빛을 받지 않는 재질: 위 조명이 칸을 회색으로 띄우지 않게)
+    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroPhoto ? (heroW * 9) / 16 : heroH)), heroMat);
     face.position.z = 0.03;
-    // 뒤판: 검은 돌(빛줄기·벽이 그림 가장자리로 비치지 않게)
-    const backing = new THREE.Mesh(track(new THREE.BoxGeometry(heroW, heroH, 0.05)), stoneBlack);
+    // 뒤판: 검은 돌(빛줄기·벽이 그림 가장자리로 비치지 않게). 사진 칸은 #0b0a0e 면(대결 카드 사진 칸과 같은 색)
+    const backing = new THREE.Mesh(
+      track(new THREE.BoxGeometry(heroW, heroH, 0.05)),
+      heroPhoto ? track(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b0a0e) })) : stoneBlack,
+    );
     hero.add(backing, face);
     hero.position.set(0, heroY, HERO_Z);
     hero.visible = opts.hero !== null;
@@ -637,6 +668,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     for (const r of rims) r.target.position.copy(trophyAim);
     poolSpot.position.set(0, 21, HERO_Z + 1.2);
     poolSpot.target.position.set(0, STAGE_TOP, HERO_Z + 0.9);
+    const beamTop = trophy.position.y + f.trophyH * k + HERO_BEAM_TOP_PX * k;
+    for (const b of beams) {
+      (b.mat.uniforms.topCut as { value: number }).value = beamTop;
+      (b.mat.uniforms.topFade as { value: number }).value = HERO_BEAM_FADE_PX * k;
+    }
   }
 
   /** 시각 t의 카메라 자리. 정면에서 한 번 짧게 다가가 4.4초에 멈춘다(글자는 그 뒤). 짧은 연출·완성 장면은 처음부터 최종 자리 */
@@ -658,6 +694,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const hoveredRow = hovered >= 0 ? wallTiles[hovered].row : -1;
     // 결과 장면: 포스터가 공개되면 벽은 거의 멈춘다(흐름·숨 쉬기 모두)
     const still = heroMode ? smooth(HERO_AT, HERO_AT + 1.5, t) : 0;
+    wallBlur.value = HERO_WALL_BLUR * still;
     const flow = 1 - (1 - HERO_WALL_DRIFT) * still;
     for (let r = 0; r < wallRows; r++) {
       const d = rowDrift[r];
@@ -690,7 +727,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       // (결과 장면은 포스터 뒤를 더 비운다)
       const center = (heroMode ? 0.45 : 0.62) + (heroMode ? 0.55 : 0.38) * smooth(1.5, 3.2, centerDist);
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
-      const level = on * edge * BRIGHTNESS.wallMax * center * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
+      // 결과 장면은 공개 뒤 벽을 HERO_WALL_DIM배로(벽 포스터 제목이 읽혀 오래 보면 피곤했다, 결과 3차 심사 1의 6)
+      const dim = 1 - (1 - HERO_WALL_DIM) * still;
+      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
@@ -750,8 +789,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const at = intro === 'none' ? -99 : HERO_AT;
     const reveal = smooth(at, at + HERO_REVEAL, t);
     heroSat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * reveal;
-    heroMat.color.setScalar(heroLift * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal));
-    if (!heroMat.map) heroMat.color.multiplyScalar(0.15);
+    // 그림이 늦게 오면(연출 시계가 이미 출발) 그때부터 HERO_LATE_FADE초에 걸쳐 나타난다. 오기 전에는 그리지 않는다(검은 뒤판만):
+    // 지도 없는 재질 색이 회색 판으로 보였다(v2 캡처, dev 중계가 느릴 때)
+    const late = heroArrivedAt === null ? 0 : heroArrivedAt <= 0 ? 1 : smooth(heroArrivedAt, heroArrivedAt + HERO_LATE_FADE, t);
+    // heroLift는 감마 휘도(0~255)로 정한 배율이라 선형 재질 색에는 2.2제곱으로 곱한다(그대로 곱하면 0.5가 화면에서 약 0.73로 약했다)
+    heroMat.color.setScalar(Math.pow(heroLift, 2.2) * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal) * late);
   }
 
   function applyLights(t: number) {
@@ -950,6 +992,20 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     pending -= 1;
     if (pending === 0) void begin();
   };
+  /** 우승작 그림이 도착한 무대 시각(초). null = 아직, 0 이하 = 연출 시계 출발 전에 도착 */
+  let heroArrivedAt: number | null = null;
+  /** 결과 장면에서 우승작 그림을 기다리는 중(벽 기다림 PRELOAD_MAX_MS가 지나도 연출을 미룬다) */
+  let heroWaiting = opts.hero ? true : false;
+  const heroSettled = () => {
+    heroWaiting = false;
+    settled();
+    if (wantBegin) void begin();
+  };
+  let wantBegin = false;
+  const beginAfterPreload = () => {
+    if (heroWaiting) wantBegin = true;
+    else void begin();
+  };
   items.forEach((item, i) => {
     loader.load(
       item.url,
@@ -983,24 +1039,21 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         const img = tex.image as { width?: number; height?: number };
-        const c = coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
+        // 포스터는 3:4 칸을 채우고(cover), 현장 사진은 가운데 16:9 창(hqdefault 위아래 검은 띠와 둘레 테두리 줄을 뺀다)을 16:9 액자에
+        const c = heroPhoto ? photoWindow(img.width ?? 0, img.height ?? 0) : coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
         tex.repeat.set(c.repeatX, c.repeatY);
         tex.offset.set(c.offsetX, c.offsetY);
-        // 유튜브 hqdefault(4:3)는 16:9 영상 위아래에 검은 띠가 있다: 가운데 16:9만 보고 자른다(리포트 P1-2)
-        const heroItem = opts.hero!;
-        if (/ytimg\.com\/vi\/[^/]+\/hqdefault/.test(heroItem.url) && img.width && img.height) {
-          const inner = Math.min(1, (img.width * 9) / 16 / img.height);
-          const cc = coverCrop(img.width, img.width * (9 / 16), TILE_W / TILE_H);
-          tex.repeat.set(cc.repeatX, cc.repeatY * inner);
-          tex.offset.set(cc.offsetX, (1 - inner) / 2 + cc.offsetY * inner);
-        }
         tex.anisotropy = 8;
         renderer.initTexture(tex);
         heroMat.map = tex;
         heroMat.needsUpdate = true;
-        heroLift = measureLift(tex.image as CanvasImageSource);
+        // 모바일은 그림이 화면의 큰 몫이라 목표를 낮춘다(결과 3차 심사 1의 8). 화면에 보이는 부분(창)만 잰다
+        heroLift = measureLift(tex.image as CanvasImageSource, compact ? COMPACT_HERO_TARGETS : CARD_TARGETS, c);
         disposables.push(tex);
-        settled();
+        // 멈춤·동작 줄이기 중이면 바로(서서히 나타날 프레임이 없다)
+        heroArrivedAt = started && !reduced && !paused ? lastT : 0;
+        if (started && (reduced || paused)) renderStill();
+        heroSettled();
       },
       undefined,
       () => {
@@ -1008,7 +1061,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         hero.visible = false;
         if (heroShadow) heroShadow.visible = false;
         opts.onHeroImage?.(false);
-        settled();
+        heroSettled();
       },
     );
   }
@@ -1069,7 +1122,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   document.addEventListener('visibilitychange', resume);
 
   resize();
-  const preloadTimer = window.setTimeout(() => void begin(), PRELOAD_MAX_MS);
+  const preloadTimer = window.setTimeout(beginAfterPreload, PRELOAD_MAX_MS);
+  const heroTimer = window.setTimeout(() => {
+    heroWaiting = false;
+    if (wantBegin) void begin();
+  }, HERO_WAIT_MS);
   if (pending === 0) void begin();
 
   return {
@@ -1130,6 +1187,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       disposed = true;
       cancelAnimationFrame(frame);
       window.clearTimeout(preloadTimer);
+      window.clearTimeout(heroTimer);
       ro.disconnect();
       io.disconnect();
       document.removeEventListener('visibilitychange', resume);
@@ -1150,7 +1208,8 @@ function beamMaterial(color: number, alpha: number): THREE.ShaderMaterial {
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { color: { value: new THREE.Color(color) }, strength: { value: 0 }, alpha: { value: alpha }, time: { value: 0 } },
+    // topCut: 이 높이(world y) 위는 그리지 않는다(결과 장면, 기본은 끊지 않음). topFade 길이에 걸쳐 차오른다
+    uniforms: { color: { value: new THREE.Color(color) }, strength: { value: 0 }, alpha: { value: alpha }, time: { value: 0 }, topCut: { value: 1e4 }, topFade: { value: 1 } },
     vertexShader: /* glsl */ `
       varying float vY;
       varying vec3 vN;
@@ -1170,6 +1229,8 @@ function beamMaterial(color: number, alpha: number): THREE.ShaderMaterial {
       uniform float strength;
       uniform float alpha;
       uniform float time;
+      uniform float topCut;
+      uniform float topFade;
       varying float vY;
       varying vec3 vN;
       varying vec3 vV;
@@ -1186,7 +1247,8 @@ function beamMaterial(color: number, alpha: number): THREE.ShaderMaterial {
         float floorFade = smoothstep(0.0, 2.5, vW.y);
         vec3 q = vW * 0.35 + vec3(0.0, time * 0.25, time * 0.1);
         float grain = 0.65 + 0.35 * (0.5 * n(q) + 0.3 * n(q * 2.1) + 0.2 * n(q * 4.3));
-        gl_FragColor = vec4(color, alpha * edge * along * floorFade * grain * strength);
+        float top = 1.0 - smoothstep(topCut - topFade, topCut, vW.y);
+        gl_FragColor = vec4(color, alpha * edge * along * floorFade * grain * strength * top);
       }`,
   });
 }
@@ -1249,15 +1311,17 @@ function aimBeam(beam: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, tmp: 
 
 /** 우승작 그림의 적응형 밝기(lib/awards/brightness, 대결 카드와 같은 식). 텍스처는 같은 출처 중계·CORS 주소라 화소를 읽을 수 있다.
  *  못 읽으면(교차 출처 오염 등) HERO_LIFT_FALLBACK */
-function measureLift(img: CanvasImageSource): number {
+function measureLift(img: CanvasImageSource, targets: BrightnessTargets, win: { repeatX: number; repeatY: number; offsetX: number; offsetY: number }): number {
   try {
     const c = document.createElement('canvas');
     c.width = 36;
     c.height = 48;
     const g = c.getContext('2d', { willReadFrequently: true });
     if (g === null) return HERO_LIFT_FALLBACK;
-    g.drawImage(img, 0, 0, 36, 48);
-    return artBrightness(lumaStats(g.getImageData(0, 0, 36, 48).data));
+    const { width, height } = img as { width: number; height: number };
+    // 텍스처 offset.y는 아래에서 잰다(flipY). 창이 가운데라 위아래가 같아 그대로 쓴다
+    g.drawImage(img, win.offsetX * width, win.offsetY * height, win.repeatX * width, win.repeatY * height, 0, 0, 36, 48);
+    return artBrightness(lumaStats(g.getImageData(0, 0, 36, 48).data), targets);
   } catch {
     return HERO_LIFT_FALLBACK;
   }

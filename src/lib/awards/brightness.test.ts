@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artBrightness, LIFT_MIN, LIFT_UNKNOWN, lumaStats } from "./brightness.ts";
+import { artBrightness, COMPACT_HERO_TARGETS, LIFT_MIN, LIFT_UNKNOWN, lumaStats } from "./brightness.ts";
 
 const px = (...rgba: number[][]) => rgba.flat();
 
@@ -46,5 +46,11 @@ describe("artBrightness", () => {
   });
   it("못 쟀으면 LIFT_UNKNOWN", () => {
     expect(artBrightness(null)).toBe(LIFT_UNKNOWN);
+  });
+  it("모바일 결과 무대 목표: 더 낮게, 하한 0.5", () => {
+    expect(artBrightness({ mean: 60, top: 150 }, COMPACT_HERO_TARGETS)).toBe(0.8);
+    expect(artBrightness({ mean: 200, top: 255 }, COMPACT_HERO_TARGETS)).toBe(0.5);
+    expect(artBrightness(null, COMPACT_HERO_TARGETS)).toBe(0.5);
+    expect(artBrightness({ mean: 40, top: 100 }, COMPACT_HERO_TARGETS)).toBe(1);
   });
 });

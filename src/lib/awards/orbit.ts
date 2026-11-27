@@ -33,6 +33,20 @@ export function stageTextureUrl(url: string): string {
   return isChzzkPosterUrl(url) ? `/api/awards/poster?u=${encodeURIComponent(url)}&v=2` : url;
 }
 
+/** 현장 사진 둘레를 더 자르는 비율(한쪽). 유튜브 썸네일은 16:9 안쪽에도 흰·회색 테두리 줄이 있다(결과 3차 심사 1) */
+export const PHOTO_TRIM = 0.06;
+
+/** 현장 사진(유튜브 썸네일)의 16:9 창: 4:3 hqdefault는 위아래 검은 띠를 빼고, 넓은 그림은 양옆을 잘라 가운데 16:9를 고른 뒤
+ *  둘레를 trim씩 더 잘라 낸다(비율은 16:9 그대로). 결과 무대가 사진을 3:4 칸 가운데 16:9 액자로 둘 때 쓴다(대결 카드와 같은 규칙) */
+export function photoWindow(width: number, height: number, trim = PHOTO_TRIM): { repeatX: number; repeatY: number; offsetX: number; offsetY: number } {
+  const aspect = width / height;
+  const known = aspect > 0 && Number.isFinite(aspect);
+  const cx = known && aspect > 16 / 9 ? (16 / 9) / aspect : 1;
+  const cy = known && aspect < 16 / 9 ? aspect / (16 / 9) : 1;
+  const keep = 1 - 2 * trim;
+  return { repeatX: cx * keep, repeatY: cy * keep, offsetX: (1 - cx) / 2 + cx * trim, offsetY: (1 - cy) / 2 + cy * trim };
+}
+
 /** 그림을 targetAspect(가로/세로) 칸에 object-fit: cover로 채우는 텍스처 repeat·offset(UV 0~1). 넘치는 쪽을 가운데 기준으로 자른다 */
 export function coverCrop(width: number, height: number, targetAspect: number): { repeatX: number; repeatY: number; offsetX: number; offsetY: number } {
   const aspect = width / height;
