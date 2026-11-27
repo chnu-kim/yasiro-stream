@@ -1586,6 +1586,10 @@
   overflow: visible;
 }
 
+.confirmDialog {
+  width: min(440px, calc(100% - 32px));
+}
+
 .judgeDialog::backdrop {
   background: rgba(8, 6, 4, 0.72);
   backdrop-filter: blur(4px);
@@ -1784,6 +1788,39 @@
 .judgeToggle:has(input:disabled) {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* "처음으로" 확인: 위촉장 카드에 문장 하나 + 버튼 둘 */
+.confirmText {
+  font-size: var(--fs-lg);
+  line-height: 1.6;
+  color: var(--gala-text);
+  word-break: keep-all;
+}
+
+.confirmGo {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--gala-gold);
+  color: var(--gala-gold-hi);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.confirmGo:hover {
+  background: rgba(200, 169, 107, 0.12);
+}
+
+.confirmGo:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .judgeActions {

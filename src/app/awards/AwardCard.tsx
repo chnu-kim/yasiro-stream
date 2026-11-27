@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
 import { Play } from 'lucide-react';
 import Poster from '../games/Poster';
-import { formatDate } from '@/lib/games/query';
 import { armed, HOLD_MS, isHoldKey } from '@/lib/awards/hold';
+import { firstPlayedLabel } from '@/lib/awards/labels';
 import { cardMedia } from '@/lib/awards/media';
 import type { AwardEntry } from '@/lib/awards/types';
 import styles from './awards.module.css';
@@ -119,7 +119,7 @@ export default function AwardCard({
             {entry.name}
             <span className={styles.srOnly}> 고르기</span>
           </span>
-          <span className={styles.cardDate}>{formatDate(entry.firstPlayed)}</span>
+          <span className={styles.cardDate}>{firstPlayedLabel(entry.firstPlayed)}</span>
         </span>
       </button>
       {media.kind === 'clip' && (

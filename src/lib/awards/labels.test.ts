@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { firstPlayedLabel, overallLabel, RESTART_CONFIRM } from "./labels.ts";
 import { CATEGORY_CARD, CEREMONY_EYEBROW, ceremonyLines, DIVISION_AWARD, JUDGE_SEAT_LABEL, fitText, JUDGE_TITLE, RESULTS_LINK_LABEL, CONFIRM_START_LABEL, START_LABEL, PAGE_TITLE, RANKINGS_PAGE_TITLE, matchAnnouncement, placementLabel, progressLabel, resultSummary, sizeLabel, thirdPlaceNote } from "./labels.ts";
 import { sizeOptions } from "./options.ts";
 import type { Placement, Progress } from "./types.ts";
@@ -46,10 +47,28 @@ describe("placementLabel", () => {
   });
 });
 
+describe("대결 화면 문구", () => {
+  it("누적 진행은 몇 판 중 몇 판", () => {
+    expect(overallLabel(0, 15)).toBe("15판 중 0판");
+    expect(overallLabel(7, 511)).toBe("511판 중 7판");
+  });
+  it("카드 날짜는 첫 플레이", () => {
+    expect(firstPlayedLabel("2026-06-16")).toBe("첫 플레이 2026.06.16");
+    expect(firstPlayedLabel(null)).toBe("날짜 기록 없음");
+  });
+  it("처음으로 확인", () => {
+    expect(RESTART_CONFIRM).toEqual({
+      text: "지금까지 고른 게 모두 사라져요. 처음으로 돌아갈까요?",
+      confirm: "처음으로",
+      cancel: "계속 고르기",
+    });
+  });
+});
+
 describe("페이지 제목", () => {
   it("어워즈·순위 페이지", () => {
     expect(PAGE_TITLE).toBe("2026 야시로 게임 어워즈");
-    expect(RANKINGS_PAGE_TITLE).toBe("게임 어워즈 집계 순위");
+    expect(RANKINGS_PAGE_TITLE).toBe("모두의 심사 결과");
   });
   it("부문 상 이름", () => {
     expect(DIVISION_AWARD).toEqual({ alltime: "Best Game of All Time", "2026": "Best Game of 2026" });
@@ -64,7 +83,7 @@ describe("입장 화면 문구", () => {
     expect([START_LABEL, CONFIRM_START_LABEL, RESULTS_LINK_LABEL, JUDGE_TITLE]).toEqual([
       "심사 시작하기",
       "시작하기",
-      "지금까지의 심사 결과",
+      "모두의 심사 결과",
       "2026 야시로 게임 어워즈 심사위원",
     ]);
   });

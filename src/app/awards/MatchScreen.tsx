@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
-import { CATEGORY_CARD, DIVISION_AWARD, matchAnnouncement, PAGE_TITLE, progressLabel } from '@/lib/awards/labels';
+import {
+  CATEGORY_CARD,
+  DIVISION_AWARD,
+  matchAnnouncement,
+  overallLabel,
+  PAGE_TITLE,
+  progressLabel,
+  RESTART_CONFIRM,
+} from '@/lib/awards/labels';
 import { CHOSEN_MS } from '@/lib/awards/hold';
 import { cardMedia } from '@/lib/awards/media';
 import { currentMatch, progress } from '@/lib/awards/tournament';
@@ -81,11 +89,17 @@ export default function MatchScreen({
     setPlaying(null);
     onUndo();
   };
+  // 처음으로: 고른 게 있으면 페이지 안 확인 대화상자(위촉장과 같은 모양)를 연다. 브라우저 기본 confirm은 무대와 어긋난다
+  const confirmRef = useRef<HTMLDialogElement>(null);
+  const doRestart = () => {
+    confirmRef.current?.close();
+    setPlaying(null);
+    onRestart();
+  };
   const restart = () => {
-    if (run.picks.length === 0 || window.confirm('진행 중인 대진을 그만두고 처음으로 돌아갈까요?')) {
-      setPlaying(null);
-      onRestart();
-    }
+    if (run.picks.length === 0) return doRestart();
+    setPlaying(null);
+    confirmRef.current?.showModal();
   };
 
   return (
@@ -133,7 +147,7 @@ export default function MatchScreen({
         <div className={styles.matchMeta}>
           <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
           <p className={styles.overall}>
-            {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
+            {DIVISION_LABEL[run.division]} · <span className={styles.num}>{overallLabel(p.done, p.total)}</span>
           </p>
         </div>
         <div className={`${styles.versus} ${styles.versusIn}`} data-chosen={chosen !== null || undefined}>
@@ -175,6 +189,22 @@ export default function MatchScreen({
           </button>
         </div>
       </div>
+
+      <dialog ref={confirmRef} className={`${styles.judgeDialog} ${styles.confirmDialog}`} aria-labelledby="restart-title">
+        <div className={styles.judgeCard}>
+          <p id="restart-title" className={styles.confirmText}>
+            {RESTART_CONFIRM.text}
+          </p>
+          <div className={styles.judgeActions}>
+            <button type="button" className={styles.judgeCancel} autoFocus onClick={() => confirmRef.current?.close()}>
+              {RESTART_CONFIRM.cancel}
+            </button>
+            <button type="button" className={styles.confirmGo} onClick={doRestart}>
+              {RESTART_CONFIRM.confirm}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }
