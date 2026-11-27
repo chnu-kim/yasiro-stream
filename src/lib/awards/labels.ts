@@ -30,6 +30,13 @@ export function overallLabel(done: number, total: number): string {
   return `${total}판 중 ${done}판`;
 }
 
+/** 대결 화면 아래 진행 줄(막대 + "7/15"). 숫자와 막대는 같은 기준(지금 판)이다: 7번째 판이면 "7/15"이고 막대도 7/15만큼 찬다.
+ *  3차에서 숫자는 지금 판, 막대는 끝낸 판이라 한 칸 어긋났다. 끝난 상태(done = total)는 total에 멈춘다 */
+export function matchMeter(done: number, total: number): { text: string; fraction: number } {
+  const n = Math.min(done + 1, total);
+  return { text: `${n}/${total}`, fraction: total > 0 ? n / total : 0 };
+}
+
 /** 대결 카드 이름 아래 날짜: "첫 플레이 2026.06.16"(/games와 같은 말). 날짜가 없으면 "날짜 기록 없음" */
 export function firstPlayedLabel(iso: string | null): string {
   return iso === null ? "날짜 기록 없음" : `첫 플레이 ${iso.replaceAll("-", ".")}`;

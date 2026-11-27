@@ -5,6 +5,7 @@ import {
   CATEGORY_CARD,
   DIVISION_AWARD,
   matchAnnouncement,
+  matchMeter,
   overallLabel,
   PAGE_TITLE,
   progressLabel,
@@ -42,6 +43,7 @@ export default function MatchScreen({
   const a = byId.get(match.a)!;
   const b = byId.get(match.b)!;
   const label = progressLabel(p);
+  const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
   const [card, setCard] = useState(() => run.picks.length === 0);
@@ -198,14 +200,12 @@ export default function MatchScreen({
           <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기
         </button>
-        {/* 진행 표시는 하나: 아래 가운데 가는 막대 + 지금 판 번호 "9/15". 글자 설명은 머리말의 화면 낭독기용 줄 */}
+        {/* 진행 표시는 하나: 아래 가운데 가는 막대 + 지금 판 번호 "9/15"(둘 다 지금 판 기준, labels.ts matchMeter). 글자 설명은 머리말의 화면 낭독기용 줄 */}
         <div className={styles.progress} aria-hidden="true">
           <div className={styles.bar}>
-            <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
+            <div className={styles.barFill} style={{ width: `${meter.fraction * 100}%` }} />
           </div>
-          <span>
-            {Math.min(p.done + 1, p.total)}/{p.total}
-          </span>
+          <span>{meter.text}</span>
         </div>
         <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
           처음으로
