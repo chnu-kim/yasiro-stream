@@ -36,8 +36,8 @@ export default function AwardsStage({
   hero?: AwardEntry;
   /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 무대는 포스터를 이 자리에 맞춘다 */
   heroFrame?: ResultFrame | null;
-  /** 우승작 그림을 못 읽었을 때 */
-  onHeroImage?: (ok: boolean) => void;
+  /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
+  onHeroImage?: (ok: boolean, at?: number) => void;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -77,7 +77,7 @@ export default function AwardsStage({
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           compact: window.matchMedia('(max-width: 640px)').matches,
           onReady: () => readyRef.current(),
-          onHeroImage: (ok) => heroImageRef.current?.(ok),
+          onHeroImage: (ok, at) => heroImageRef.current?.(ok, at),
           heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
         });
@@ -85,6 +85,7 @@ export default function AwardsStage({
       .catch(() => {
         if (disposed) return;
         setFailed(true);
+        heroImageRef.current?.(false);
         readyRef.current();
       });
     return () => {

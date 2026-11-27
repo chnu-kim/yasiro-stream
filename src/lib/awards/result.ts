@@ -16,7 +16,18 @@ export interface ResultFrameInput {
   kickerW: number;
   /** 그림 없는 우승작: 이름 글자 상자(폭·높이). 있으면 링이 포스터 대신 머리말과 이름을 감싼다(원칙 10, 결과 3차 심사 1) */
   name?: { w: number; h: number };
+  /** 현장 사진 우승작: 사진 가로:세로(orbit PHOTO_ASPECT)와 칸 모양. 'frame' = 3:4 칸 가운데 액자(기본), 'wide' = 칸 자체를 사진 비율로(폭 = 포스터 폭 × WIDE_PHOTO_SCALE) */
+  photo?: { aspect: number; cell: PhotoCell };
 }
+
+/** 현장 사진 우승작의 칸 모양(결과 3차 6-2의 1, 사용자 결정 대기). 기본은 지금 안(3:4 칸 + 가운데 액자) */
+export type PhotoCell = "frame" | "wide";
+export const PHOTO_CELL: PhotoCell = "frame";
+/** 'wide' 칸 폭 = 3:4 포스터 폭 × 이 값 */
+export const WIDE_PHOTO_SCALE = 1.4;
+/** 결과 링이 남기는 각도(위 반원 남짓, createStage가 그린다). 양 끝이 링 중심 높이보다 RING_END_DROP × 반지름만큼 아래에서 끝난다 */
+export const RESULT_ARC_SPAN = Math.PI * 1.04;
+export const RING_END_DROP = Math.sin((RESULT_ARC_SPAN - Math.PI) / 2);
 
 /** 모든 값은 무대 맨 위 기준 CSS px */
 export interface ResultFrame {
@@ -33,6 +44,10 @@ export interface ResultFrame {
   kickerBottom: number;
   /** 글자 덩어리 윗변 */
   bodyTop: number;
+  /** 무대 크기 기준: 3:4 무대 포스터(월드 높이 고정)가 화면에서 차지하는 높이(px). 'wide' 사진 칸이 아니면 posterH와 같다 */
+  stageH: number;
+  /** 보이는 그림의 아랫변(현장 사진 꼬리말 자리). 그림 없는 우승작은 bodyTop */
+  artBottom: number;
 }
 
 /** 포스터 가로:세로 */
@@ -75,32 +90,83 @@ export function resultFrame(input: ResultFrameInput): ResultFrame {
   f = fit(f.h);
   const posterH = Math.round(f.h);
   if (input.name !== undefined) return nameFrame(input, input.name, c, compact, posterH);
+  if (input.photo?.cell === "wide") return wideFrame(input, input.photo.aspect, c, compact, posterH);
   // 남는 높이는 덩어리 위아래로 반씩(세로 가운데)
   const posterTop = Math.round(input.navH + Math.max(0, f.avail - posterH) / 2 + f.crown);
+  const posterW = Math.round(posterH * POSTER_ASPECT);
   return {
     compact,
     posterTop,
     posterH,
-    posterW: Math.round(posterH * POSTER_ASPECT),
+    posterW,
     ringR: posterH / 2 + f.l,
     trophyH: c.trophyH,
     kickerBottom: posterTop - c.kickerToPoster,
     bodyTop: posterTop + posterH + c.posterToBody,
+    stageH: posterH,
+    // 액자 안(3:4 칸 가운데) 사진의 아랫변
+    artBottom: input.photo === undefined ? posterTop + posterH : Math.round(posterTop + posterH / 2 + posterW / input.photo.aspect / 2),
+  };
+}
+
+type Layout = (typeof LAYOUT)[keyof typeof LAYOUT];
+
+/** 'wide' 사진 칸: 칸 = 사진 비율, 폭은 3:4 포스터 폭 × WIDE_PHOTO_SCALE(링이 화면 양옆 안에 들어오게 줄인다).
+ *  링 중심 = 칸 가운데, 반지름 = 칸 위 모서리·머리말 양 끝 + 띄움. 무대 크기는 3:4 포스터와 같게 두어(stageH) 벽·단이 그대로다 */
+function wideFrame(input: ResultFrameInput, aspect: number, c: Layout, compact: boolean, stageH: number): ResultFrame {
+  /** 칸 폭 w일 때 링 반지름: 칸 위 모서리, 머리말 양 끝 모서리, 머리말 줄 위 띄움 중 큰 값 */
+  const ringOf = (w: number) => {
+    const h = w / aspect;
+    return Math.max(Math.hypot(w / 2, h / 2), Math.hypot(input.kickerW / 2, h / 2 + c.kickerToPoster + c.kicker), h / 2 + c.kickerToPoster + c.kicker) + c.ringToKicker;
+  };
+  let w = stageH * POSTER_ASPECT * WIDE_PHOTO_SCALE;
+  const maxR = input.width / 2 - c.side;
+  // 화면 양옆에 걸리는 좁은 화면은 칸 위 모서리 항(칸 폭에 비례)이 링을 정하므로 비율대로 한 번 줄이면 맞는다
+  const r0 = ringOf(w);
+  if (r0 > maxR) w *= (maxR - c.ringToKicker) / (r0 - c.ringToKicker);
+  const posterW = Math.round(w);
+  const posterH = Math.round(w / aspect);
+  const ringR = ringOf(w);
+  const crown = c.topGap + c.trophyH * (1 - TROPHY_SINK);
+  const total = crown + ringR - posterH / 2 + posterH + c.posterToBody + input.bodyH + c.bottom;
+  const posterTop = Math.round(input.navH + Math.max(0, input.height - input.navH - total) / 2 + crown + ringR - posterH / 2);
+  return {
+    compact,
+    posterTop,
+    posterH,
+    posterW,
+    ringR,
+    trophyH: c.trophyH,
+    kickerBottom: posterTop - c.kickerToPoster,
+    bodyTop: posterTop + posterH + c.posterToBody,
+    stageH,
+    artBottom: posterTop + posterH,
   };
 }
 
 /** 그림 없는 우승작: 링 꼭대기 트로피 → 링 안 머리말 → 링 가운데 이름 → 목록 → 버튼. 링은 이름(과 머리말 양 끝)을 감싸는 만큼만.
  *  무대 크기(카메라 거리)는 그림이 있을 때와 같은 포스터 높이(posterH)로 두어 벽·단이 그대로 보이고, 그 보이지 않는 포스터의 가운데가 링 중심이다 */
-function nameFrame(input: ResultFrameInput, name: { w: number; h: number }, c: (typeof LAYOUT)[keyof typeof LAYOUT], compact: boolean, posterH: number): ResultFrame {
+function nameFrame(input: ResultFrameInput, name: { w: number; h: number }, c: Layout, compact: boolean, posterH: number): ResultFrame {
   const above = c.kickerToPoster + c.kicker; // 이름 윗변 → 머리말 윗변
-  const ringR = Math.min(
-    Math.max(Math.hypot(name.w / 2, name.h / 2), Math.hypot(input.kickerW / 2, name.h / 2 + above), name.h / 2 + above) + c.ringToKicker,
-    input.width / 2 - c.side,
-  );
+  // 링 끝(중심보다 RING_END_DROP × 반지름 아래)이 이름 아랫변 + NAME_RING_CLEAR 아래에 오도록 링 중심을 이름 가운데보다 dy 내린다
+  // (끝이 이름 가운데 높이라 두 줄 이름의 둘째 줄이 링 끝에 걸렸다, 결과 3차 심사 2의 4). dy가 커지면 링도 커져 두 번 고쳐 쓴다
+  const ringFor = (dy: number) =>
+    Math.min(
+      Math.max(Math.hypot(name.w / 2, name.h / 2 + dy), Math.hypot(input.kickerW / 2, name.h / 2 + dy + above), name.h / 2 + dy + above) + c.ringToKicker,
+      input.width / 2 - c.side,
+    );
+  let dy = 0;
+  let ringR = ringFor(dy);
+  for (let i = 0; i < 3; i++) {
+    dy = Math.max(0, name.h / 2 + NAME_RING_CLEAR - ringR * RING_END_DROP);
+    ringR = ringFor(dy);
+  }
   const crown = c.topGap + c.trophyH * (1 - TROPHY_SINK); // nav 아래 → 링 꼭대기
-  const total = crown + ringR - name.h / 2 + input.bodyH + c.bottom;
-  const center = Math.round(input.navH + Math.max(0, input.height - input.navH - total) / 2 + crown + ringR);
-  const bodyTop = center - Math.round(name.h / 2);
+  const total = crown + ringR - dy - name.h / 2 + input.bodyH + c.bottom;
+  // 남는 높이: 데스크톱은 위아래 반씩, 모바일은 아래가 비어 보여(결과 3차 심사 2의 4) 위에 더 준다
+  const share = compact ? COMPACT_NAME_SHARE : 0.5;
+  const center = Math.round(input.navH + Math.max(0, input.height - input.navH - total) * share + crown + ringR);
+  const bodyTop = center - Math.round(dy + name.h / 2);
   return {
     compact,
     posterTop: center - posterH / 2,
@@ -110,8 +176,15 @@ function nameFrame(input: ResultFrameInput, name: { w: number; h: number }, c: (
     trophyH: c.trophyH,
     kickerBottom: bodyTop - c.kickerToPoster,
     bodyTop,
+    stageH: posterH,
+    artBottom: bodyTop,
   };
 }
+
+/** 그림 없는 우승작: 링 끝이 이름 아랫변에서 이만큼 아래 */
+export const NAME_RING_CLEAR = 8;
+/** 그림 없는 우승작, 모바일: 남는 높이 중 덩어리 위로 가는 몫 */
+export const COMPACT_NAME_SHARE = 0.62;
 
 export interface RestRow {
   label: string;
@@ -128,4 +201,37 @@ export function restRows(rest: readonly Placement[]): RestRow[] {
     else rows.push({ label, ids: [p.id] });
   }
   return rows;
+}
+
+/** 모바일 목록: 같은 순위 이름들을 "A · B" 한 줄로 두면 넘치는지(넘치면 각자 한 줄로 쌓는다. 줄 끝에 "·"가 매달렸다, 결과 3차 심사 2의 6).
+ *  폭은 글자 단위로 어림한다(한글·한자·가나 1, 그 밖 0.55, 사이 " · " 1.5). 기준 REST_LINE_UNITS = 375px 화면 이름 칸(약 260px) ÷ 14px */
+export const REST_LINE_UNITS = 18;
+const WIDE_CHAR = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+
+export function stackRestNames(names: readonly string[], max = REST_LINE_UNITS): boolean {
+  if (names.length < 2) return false;
+  let units = 1.5 * (names.length - 1);
+  for (const name of names) for (const ch of name) units += WIDE_CHAR.test(ch) ? 1 : 0.55;
+  return units > max;
+}
+
+export interface RevealCues {
+  /** 이름이 뜨는 무대 시각(초) */
+  name: number;
+  /** 목록·버튼이 뜨는 시각(= 연출 끝) */
+  cta: number;
+}
+
+/** 이름은 우승작 그림이 나타난 뒤에(시계만 보면 그림이 늦게 올 때 이름이 먼저 떴다, 결과 3차 심사 2의 5). 기다림 한도는 NAME_ART_LIMIT초 */
+export const NAME_ART_LIMIT = 4.5;
+/** 그림이 나타나기 시작하고 이름까지 */
+export const NAME_AFTER_ART = 0.5;
+
+/** base: 그림이 제때 왔을 때의 시각. art: 'none' = 그림 없는 우승작(또는 못 읽음), null = 아직 안 옴, 수 = 그림이 나타나기 시작한 무대 시각(0 이하 = 연출 시작 전).
+ *  동작 줄이기(base.cta 0)는 그대로 */
+export function revealCues(base: RevealCues, art: number | null | "none"): RevealCues {
+  if (base.cta === 0 || art === "none") return base;
+  const at = art === null ? NAME_ART_LIMIT : Math.min(NAME_ART_LIMIT, art + NAME_AFTER_ART);
+  const name = Math.max(base.name, at);
+  return { name, cta: name + (base.cta - base.name) };
 }

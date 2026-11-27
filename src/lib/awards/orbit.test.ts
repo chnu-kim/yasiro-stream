@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverCrop, orbitItems, photoWindow, stageTextureUrl } from "./orbit.ts";
+import { coverCrop, orbitItems, PHOTO_ASPECT, photoWindow, stageTextureUrl } from "./orbit.ts";
 
 const P = (id: string) => ({ id, name: id, posterUrl: `https://nng-phinf.pstatic.net/${id}.png`, vods: [] });
 const V = (id: string) => ({
@@ -55,22 +55,26 @@ describe("coverCrop", () => {
 });
 
 describe("photoWindow", () => {
-  it("hqdefault(4:3): 가운데 16:9(위아래 검은 띠 뺌)에서 둘레를 6%씩 더 잘라 16:9로", () => {
+  it("hqdefault(4:3): 가운데 16:9(위아래 검은 띠 뺌)에서 좌우 2.5%·위아래 6%를 더 잘라 PHOTO_ASPECT로", () => {
     const w = photoWindow(480, 360);
-    expect(w.repeatX).toBeCloseTo(0.88);
+    expect(w.repeatX).toBeCloseTo(0.95);
     expect(w.repeatY).toBeCloseTo(0.75 * 0.88);
-    expect(w.offsetX).toBeCloseTo(0.06);
+    expect(w.offsetX).toBeCloseTo(0.025);
     expect(w.offsetY).toBeCloseTo((1 - 0.66) / 2);
-    // 결과는 16:9
+    expect((480 * w.repeatX) / (360 * w.repeatY)).toBeCloseTo(PHOTO_ASPECT);
+    expect(PHOTO_ASPECT).toBeCloseTo(((16 / 9) * 0.95) / 0.88);
+  });
+  it("trim이 같으면 16:9", () => {
+    const w = photoWindow(480, 360, { x: 0.06, y: 0.06 });
     expect((480 * w.repeatX) / (360 * w.repeatY)).toBeCloseTo(16 / 9);
   });
   it("16:9보다 넓은 그림은 양옆을 잘라 16:9", () => {
-    const w = photoWindow(2000, 900, 0);
+    const w = photoWindow(2000, 900, { x: 0, y: 0 });
     expect(w.repeatY).toBe(1);
     expect(w.repeatX).toBeCloseTo(0.8);
     expect(w.offsetX).toBeCloseTo(0.1);
   });
   it("크기를 모르면 둘레만 자른다", () => {
-    expect(photoWindow(0, 0, 0.1)).toEqual({ repeatX: 0.8, repeatY: 0.8, offsetX: 0.1, offsetY: 0.1 });
+    expect(photoWindow(0, 0, { x: 0.1, y: 0.1 })).toEqual({ repeatX: 0.8, repeatY: 0.8, offsetX: 0.1, offsetY: 0.1 });
   });
 });

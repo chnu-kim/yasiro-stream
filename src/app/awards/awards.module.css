@@ -2115,12 +2115,12 @@
   transition-delay: 0.3s;
 }
 
-/* 현장 사진 꼬리말: 무대의 16:9 액자(3:4 칸 가운데) 바로 아래. 대결 카드 .artCap과 같은 문구·색 */
+/* 현장 사진 꼬리말: 무대의 사진(3:4 칸 가운데 액자, 또는 사진 칸) 바로 아래(--art-bottom, lib/awards/result artBottom). 대결 카드 .artCap과 같은 문구·색 */
 .resultCaption {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--poster-mid, 44vh) + var(--poster-w, 200px) * 9 / 32 + 10px);
+  top: calc(var(--art-bottom, 60vh) + 10px);
   z-index: 3;
   margin: 0;
   font-size: 12px;
@@ -2457,6 +2457,15 @@
 
   .resultRestNames {
     font-size: 14px;
+  }
+
+  /* 긴 공동 3위는 각자 한 줄로(줄 끝에 "·"가 매달렸다, lib/awards/result stackRestNames) */
+  .resultRest li[data-stack] .resultRestNames > span {
+    display: block;
+  }
+
+  .resultRest li[data-stack] .resultRestSep {
+    display: none;
   }
 
   .resultActions {

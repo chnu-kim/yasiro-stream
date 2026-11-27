@@ -20,9 +20,9 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { coverCrop, photoWindow } from '@/lib/awards/orbit';
+import { coverCrop, PHOTO_ASPECT, photoWindow } from '@/lib/awards/orbit';
 import { artBrightness, CARD_TARGETS, COMPACT_HERO_TARGETS, lumaStats, type BrightnessTargets } from '@/lib/awards/brightness';
-import { resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
+import { RESULT_ARC_SPAN, resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
 
 export interface StageItem {
   id: string;
@@ -48,8 +48,8 @@ export interface StageOptions {
   hero?: StageItem | null;
   /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 없으면 기본 글자 높이로 계산 */
   heroFrame?: ResultFrame | null;
-  /** 결과 화면: 우승작 그림을 못 읽었을 때(false). 글자를 빛 자리로 옮긴다 */
-  onHeroImage?: (ok: boolean) => void;
+  /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각(초). 0 이하 = 연출 시작 전) */
+  onHeroImage?: (ok: boolean, at?: number) => void;
 }
 
 export interface Stage {
@@ -163,8 +163,8 @@ const HERO_SCALE = 1.45;
 const HERO_Z = 0.4;
 // 1.4: 빔 원뿔은 아래로 갈수록 넓어져(바닥에서 반지름 약 0.9) 0.7 뒤에 두면 앞면이 포스터 앞으로 나와 그림 위에 세모로 비쳤다(결과 3차 심사 1의 1)
 const HERO_BEAM_Z = HERO_Z - 1.4;
-/** 결과 링이 남기는 각도: 위 반원 남짓. 끝(붓끝)이 포스터 허리에서 사라진다 */
-const HERO_ARC_SPAN = Math.PI * 1.04;
+/** 결과 링이 남기는 각도: 위 반원 남짓. 끝(붓끝)이 포스터 허리에서 사라진다(배치 lib/awards/result가 같은 값으로 링 끝 높이를 잰다) */
+const HERO_ARC_SPAN = RESULT_ARC_SPAN;
 /** 포스터 공개(흑백 ×0.55 → 색·적응형 밝기)가 시작하는 시각과 길이. 이름(HTML)은 1.1초(ResultScreen CUES) */
 const HERO_AT = 0.2;
 const HERO_REVEAL = 0.9;
@@ -178,6 +178,8 @@ const HERO_BEAMS = { narrow: 0.3, wash: 0.4, back: 0.5, compact: 0.55 };
 const HERO_WALL_DRIFT = 0.06;
 /** 공개 뒤 벽 밝기 배율 */
 const HERO_WALL_DIM = 0.5;
+/** 공개 뒤 벽 칸을 이만큼 키워 칸 사이 틈을 메운다(칸 간격 가로 약 2.17 / 칸 폭 2.1, 줄 간격 3.05 / 칸 높이 2.8) */
+const HERO_WALL_CLOSE = { x: 0.06, y: 0.12 };
 /** 공개 뒤 벽 흐림(밉맵 LOD 치우침, 1 = 반 해상도) */
 const HERO_WALL_BLUR = 2.5;
 /** 결과 장면 빛줄기 위끝: 트로피 꼭대기 위 이 px에서 끊긴다(빔이 nav까지 올라가 nav가 무대 일부로 보였다). 그 아래 FADE px에 걸쳐 차오른다 */
@@ -451,10 +453,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   /** 적응형 밝기(lib/awards/brightness). 그림을 읽으면 잰다 */
   let heroLift = HERO_LIFT_FALLBACK;
   let heroShadow: THREE.Mesh | null = null;
+  /** 'wide' 사진 칸이면 applyHeroFrame이 칸·그림 크기를 frame에 맞춰 늘린다 */
+  let heroFace: THREE.Mesh | null = null;
+  let heroBacking: THREE.Mesh | null = null;
+  /** 우승작 칸 가운데 높이(월드). 3:4 포스터는 heroY, 'wide' 사진 칸은 단 위에 낮게 선다 */
+  let heroCY = heroY;
   const heroPhoto = opts.hero?.photo === true;
   if (heroMode) {
     // 현장 사진은 3:4 칸 가운데 16:9 액자(대결 카드와 같은 규칙). 칸은 거의 검은 면(빛을 받지 않는 재질: 위 조명이 칸을 회색으로 띄우지 않게)
-    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroPhoto ? (heroW * 9) / 16 : heroH)), heroMat);
+    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroPhoto ? heroW / PHOTO_ASPECT : heroH)), heroMat);
+    heroFace = face;
     face.position.z = 0.03;
     // 뒤판: 검은 돌(빛줄기·벽이 그림 가장자리로 비치지 않게). 사진 칸은 #0b0a0e 면(대결 카드 사진 칸과 같은 색)
     const backing = new THREE.Mesh(
@@ -462,6 +470,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       heroPhoto ? track(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b0a0e) })) : stoneBlack,
     );
     hero.add(backing, face);
+    heroBacking = backing;
     hero.position.set(0, heroY, HERO_Z);
     hero.visible = opts.hero !== null;
     scene.add(hero);
@@ -649,18 +658,28 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const h = canvas.clientHeight || 1;
     const f = heroFrame ?? resultFrame({ width: w, height: h, navH: w <= 640 ? 56 : 64, bodyH: w <= 640 ? 300 : 220, kickerW: 190 });
     const tanHalf = Math.tan(THREE.MathUtils.degToRad((FOV_WIDE * fovScale) / 2));
-    const dist = (heroH * h) / (2 * f.posterH * tanHalf);
+    // 카메라 거리는 무대 크기 기준(stageH: 3:4 포스터가 화면에서 차지할 높이). 'wide' 사진 칸도 벽·단은 같은 크기로 보인다
+    const dist = (heroH * h) / (2 * f.stageH * tanHalf);
+    const k = heroH / f.stageH; // 포스터 면에서 화면 1px의 월드 길이
+    // 칸 크기: 3:4 포스터는 그대로, 'wide' 사진 칸은 frame 크기로(칸 = 그림)
+    const cellW = f.posterW * k;
+    const cellH = f.posterH * k;
+    const wideCell = heroPhoto && f.posterH !== f.stageH;
+    heroCY = wideCell ? STAGE_TOP + cellH / 2 + 0.06 : heroY;
+    hero.position.y = heroCY;
+    heroBacking?.scale.set(wideCell ? cellW / heroW : 1, wideCell ? cellH / heroH : 1, 1);
+    heroFace?.scale.setScalar(wideCell ? cellW / heroW : 1);
+    heroShadow?.scale.set(wideCell ? cellW / heroW : 1, 1, 1);
     const ndcY = 1 - (2 * (f.posterTop + f.posterH / 2)) / h;
-    heroCam.y = heroY - ndcY * dist * tanHalf;
+    heroCam.y = heroCY - ndcY * dist * tanHalf;
     heroCam.z = HERO_Z + dist;
-    const k = heroH / f.posterH; // 포스터 면에서 화면 1px의 월드 길이
     ringRadius = f.ringR * k;
-    ringCenter.set(0, heroY, HERO_Z - 0.06);
+    ringCenter.set(0, heroCY, HERO_Z - 0.06);
     halo.position.copy(ringCenter);
     halo.scale.setScalar(ringRadius / 4.5);
     const s = (f.trophyH * k) / trophySize.h;
     trophy.scale.setScalar(s);
-    trophy.position.set(0, heroY + ringRadius - f.trophyH * k * TROPHY_SINK, HERO_Z - 0.06);
+    trophy.position.set(0, heroCY + ringRadius - f.trophyH * k * TROPHY_SINK, HERO_Z - 0.06);
     ringGap.value = Math.asin(Math.min(1, (trophySize.halfW * s * 1.25) / ringRadius));
     trophyAim.set(0, trophy.position.y + f.trophyH * k * 0.55, trophy.position.z);
     key.target.position.copy(trophyAim);
@@ -738,7 +757,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       // 약한 탈채도 느낌: 따뜻한 회색 쪽으로 살짝 기운 배율
       w.mat.color.setRGB(lit, lit * 0.96, lit * 0.9);
       if (!w.mat.map) w.mat.color.multiplyScalar(0.15);
-      w.mesh.scale.setScalar(1 + w.pop * 0.45);
+      // 결과 장면: 공개 뒤 칸 사이 틈을 메운다. 아래 줄 칸 사이 틈(검은 세로선)과 줄 아랫변이 흐린 벽 위에서
+      // 난간 기둥·난간선처럼 화면 끝까지 이어졌다(결과 3차 심사 2의 3). 흐린 벽이라 칸이 맞붙어도 경계가 보이지 않는다
+      const pop = 1 + w.pop * 0.45;
+      w.mesh.scale.set(pop * (1 + HERO_WALL_CLOSE.x * still), pop * (1 + HERO_WALL_CLOSE.y * still), 1);
       w.mesh.position.copy(w.home).multiplyScalar(1 - w.pop * 0.06);
     }
   }
@@ -1052,6 +1074,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         disposables.push(tex);
         // 멈춤·동작 줄이기 중이면 바로(서서히 나타날 프레임이 없다)
         heroArrivedAt = started && !reduced && !paused ? lastT : 0;
+        opts.onHeroImage?.(true, heroArrivedAt);
         if (started && (reduced || paused)) renderStill();
         heroSettled();
       },

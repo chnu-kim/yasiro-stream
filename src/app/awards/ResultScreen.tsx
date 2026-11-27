@@ -4,8 +4,8 @@ import { FastForward, Pause, Play } from 'lucide-react';
 import { rankingsHref } from '@/lib/awards/entries';
 import { DIVISION_AWARD, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
 import { photoCaption, stillMedia } from '@/lib/awards/media';
-import { orbitItems } from '@/lib/awards/orbit';
-import { restRows, resultFrame, type ResultFrame } from '@/lib/awards/result';
+import { orbitItems, PHOTO_ASPECT } from '@/lib/awards/orbit';
+import { PHOTO_CELL, restRows, resultFrame, revealCues, stackRestNames, type ResultFrame } from '@/lib/awards/result';
 import { placements } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { canRetrySubmit, submitStatusText, type SubmitStatus } from '@/lib/awards/client';
@@ -59,7 +59,11 @@ export default function ResultScreen({
   const rows = restRows(rest);
 
   const [intro] = useState<StageIntro>(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'short'));
-  const cues = CUES[intro];
+  // 그림 없는 우승작(또는 그림을 못 읽음): 포스터 자리에 빛만 남고 이름은 그 빛 가운데로
+  const [hasImage, setHasImage] = useState(() => orbitItems([winner], 1).length > 0);
+  /** 우승작 그림이 나타나기 시작한 무대 시각(null = 아직). 이름은 그림 뒤에 뜬다(lib/awards/result revealCues) */
+  const [artAt, setArtAt] = useState<number | null>(null);
+  const cues = revealCues(CUES[intro], hasImage ? artAt : 'none');
   const [elapsed, setElapsed] = useState(-1);
   const [skipKey, setSkipKey] = useState(0);
   const startedAt = useRef<number | null>(null);
@@ -74,11 +78,11 @@ export default function ResultScreen({
     const wait = Math.max(0, next * 1000 - (performance.now() - (startedAt.current ?? 0)));
     const t = window.setTimeout(() => setElapsed(next), wait);
     return () => window.clearTimeout(t);
-  }, [elapsed, cues]);
+  }, [elapsed, cues.name, cues.cta]);
   const finished = elapsed >= cues.cta;
   const skip = () => {
     if (finished) return;
-    setElapsed(cues.cta);
+    setElapsed(Number.POSITIVE_INFINITY);
     setSkipKey((k) => k + 1);
   };
   const skipRef = useRef(skip);
@@ -93,11 +97,10 @@ export default function ResultScreen({
   }, [finished]);
   const [paused, setPaused] = useState(false);
 
-  // 그림 없는 우승작(또는 그림을 못 읽음): 포스터 자리에 빛만 남고 이름은 그 빛 가운데로
-  const [hasImage, setHasImage] = useState(() => orbitItems([winner], 1).length > 0);
-  // 현장 사진 우승작: 3:4 칸 가운데 16:9 액자(무대) + 바로 아래 꼬리말(대결 카드와 같은 규칙·문구)
+  // 현장 사진 우승작: 3:4 칸 가운데 사진 액자(무대, PHOTO_CELL 'wide'면 칸 자체가 사진 비율) + 바로 아래 꼬리말(대결 카드와 같은 규칙·문구)
   const still = stillMedia(winner);
-  const caption = hasImage && still.kind === 'photo' ? photoCaption(still.date, winner.firstPlayed) : null;
+  const isPhoto = hasImage && still.kind === 'photo';
+  const caption = isPhoto ? photoCaption(still.date, winner.firstPlayed) : null;
 
   // 배치: 무대 크기 + 글자 덩어리 높이 → 포스터 자리. 무대(카메라)와 글자가 같은 값을 쓴다
   const sectionRef = useRef<HTMLElement>(null);
@@ -122,6 +125,7 @@ export default function ResultScreen({
         kickerW: kicker.offsetWidth,
         // 그림이 없으면 링이 이름을 감싼다. 폭은 글자 줄 중 가장 긴 줄(두 줄로 접힌 이름은 상자가 max-width만큼 넓다)
         ...(hasImage ? {} : { name: { w: textWidth(name), h: name.offsetHeight } }),
+        ...(isPhoto ? { photo: { aspect: PHOTO_ASPECT, cell: PHOTO_CELL } } : {}),
       });
       setFrame((prev) => (prev !== null && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
@@ -132,7 +136,7 @@ export default function ResultScreen({
     ro.observe(kicker);
     ro.observe(name);
     return () => ro.disconnect();
-  }, [hasImage]);
+  }, [hasImage, isPhoto]);
 
   const vars = (frame === null
     ? {}
@@ -142,6 +146,7 @@ export default function ResultScreen({
         '--poster-w': `${frame.posterW}px`,
         '--kicker-bottom': `${frame.kickerBottom}px`,
         '--body-top': `${frame.bodyTop}px`,
+        '--art-bottom': `${frame.artBottom}px`,
       }) as CSSProperties;
 
   const note = finished && submit !== null ? submitStatusText(submit) : '';
@@ -169,7 +174,7 @@ export default function ResultScreen({
         onReady={onReady}
         hero={winner}
         heroFrame={frame}
-        onHeroImage={(ok) => setHasImage(ok)}
+        onHeroImage={(ok, at) => (ok ? setArtAt(at ?? 0) : setHasImage(false))}
       />
 
       <button
@@ -206,7 +211,7 @@ export default function ResultScreen({
           {rows.length > 0 && (
             <ul className={styles.resultRest}>
               {rows.map((row) => (
-                <li key={row.label}>
+                <li key={row.label} data-stack={stackRestNames(row.ids.map((id) => byId.get(id)!.name)) || undefined}>
                   <span className={styles.resultRestLabel}>{row.label}</span>
                   <span className={styles.resultRestNames}>
                     {row.ids.map((id, i) => (
