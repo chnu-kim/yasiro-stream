@@ -197,6 +197,46 @@
   }
 }
 
+/* 현장 사진(유튜브 썸네일): 3:4 칸에 cover로 채우면 hqdefault의 위아래 검은 띠가 그대로 보였다.
+   대결 카드(.artShot)처럼 거의 검은 판 가운데에 사진 액자(PHOTO_ASPECT) 한 장 + 바로 아래 꼬리말.
+   그림 상자는 lib/awards/orbit photoImageBox(검은 띠·테두리 줄을 액자 밖으로) */
+.poster[data-kind='photo'] {
+  background: #0b0a0e;
+}
+
+.photoFrame {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.photoShot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.posterImg.photoImg {
+  position: absolute;
+  max-width: none;
+  object-fit: fill;
+}
+
+.photoCap {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% + 8px);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--gala-dim); /* 대결 카드 꼬리말(상아 50%)은 판 위 약 4.3:1이라 AA를 넘게 회색 토큰(7:1) */
+  text-align: center;
+  word-break: keep-all;
+}
+
 /* 그림 없는 칸: 상자 없이 그림 자리 가운데에 명조 이름만(이름은 여기 한 번) */
 .figure[data-empty] .poster {
   background: none;
@@ -409,6 +449,54 @@
   border-top: 1px solid var(--hair);
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* 우승 1회 접기(OnceList, lib onceFold): 접힌 동안 그 화면의 뒤쪽 이름을 숨긴다. 버튼은 이름 줄과 같은 회색 글자 버튼 */
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-top: 8px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  color: var(--gala-dim);
+  text-decoration: underline;
+  text-decoration-color: rgba(233, 226, 210, 0.24);
+  text-underline-offset: 5px;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast),
+    text-decoration-color var(--dur-fast);
+}
+
+.more:hover {
+  color: var(--gala-text);
+  text-decoration-color: rgba(233, 226, 210, 0.5);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--gala-text);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (min-width: 641px) {
+  .names:not([data-open]) li[data-fold-wide],
+  .more:not([data-wide]),
+  .moreCompact {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .names:not([data-open]) li[data-fold-compact],
+  .more:not([data-compact]),
+  .moreWide {
+    display: none;
+  }
 }
 
 .note {

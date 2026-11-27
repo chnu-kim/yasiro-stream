@@ -1,14 +1,15 @@
 import Link from 'next/link';
-import { championshipsText, emptyRankingText, ONCE_LABEL, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
+import { championshipsText, emptyRankingText, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
 import type { CSSProperties } from 'react';
-import { NAMES_RING_COMPACT, NAMES_RING_WIDE, namesRing, onceColumns, unringedScreens, winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
+import { NAMES_RING_COMPACT, NAMES_RING_WIDE, namesRing, unringedScreens, winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
 import type { AwardEntry, Division } from '@/lib/awards/types';
+import OnceList from './OnceList';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
 
-// 집계 순위(서버 렌더, 3차 시안). 화면은 우승 횟수 하나만: 1위 포스터 → 2위 이하 표 → 우승 1회 이름 단락.
+// 집계 순위(서버 렌더, 3차 시안). 화면은 우승 횟수 하나만: 1위 포스터 → 2위 이하 표 → 우승 1회 이름 단락(길면 접힘, OnceList).
 // 승률 목록은 API(GET /api/awards/rankings)에 남기고 여기서는 쓰지 않는다. 순서 규칙은 lib/awards/rankings.ts championBoard.
 // 부문 전환은 ?division= 링크라 새로고침·공유해도 같은 부문이 열린다.
 // board null = 순위를 읽지 못함(0013 미적용 등). 다시 읽으려면 페이지를 새로 연다.
@@ -77,18 +78,8 @@ export default function RankingsView({
               )}
             </ol>
           )}
-          {once.length > 0 && (
-            <section className={styles.ones} aria-labelledby="rank-once">
-              <h2 id="rank-once" className={styles.onesLabel}>
-                {ONCE_LABEL}
-              </h2>
-              <ul className={styles.names} data-cols={onceColumns(once.length)}>
-                {once.map((e) => (
-                  <li key={e.id}>{e.name}</li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {/* 클라이언트로는 id·이름만 넘긴다 */}
+          {once.length > 0 && <OnceList names={once.map((e) => ({ id: e.id, name: e.name }))} />}
         </>
       )}
 

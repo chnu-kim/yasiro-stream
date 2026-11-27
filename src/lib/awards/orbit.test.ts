@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverCrop, orbitItems, PHOTO_ASPECT, photoWindow, stageTextureUrl } from "./orbit.ts";
+import { coverCrop, orbitItems, PHOTO_ASPECT, photoImageBox, photoWindow, stageTextureUrl } from "./orbit.ts";
 
 const P = (id: string) => ({ id, name: id, posterUrl: `https://nng-phinf.pstatic.net/${id}.png`, vods: [] });
 const V = (id: string) => ({
@@ -76,5 +76,19 @@ describe("photoWindow", () => {
   });
   it("크기를 모르면 둘레만 자른다", () => {
     expect(photoWindow(0, 0, { x: 0.1, y: 0.1 })).toEqual({ repeatX: 0.8, repeatY: 0.8, offsetX: 0.1, offsetY: 0.1 });
+  });
+});
+
+describe("photoImageBox", () => {
+  it("hqdefault: 창(가운데 16:9에서 둘레를 더 자름)이 액자를 채우게 키우고 위로 올린다", () => {
+    const b = photoImageBox(480, 360);
+    expect(b.width).toBeCloseTo(100 / 0.95, 1);
+    expect(b.height).toBeCloseTo(100 / 0.66, 1);
+    expect(b.left).toBeCloseTo((-0.025 / 0.95) * 100, 1);
+    expect(b.top).toBeCloseTo((-0.17 / 0.66) * 100, 1);
+    expect(photoImageBox()).toEqual(b);
+  });
+  it("자르지 않으면 16:9 그림은 액자 그대로", () => {
+    expect(photoImageBox(1280, 720, { x: 0, y: 0 })).toEqual({ width: 100, height: 100, left: 0, top: 0 });
   });
 });

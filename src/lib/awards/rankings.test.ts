@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardIds, championBoard, nameLines, namesRing, NAMES_RING_COMPACT, NAMES_RING_WIDE, onceColumns, ONCE_MAX_COLUMNS, textEm, unringedScreens, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type NamesRingSpec, type TallyRow } from "./rankings.ts";
+import { boardIds, championBoard, nameLines, namesRing, NAMES_RING_COMPACT, NAMES_RING_WIDE, onceColumns, ONCE_MAX_COLUMNS, onceFold, ONCE_FOLD_COMPACT, ONCE_FOLD_SLACK, ONCE_FOLD_WIDE, textEm, unringedScreens, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type NamesRingSpec, type TallyRow } from "./rankings.ts";
 
 const row = (id: string, championships: number, wins: number, losses: number, appearances = 1): TallyRow => ({ id, appearances, championships, wins, losses });
 const ids = (rows: TallyRow[]) => rows.map((r) => r.id);
@@ -138,6 +138,32 @@ describe("onceColumns", () => {
   it("최대 열 수를 바꿀 수 있다", () => {
     expect(onceColumns(2, 3)).toBe(1);
     expect(onceColumns(3, 3)).toBe(3);
+  });
+});
+
+describe("onceFold", () => {
+  it("넓은 화면 12, 모바일 8, 여유 2", () => {
+    expect(ONCE_FOLD_WIDE).toBe(12);
+    expect(ONCE_FOLD_COMPACT).toBe(8);
+    expect(ONCE_FOLD_SLACK).toBe(2);
+  });
+
+  it("limit + slack 이하이면 다 보이고 숨는 것이 없다", () => {
+    expect(onceFold(0, 12)).toEqual({ shown: 0, hidden: 0 });
+    expect(onceFold(5, 12)).toEqual({ shown: 5, hidden: 0 });
+    expect(onceFold(14, 12)).toEqual({ shown: 14, hidden: 0 });
+    expect(onceFold(10, 8)).toEqual({ shown: 10, hidden: 0 });
+  });
+
+  it("넘으면 앞에서 limit개, 나머지는 숨는다", () => {
+    expect(onceFold(15, 12)).toEqual({ shown: 12, hidden: 3 });
+    expect(onceFold(33, 12)).toEqual({ shown: 12, hidden: 21 });
+    expect(onceFold(33, 8)).toEqual({ shown: 8, hidden: 25 });
+  });
+
+  it("여유를 바꿀 수 있고, 음수는 0으로 본다", () => {
+    expect(onceFold(9, 8, 0)).toEqual({ shown: 8, hidden: 1 });
+    expect(onceFold(-3, 8)).toEqual({ shown: 0, hidden: 0 });
   });
 });
 

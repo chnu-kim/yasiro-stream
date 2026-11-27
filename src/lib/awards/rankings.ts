@@ -123,6 +123,20 @@ export function onceColumns(count: number, max = ONCE_MAX_COLUMNS): number {
   return count < max ? 1 : max;
 }
 
+/** 우승 1회 목록을 접을 때 먼저 보이는 이름 수. 넓은 화면은 2열 × 6줄, 모바일(1열)은 8줄 */
+export const ONCE_FOLD_WIDE = 12;
+export const ONCE_FOLD_COMPACT = 8;
+/** 접어도 숨는 이름이 이만큼 이하이면 접지 않는다("그 밖에 1편 보기"는 버튼이 이름보다 크다) */
+export const ONCE_FOLD_SLACK = 2;
+
+/** 우승 1회 목록 접기: 처음 보일 이름 수(shown)와 숨는 수(hidden). 목록이 limit + slack 이하이면 다 보이고 버튼이 없다(hidden 0).
+ *  순서는 그대로(가나다), 앞에서부터 shown개 */
+export function onceFold(count: number, limit: number, slack = ONCE_FOLD_SLACK): { shown: number; hidden: number } {
+  const n = Math.max(0, count);
+  if (n <= limit + slack) return { shown: n, hidden: 0 };
+  return { shown: limit, hidden: n - limit };
+}
+
 /** 표에 오른 게임 id 전부(묶음 순서 → 우승 1회) */
 export function boardIds(board: ChampionBoard): string[] {
   return [...board.groups.flatMap((g) => g.ids), ...board.once];

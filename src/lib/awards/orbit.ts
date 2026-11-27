@@ -54,6 +54,15 @@ export function photoWindow(width: number, height: number, trim: { x: number; y:
   };
 }
 
+/** 현장 사진을 PHOTO_ASPECT 액자(overflow: hidden)에 <img>로 넣을 때 그림 상자(액자 기준 %, 소수 둘째 자리).
+ *  photoWindow의 창이 액자를 꼭 채우도록 그림을 키우고 옮긴다(위아래 검은 띠·테두리 줄이 액자 밖으로 나간다).
+ *  크기를 모르면(읽기 전) hqdefault 480×360으로 본다 */
+export function photoImageBox(width = 480, height = 360, trim: { x: number; y: number } = PHOTO_TRIM): { width: number; height: number; left: number; top: number } {
+  const w = photoWindow(width, height, trim);
+  const pct = (v: number) => Math.round(v * 10000) / 100 + 0; // + 0: -0을 0으로
+  return { width: pct(1 / w.repeatX), height: pct(1 / w.repeatY), left: pct(-w.offsetX / w.repeatX), top: pct(-w.offsetY / w.repeatY) };
+}
+
 /** 그림을 targetAspect(가로/세로) 칸에 object-fit: cover로 채우는 텍스처 repeat·offset(UV 0~1). 넘치는 쪽을 가운데 기준으로 자른다 */
 export function coverCrop(width: number, height: number, targetAspect: number): { repeatX: number; repeatY: number; offsetX: number; offsetY: number } {
   const aspect = width / height;

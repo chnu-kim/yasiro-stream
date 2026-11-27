@@ -152,6 +152,14 @@ export function championshipsText(championships: number): string {
 /** 우승 1회 게임 묶음의 머리 */
 export const ONCE_LABEL = "한 번씩 우승한 게임";
 
+/** 우승 1회 목록 펼치기 버튼. TEMP(임시 문구, 사용자 확인 전) */
+export function onceMoreText(hidden: number): string {
+  return `그 밖에 ${hidden}편 보기`;
+}
+
+/** 우승 1회 목록 접기 버튼. TEMP(임시 문구, 사용자 확인 전) */
+export const ONCE_LESS_LABEL = "접기";
+
 export function winRateNote(minMatches: number): string {
   return `대결 ${minMatches}판 이상인 게임만 보여요.`;
 }

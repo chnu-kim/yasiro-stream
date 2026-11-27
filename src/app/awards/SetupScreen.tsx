@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { FastForward, Pause, Play } from 'lucide-react';
 import Link from 'next/link';
-import Button from '@/components/Button';
 import { DIVISIONS, DIVISION_LABEL, divisionAvailable, rankingsHref } from '@/lib/awards/entries';
 import { DRAW_LOADING_TEXT } from '@/lib/awards/client';
 import {
@@ -188,7 +187,7 @@ export default function SetupScreen({
 
       <header className={styles.ceremonyTop} data-show={elapsed >= cues.title || undefined}>
         <p className={styles.kicker}>{CEREMONY_EYEBROW}</p>
-        {/* 금박 제목: 그림자는 따로 깐 복제 글자(배경을 글자로 자른 금박에 그림자를 직접 걸면 탁해진다) */}
+        {/* 상아 단색 제목(결과·순위와 같은 말투, 금은 트로피·링·선에만). 그림자는 따로 깐 복제 글자 */}
         <h1 ref={headingRef} tabIndex={-1} className={styles.ceremonyTitle}>
           <span className={styles.titleShade} aria-hidden="true">
             {PAGE_TITLE}
@@ -211,9 +210,9 @@ export default function SetupScreen({
 
         <div className={styles.cta} data-show={finished || undefined} inert={!finished}>
           <div className={styles.ctaRow}>
-            <Button variant="primary" size="lg" className={styles.ctaButton} disabled={drawing || !DIVISIONS.some((d) => divisionAvailable(counts[d]))} onClick={openSettings}>
+            <button type="button" className={styles.ctaButton} disabled={drawing || !DIVISIONS.some((d) => divisionAvailable(counts[d]))} onClick={openSettings}>
               {drawing ? DRAW_LOADING_TEXT : START_LABEL}
-            </Button>
+            </button>
             <Link href={rankingsHref(division)} className={styles.ctaSecondary}>
               {RESULTS_LINK_LABEL}
             </Link>
@@ -325,9 +324,8 @@ export default function SetupScreen({
             <button type="button" className={styles.judgeCancel} onClick={closeSettings}>
               취소
             </button>
-            <Button
-              variant="primary"
-              size="lg"
+            <button
+              type="button"
               className={styles.ctaButton}
               disabled={!canStart}
               data-autofocus=""
@@ -337,7 +335,7 @@ export default function SetupScreen({
               }}
             >
               {CONFIRM_START_LABEL}
-            </Button>
+            </button>
           </div>
         </div>
       </dialog>

@@ -7,6 +7,8 @@ import {
   championshipsText,
   emptyRankingText,
   ONCE_LABEL,
+  ONCE_LESS_LABEL,
+  onceMoreText,
   rankingStatsText,
   rankText,
   RANKINGS_FAILURE_TEXT,
@@ -139,5 +141,7 @@ describe("순위 화면 문구(3차)", () => {
     expect(rankText(2, true)).toBe("공동 2위");
     expect(championshipsText(3)).toBe("우승 3");
     expect(ONCE_LABEL).toBe("한 번씩 우승한 게임");
+    expect(onceMoreText(21)).toBe("그 밖에 21편 보기");
+    expect(ONCE_LESS_LABEL).toBe("접기");
   });
 });

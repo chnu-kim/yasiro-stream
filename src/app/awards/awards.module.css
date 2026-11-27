@@ -1271,8 +1271,8 @@
   transform: none;
 }
 
-/* 금박 제목(조사 근거: 어두운 끝단 → 중간 금 → 밝은 금 → 좁은 크림의 그라디언트, 1회 스윕, 그림자는 별도 레이어).
-   크림은 한 단계 낮춰 눈부심을 줄였다. 글로우는 쓰지 않는다(한글 속공간이 뭉친다) */
+/* 제목: 상아 단색(6차, 결과·순위 화면과 같은 말투. 금은 링·가는 선·트로피에만). 예전 금박 그라디언트·스윕은 뺐다.
+   글로우는 쓰지 않는다(한글 속공간이 뭉친다) */
 .ceremonyTitle {
   position: relative;
   display: grid;
@@ -1302,31 +1302,13 @@
 }
 
 .titleFill {
-  color: var(--gala-gold-hi);
-  /* 끝단을 예전(#3a201c·#8a6a2c)보다 밝혀 명조의 가는 획이 어두운 배경에 묻히지 않게(11-27) */
-  background: linear-gradient(100deg, #7a5a2e 0%, #a8843e 20%, #d8b45e 42%, #f0dfac 50%, #d8b45e 58%, #a8843e 80%, #7a5a2e 100%); /* 11-27 가운데 두 단계를 한 톤 밝힘 */
-  background-size: 400% 100%;
-  background-position: 100% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--gala-text);
 }
 
-@keyframes goldSweep {
-  to {
-    background-position: 50% 0;
-  }
-}
-
-.ceremonyTop[data-show] .titleFill {
-  animation: goldSweep 1.4s ease-in-out 0.3s both;
-}
-
-/* 동작 줄이기면 스윕 없이 금박이 가운데에 머문 상태로 */
-@media (prefers-reduced-motion: reduce) {
-  .titleFill {
-    background-position: 50% 0;
-  }
+/* 머리 영문 라벨(입장 제목 위·위촉장)도 결과 화면 라벨처럼 회색(금 글자 없음) */
+.ceremonyTop .kicker,
+.judgeHead .kicker {
+  color: var(--gala-dim);
 }
 
 /* 아래: 자막 + 버튼. 무대 바닥 위에 글이 읽히도록 아래로 짙어지는 그늘 */
@@ -1396,7 +1378,7 @@
 
 .captionStrong {
   font-weight: 800;
-  color: var(--gala-gold-hi);
+  color: var(--gala-text);
 }
 
 .cta {
@@ -1431,14 +1413,49 @@
   height: 260px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(237, 207, 131, 0.16), rgba(237, 207, 131, 0));
+  background: radial-gradient(closest-side, rgba(233, 226, 210, 0.07), rgba(233, 226, 210, 0));
   pointer-events: none;
 }
 
+/* 버튼: 결과 화면(.resultAction)과 같은 상아 1px 테두리, 금 채움 없음(6차).
+   주 행동(심사 시작하기·시작하기)은 테두리를 한 단계 밝히고(상아 56%) 글자를 굵게, 보조(지금까지의 심사 결과)는 결과 화면 그대로(24%) */
 .ctaButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 240px;
+  min-height: 52px;
+  padding: 0 var(--space-5);
+  border: 1px solid rgba(233, 226, 210, 0.56);
+  border-radius: var(--radius-md);
+  background: rgba(7, 7, 10, 0.5);
+  color: var(--gala-text);
+  font: inherit;
   font-size: var(--fs-lg);
-  box-shadow: 0 0 0 1px var(--gala-gold-hi), 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+/* 터치에서는 누른 뒤 hover가 남아 버튼이 켜진 채로 보여서 hover 가능한 기기만 */
+@media (hover: hover) {
+  .ctaButton:hover:not(:disabled) {
+    border-color: rgba(233, 226, 210, 0.8);
+    background: rgba(233, 226, 210, 0.08);
+  }
+}
+
+.ctaButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.ctaButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .ctaRow {
@@ -1449,19 +1466,19 @@
   gap: var(--space-3);
 }
 
-/* 보조 행동: 주 버튼과 같은 높이의 테두리 버튼(금선 1px, 채우지 않음) */
+/* 보조 행동: 주 버튼과 같은 높이의 테두리 버튼(상아 1px 24%, 결과 화면 .resultAction과 같음) */
 .ctaSecondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 52px;
   padding: 0 var(--space-5);
-  border: 1px solid rgba(200, 169, 107, 0.55);
+  border: 1px solid rgba(233, 226, 210, 0.24);
   border-radius: var(--radius-md);
   font-size: var(--fs-md);
   font-weight: 500;
   color: var(--gala-text);
-  background: rgba(7, 7, 10, 0.35);
+  background: rgba(7, 7, 10, 0.5);
   backdrop-filter: blur(2px);
   text-decoration: none;
   transition:
@@ -1471,9 +1488,8 @@
 }
 
 .ctaSecondary:hover {
-  border-color: var(--gala-gold-hi);
-  background: rgba(200, 169, 107, 0.1);
-  color: var(--gala-gold-hi);
+  border-color: rgba(233, 226, 210, 0.5);
+  background: rgba(233, 226, 210, 0.06);
 }
 
 .ctaSecondary:focus-visible {
@@ -1580,7 +1596,7 @@
   font-weight: 800;
   font-size: clamp(22px, 3vw, 28px);
   line-height: 1.3;
-  color: var(--gala-gold-hi);
+  color: var(--gala-text);
   word-break: keep-all;
 }
 
@@ -1640,10 +1656,14 @@
   border-color: var(--gala-line-strong);
 }
 
+/* 고른 칩: 순위 탭처럼 상아(금 글자·금 채움 없음). 테두리를 상아 72%로 밝히고 안쪽 1px을 더해 2px처럼 + 옅은 판 + 굵은 글자.
+   색만이 아니라 선 굵기·글자 굵기로도 구별된다 */
 .judgeOption:has(input:checked) {
-  border-color: var(--gala-gold);
-  background: rgba(200, 169, 107, 0.14);
-  color: var(--gala-gold-hi);
+  border-color: rgba(233, 226, 210, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(233, 226, 210, 0.72);
+  background: rgba(233, 226, 210, 0.07);
+  color: var(--gala-text);
+  font-weight: 600;
 }
 
 .judgeOption:has(input:focus-visible) {
@@ -1665,7 +1685,7 @@
 }
 
 .judgeOption:has(input:checked) .judgeCount {
-  color: var(--gala-gold-hi);
+  color: var(--gala-text);
 }
 
 .judgeNote {
@@ -1719,9 +1739,10 @@
     background-color var(--dur-fast) ease;
 }
 
+/* 켜진 스위치: 상아(금 채움 없음) */
 .judgeToggle input:checked {
-  border-color: var(--gala-gold);
-  background: var(--gala-gold);
+  border-color: var(--gala-text);
+  background: var(--gala-text);
 }
 
 .judgeToggle input:checked::after {
