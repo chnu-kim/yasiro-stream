@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { championshipsText, emptyRankingText, ONCE_LABEL, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
-import type { ChampionBoard, RankGroup } from '@/lib/awards/rankings';
+import { winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
 import type { AwardEntry, Division } from '@/lib/awards/types';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
@@ -101,23 +101,36 @@ export default function RankingsView({
   );
 }
 
-/** 1위(단독 또는 공동). 이름은 포스터 아래 한 번, 그 아래 "1위 · 우승 N"(공동이면 "공동 1위 · 우승 N") 한 줄.
- *  금 링은 단독일 때만(data-solo), 빛 웅덩이는 늘 */
+/** 1위 묶음. 모양은 lib/awards/rankings.ts winnerLayout:
+ *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다) + 빛 웅덩이. 이름 → "1위 · 우승 N"
+ *  - posters(공동 둘·셋): 묶음 라벨 "공동 1위 · 우승 N"을 포스터 줄 위에 한 번, 각 포스터 아래는 이름만. 링 없음
+ *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록
+ *  그림이 없는 칸은 상자 없이 같은 자리에 이름 글자만(RankPoster) */
 function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry[] }) {
-  const shared = games.length > 1;
+  const layout = winnerLayout(games.length);
+  const label = rankText(1, layout !== 'solo');
+  const line = (
+    <p className={styles.winLine} data-place={layout === 'solo' ? 'below' : 'above'}>
+      <strong>{label}</strong> · {championshipsText(group.championships)}
+    </p>
+  );
   return (
-    <section className={styles.win} aria-label={rankText(1, shared)}>
-      <div className={styles.stage} data-count={games.length > 3 ? 'many' : games.length} data-solo={shared ? undefined : ''}>
-        {games.map((e) => (
-          <figure key={e.id} className={styles.figure}>
-            <RankPoster entry={e} />
-            <figcaption className={styles.winName}>{e.name}</figcaption>
-          </figure>
-        ))}
-      </div>
-      <p className={styles.winLine}>
-        <strong>{rankText(1, shared)}</strong> · {championshipsText(group.championships)}
-      </p>
+    <section className={styles.win} data-layout={layout} aria-label={label}>
+      {layout !== 'solo' && line}
+      {layout === 'names' ? (
+        <ul className={styles.coNames}>
+          {games.map((e) => (
+            <li key={e.id}>{e.name}</li>
+          ))}
+        </ul>
+      ) : (
+        <div className={styles.stage} data-layout={layout} data-count={games.length}>
+          {games.map((e) => (
+            <RankPoster key={e.id} entry={e} />
+          ))}
+        </div>
+      )}
+      {layout === 'solo' && line}
     </section>
   );
 }

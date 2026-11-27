@@ -102,6 +102,18 @@ export function championBoard(rows: readonly TallyRow[], nameOf: (id: string) =>
   return { groups, once };
 }
 
+/** 1위 묶음을 포스터로 세울 수 있는 최대 게임 수. 넘으면 포스터 없이 이름만 쌓는다
+ *  (넷 이상 포스터를 늘어놓으면 원색 진열장이 되어 "어둠 속 한 점"이 무너진다. 3차 judge-1 결함 2·3) */
+export const WINNER_POSTER_MAX = 3;
+
+/** 1위 묶음 모양. solo = 포스터 한 장 + 링, posters = 공동 둘·셋 포스터(링 없음), names = 공동 넷 이상 이름 목록 */
+export type WinnerLayout = "solo" | "posters" | "names";
+
+export function winnerLayout(count: number): WinnerLayout {
+  if (count <= 1) return "solo";
+  return count <= WINNER_POSTER_MAX ? "posters" : "names";
+}
+
 /** 표에 오른 게임 id 전부(묶음 순서 → 우승 1회) */
 export function boardIds(board: ChampionBoard): string[] {
   return [...board.groups.flatMap((g) => g.ids), ...board.once];

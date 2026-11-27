@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardIds, championBoard, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, type TallyRow } from "./rankings.ts";
+import { boardIds, championBoard, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type TallyRow } from "./rankings.ts";
 
 const row = (id: string, championships: number, wins: number, losses: number, appearances = 1): TallyRow => ({ id, appearances, championships, wins, losses });
 const ids = (rows: TallyRow[]) => rows.map((r) => r.id);
@@ -112,5 +112,16 @@ describe("boardIds", () => {
   it("묶음 순서대로, 그다음 우승 1회", () => {
     expect(boardIds({ groups: [{ rank: 1, championships: 3, ids: ["a"] }, { rank: 2, championships: 2, ids: ["c", "b"] }], once: ["d"] })).toEqual(["a", "c", "b", "d"]);
     expect(boardIds({ groups: [], once: [] })).toEqual([]);
+  });
+});
+
+describe("winnerLayout", () => {
+  it("한 게임은 단독, 둘·셋은 포스터, 넷 이상은 이름 목록", () => {
+    expect(WINNER_POSTER_MAX).toBe(3);
+    expect(winnerLayout(1)).toBe("solo");
+    expect(winnerLayout(2)).toBe("posters");
+    expect(winnerLayout(3)).toBe("posters");
+    expect(winnerLayout(4)).toBe("names");
+    expect(winnerLayout(5)).toBe("names");
   });
 });
