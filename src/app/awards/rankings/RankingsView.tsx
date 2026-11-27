@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { championshipsText, emptyRankingText, ONCE_LABEL, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
-import { onceColumns, winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
+import type { CSSProperties } from 'react';
+import { NAMES_RING_COMPACT, NAMES_RING_WIDE, namesRing, onceColumns, unringedScreens, winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
 import type { AwardEntry, Division } from '@/lib/awards/types';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
@@ -104,7 +105,8 @@ export default function RankingsView({
 /** 1위 묶음. 모양은 lib/awards/rankings.ts winnerLayout:
  *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다) + 빛 웅덩이. 이름 → "1위 · 우승 N"
  *  - posters(공동 둘·셋): 묶음 라벨 "공동 1위 · 우승 N"을 포스터 줄 위에 한 번, 각 포스터 아래는 이름만. 링 없음
- *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록
+ *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록을 금 링 하나로 두른다(단독과 같은 말투, 4차 결정 4-4).
+ *    링 지름·글자 크기는 이름 수·길이로 정한다(lib namesRing, 데스크톱·모바일 따로)
  *  그림이 없는 칸: 단독은 상자 없이 그림 자리에 이름 글자만, 공동은 아주 옅은 판 + 캡션 줄 이름(RankPoster) */
 function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry[] }) {
   const layout = winnerLayout(games.length);
@@ -118,7 +120,7 @@ function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry
     <section className={styles.win} data-layout={layout} aria-label={label}>
       {layout !== 'solo' && line}
       {layout === 'names' ? (
-        <ul className={styles.coNames}>
+        <ul className={styles.coNames} {...namesRingProps(games.map((e) => e.name))}>
           {games.map((e) => (
             <li key={e.id}>{e.name}</li>
           ))}
@@ -133,6 +135,25 @@ function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry
       {layout === 'solo' && line}
     </section>
   );
+}
+
+/** 이름 링 치수(CSS 변수). 넓은 화면 --ring-d·--names-*, 모바일 --ring-dm·--names-*-m.
+ *  가장 작은 글자에서도 링에 들지 않으면 그 화면에서는 링 없이 이름만 쌓는다(data-unringed="wide|compact|both") */
+function namesRingProps(names: readonly string[]): { style: CSSProperties; 'data-unringed'?: string } {
+  const wide = namesRing(names, NAMES_RING_WIDE);
+  const compact = namesRing(names, NAMES_RING_COMPACT);
+  const style = {
+    '--ring-d': `${wide.diameter}px`,
+    '--names-fs': `${wide.fontSize}px`,
+    '--names-w': `${NAMES_RING_WIDE.maxLineWidth}px`,
+    '--names-gap': `${NAMES_RING_WIDE.gap}px`,
+    '--ring-dm': `${compact.diameter}px`,
+    '--names-fs-m': `${compact.fontSize}px`,
+    '--names-w-m': `${NAMES_RING_COMPACT.maxLineWidth}px`,
+    '--names-gap-m': `${NAMES_RING_COMPACT.gap}px`,
+  } as CSSProperties;
+  const unringed = unringedScreens(wide, compact);
+  return unringed === null ? { style } : { style, 'data-unringed': unringed };
 }
 
 /** "공동 2위"는 "공동"만 흐리게. 낭독기에는 글자 그대로 읽힌다 */

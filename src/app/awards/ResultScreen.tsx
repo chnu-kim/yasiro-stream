@@ -19,7 +19,7 @@ import styles from './awards.module.css';
 // 월드컵을 여러 판 하므로 짧게: 포스터 공개 0.2~1.1초, 이름 1.1초, 버튼 1.7초. 아무 데나 누르거나 아무 키나 누르면 바로 끝 모습.
 // 동작 줄이기면 처음부터 끝 모습. 모두의 집계는 순위 페이지가 맡고, 제출 상태는 버튼 아래 한 줄(성공은 잠깐, 실패는 남는다).
 // v2(결과 3차 심사 1): 현장 사진은 3:4 칸 가운데 16:9 액자 + 꼬리말, 그림이 없으면 링이 이름을 감싼다, 데스크톱 목록은 한 줄,
-// nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer, 한 장면이라 스크롤하지 않는다).
+// 사이트 푸터를 숨긴다(data-hide-footer, 한 장면이라 스크롤하지 않는다). nav 흐림은 awards/layout.tsx가 맡는다.
 const CUES: Record<StageIntro, { name: number; cta: number }> = {
   full: { name: 1.1, cta: 1.7 },
   short: { name: 1.1, cta: 1.7 },
@@ -160,7 +160,6 @@ export default function ResultScreen({
       data-playing={!finished || undefined}
       data-finished={finished || undefined}
       data-noimage={!hasImage || undefined}
-      data-nav-quiet=""
       data-hide-footer=""
       onPointerDown={finished ? undefined : skip}
       style={vars}

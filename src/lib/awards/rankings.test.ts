@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardIds, championBoard, onceColumns, ONCE_MAX_COLUMNS, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type TallyRow } from "./rankings.ts";
+import { boardIds, championBoard, nameLines, namesRing, NAMES_RING_COMPACT, NAMES_RING_WIDE, onceColumns, ONCE_MAX_COLUMNS, textEm, unringedScreens, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type NamesRingSpec, type TallyRow } from "./rankings.ts";
 
 const row = (id: string, championships: number, wins: number, losses: number, appearances = 1): TallyRow => ({ id, appearances, championships, wins, losses });
 const ids = (rows: TallyRow[]) => rows.map((r) => r.id);
@@ -138,5 +138,81 @@ describe("onceColumns", () => {
   it("최대 열 수를 바꿀 수 있다", () => {
     expect(onceColumns(2, 3)).toBe(1);
     expect(onceColumns(3, 3)).toBe(3);
+  });
+});
+
+describe("textEm", () => {
+  it("한글은 전각, 영문 대·소문자·숫자·공백·문장부호는 좁게", () => {
+    expect(textEm("광화")).toBe(2);
+    expect(textEm("Ab1")).toBeCloseTo(0.66 + 0.54 + 0.66);
+    expect(textEm("a b")).toBeCloseTo(0.54 + 0.3 + 0.54);
+    expect(textEm(":'")).toBeCloseTo(0.8);
+    expect(textEm("")).toBe(0);
+  });
+});
+
+describe("nameLines", () => {
+  it("한 줄에 들면 어림 폭 하나", () => {
+    expect(nameLines("  소파 탐정 ", 20, 240)).toEqual([20 * (4 + 0.3)]);
+  });
+
+  it("넘치면 단어 경계에서 줄을 바꾸고, 줄 폭은 최대 폭", () => {
+    // 한 단어 4글자 = 80px, 최대 170: "가나다라 마바사아"(80 + 6 + 80 = 166)까지 한 줄, 다음 단어는 둘째 줄
+    expect(nameLines("가나다라 마바사아 자차카타", 20, 170)).toEqual([170, 170]);
+  });
+
+  it("한 줄보다 긴 단어는 글자 단위로 자른다(앞 줄이 차 있으면 새 줄에서)", () => {
+    // 10글자 = 200px, 최대 100 → 5글자씩 두 줄
+    expect(nameLines("가나다라마바사아자차", 20, 100)).toEqual([100, 100]);
+    // 짧은 단어 뒤 긴 단어: 1 + 2줄
+    expect(nameLines("가 나다라마바사아자차카", 20, 100)).toEqual([100, 100, 100]);
+  });
+});
+
+describe("namesRing", () => {
+  const short = ["광화", "돈 드랍 더 케이크", "로스트 위키: 코즐로프카", "피스 바이 피스", "너의 가짜를 사랑한다"];
+
+  it("짧은 이름 다섯은 하한(데스크톱 380, 모바일 300)", () => {
+    expect(namesRing(short, NAMES_RING_WIDE)).toEqual({ diameter: 380, fontSize: 24, fits: true });
+    expect(namesRing(short, NAMES_RING_COMPACT)).toEqual({ diameter: 300, fontSize: 20, fits: true });
+  });
+
+  it("이름이 많을수록 지름이 커진다", () => {
+    const eight = [...short, "헬테이커", "허 트리즈 : 퍼즐 드림", "소파 탐정"];
+    const ring = namesRing(eight, NAMES_RING_WIDE);
+    expect(ring.diameter).toBeGreaterThan(380);
+    expect(ring.fontSize).toBe(24);
+  });
+
+  it("모든 글자 상자 모서리가 링 안쪽 여유(pad) 안에 든다", () => {
+    const spec: NamesRingSpec = { fontSize: 20, minFontSize: 20, lineHeight: 1.5, gap: 10, maxLineWidth: 200, pad: 10, min: 0, max: 1000 };
+    // 한 줄 이름 둘: 폭 120(6글자), 높이 30 + 10 + 30 = 70 → 가장 먼 모서리 hypot(60, 35)
+    const { diameter } = namesRing(["가나다라마바", "가나다라마바"], spec);
+    expect(diameter).toBe(Math.ceil(2 * (Math.hypot(60, 35) + 10)));
+  });
+
+  it("상한을 넘으면 글자를 줄이고, 가장 작은 글자에서도 넘으면 그 지름 그대로", () => {
+    const long = Array.from({ length: 9 }, () => "어디서 많이 본 그 게임을 막대 인간으로 진짜 만들어 봤는데");
+    const compact = namesRing(long, NAMES_RING_COMPACT);
+    expect(compact.fontSize).toBe(NAMES_RING_COMPACT.minFontSize);
+    expect(compact.diameter).toBeGreaterThan(NAMES_RING_COMPACT.max);
+    expect(compact.fits).toBe(false);
+
+    const six = [...short, "헬테이커"];
+    const shrunk = namesRing(six, { ...NAMES_RING_COMPACT, min: 0, max: 260 });
+    expect(shrunk.fontSize).toBeLessThan(NAMES_RING_COMPACT.fontSize);
+    expect(shrunk.diameter).toBeLessThanOrEqual(260);
+    expect(shrunk.fits).toBe(true);
+  });
+});
+
+describe("unringedScreens", () => {
+  const ok = { diameter: 300, fontSize: 20, fits: true };
+  const over = { diameter: 900, fontSize: 15, fits: false };
+  it("링에 들지 않는 화면", () => {
+    expect(unringedScreens(ok, ok)).toBeNull();
+    expect(unringedScreens(ok, over)).toBe("compact");
+    expect(unringedScreens(over, ok)).toBe("wide");
+    expect(unringedScreens(over, over)).toBe("both");
   });
 });

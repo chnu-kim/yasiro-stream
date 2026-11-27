@@ -127,3 +127,124 @@ export function onceColumns(count: number, max = ONCE_MAX_COLUMNS): number {
 export function boardIds(board: ChampionBoard): string[] {
   return [...board.groups.flatMap((g) => g.ids), ...board.once];
 }
+
+// ---------- 공동 넷 이상: 이름 목록을 두른 링 ----------
+// 링 지름은 이름 수·길이를 따라 커진다(이름이 링에 닿지 않게). 서버 렌더라 글자를 잴 수 없어 폭을 넉넉히 어림한다:
+// 실제 폭 ≤ 어림이면 링 안쪽 여유만 조금 커진다(닿는 쪽보다 낫다). 나눔명조 800 실측: 한글 약 0.98em, 영문 평균 약 0.48em.
+
+/** 링 치수 규칙. 글자 크기는 fontSize부터 minFontSize까지 1px씩 줄여 max 안에 들면 멈춘다 */
+export interface NamesRingSpec {
+  fontSize: number;
+  minFontSize: number;
+  /** 줄 높이 배수(CSS line-height와 같게) */
+  lineHeight: number;
+  /** 이름 사이 틈(px) */
+  gap: number;
+  /** 이름 한 줄 최대 폭(px). CSS li max-width와 같게 */
+  maxLineWidth: number;
+  /** 가장 먼 글자 상자 모서리와 링 사이 여유(px) */
+  pad: number;
+  /** 링 지름 하한·상한(px) */
+  min: number;
+  max: number;
+}
+
+/** 데스크톱: 이름 다섯 개(짧은 이름)면 하한 380(4차 시안 링 380과 같은 크기) */
+export const NAMES_RING_WIDE: NamesRingSpec = { fontSize: 24, minFontSize: 18, lineHeight: 1.3, gap: 12, maxLineWidth: 340, pad: 28, min: 380, max: 560 };
+/** 모바일(≤640): 상한 328 = 폭 360 화면에서 양옆 16px 안. 그보다 크면 글자를 줄인다 */
+export const NAMES_RING_COMPACT: NamesRingSpec = { fontSize: 20, minFontSize: 15, lineHeight: 1.3, gap: 10, maxLineWidth: 240, pad: 18, min: 300, max: 328 };
+
+/** 글자 한 개의 어림 폭(em). 실제보다 조금 넓게 잡는다 */
+function charEm(ch: string): number {
+  if (ch === " ") return 0.3;
+  if (/[A-Z0-9]/.test(ch)) return 0.66;
+  if (/[a-z]/.test(ch)) return 0.54;
+  // 기본 라틴 문장부호·기호
+  if (ch <= "~") return 0.4;
+  // 한글·한자·가나 등 그 밖은 전각으로
+  return 1;
+}
+
+/** 글자열의 어림 폭(em) */
+export function textEm(text: string): number {
+  let em = 0;
+  for (const ch of text) em += charEm(ch);
+  return em;
+}
+
+/** 이름 하나의 줄 폭(px) 어림. 단어 경계(keep-all)에서 앞에서부터 채워 줄을 바꾸고, 한 줄보다 긴 단어는 글자 단위로 자른다
+ *  (overflow-wrap: anywhere). 모든 글자를 실제보다 넓게 잡았으므로 실제 줄 수는 이보다 적거나 같다
+ *  (앞에서부터 채우면 실제 각 줄이 같거나 더 뒤에서 끝난다). 두 줄 이상이면 줄 폭은 maxLineWidth로 잡는다(실제 줄은 그 이하) */
+export function nameLines(name: string, fontSize: number, maxLineWidth: number): number[] {
+  const space = textEm(" ") * fontSize;
+  let lines = 1;
+  let line = 0;
+  for (const word of name.trim().split(/\s+/)) {
+    const w = textEm(word) * fontSize;
+    const add = line === 0 ? w : space + w;
+    if (line + add <= maxLineWidth) {
+      line += add;
+      continue;
+    }
+    if (line > 0) lines += 1;
+    if (w <= maxLineWidth) {
+      line = w;
+      continue;
+    }
+    line = 0;
+    for (const ch of word) {
+      const c = textEm(ch) * fontSize;
+      if (line > 0 && line + c > maxLineWidth) {
+        lines += 1;
+        line = 0;
+      }
+      line += c;
+    }
+  }
+  if (lines === 1) return [line];
+  return Array.from({ length: lines }, () => maxLineWidth);
+}
+
+/** 주어진 글자 크기에서 링 지름(하한 적용, 상한은 보지 않음). 이름 목록은 링 가운데에 세로로 쌓인다 */
+function diameterAt(names: readonly string[], spec: NamesRingSpec, fontSize: number): number {
+  const lineH = fontSize * spec.lineHeight;
+  const lines = names.map((n) => nameLines(n, fontSize, spec.maxLineWidth));
+  const total = lines.reduce((h, l) => h + l.length * lineH, 0) + spec.gap * Math.max(0, names.length - 1);
+  let y = -total / 2;
+  let reach = 0;
+  for (const name of lines) {
+    for (const w of name) {
+      // 줄 상자의 위·아래 모서리 중 가운데에서 먼 쪽
+      const far = Math.max(Math.abs(y), Math.abs(y + lineH));
+      reach = Math.max(reach, Math.hypot(w / 2, far));
+      y += lineH;
+    }
+    y += spec.gap;
+  }
+  return Math.max(spec.min, Math.ceil(2 * (reach + spec.pad)));
+}
+
+export interface NamesRing {
+  /** 링 지름(px). 가장 작은 글자에서도 max를 넘으면 그 값 그대로 */
+  diameter: number;
+  fontSize: number;
+  /** diameter ≤ max. false면 링 안에 들지 않으니 링 없이 이름만 쌓는다(링을 자르면 이름이 링 밖으로 나간다) */
+  fits: boolean;
+}
+
+/** 공동 넷 이상 이름 목록의 링 지름과 글자 크기 */
+export function namesRing(names: readonly string[], spec: NamesRingSpec): NamesRing {
+  let fontSize = spec.fontSize;
+  let diameter = diameterAt(names, spec, fontSize);
+  while (diameter > spec.max && fontSize > spec.minFontSize) {
+    fontSize -= 1;
+    diameter = diameterAt(names, spec, fontSize);
+  }
+  return { diameter, fontSize, fits: diameter <= spec.max };
+}
+
+/** 링을 뺄 화면. 넓은 화면·모바일 중 링에 들지 않는 쪽(둘 다 들면 null) */
+export function unringedScreens(wide: NamesRing, compact: NamesRing): "wide" | "compact" | "both" | null {
+  if (wide.fits) return compact.fits ? null : "compact";
+  return compact.fits ? "wide" : "both";
+}

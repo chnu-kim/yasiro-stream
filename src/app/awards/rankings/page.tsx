@@ -26,9 +26,9 @@ export default async function AwardsRankingsPage({ searchParams }: PageProps<'/a
   if (result.kind !== 'ok') notFound();
 
   return (
-    // data-ceremony: nav를 의식 화면(입장·결과)처럼 무대 위에 투명하게 띄운다. data-nav-quiet: nav 글자·금을 흐린다(P0-3).
+    // data-ceremony: nav를 의식 화면(입장·결과)처럼 무대 위에 투명하게 띄운다. nav 흐림(data-nav-quiet)은 awards/layout.tsx가 맡는다.
     // data-hide-footer: 사이트 푸터를 그리지 않는다
-    <div className={styles.page} data-stage="gala" data-ceremony="" data-nav-quiet="" data-hide-footer="">
+    <div className={styles.page} data-stage="gala" data-ceremony="" data-hide-footer="">
       <RankingsView division={result.division} runs={result.rankings?.runs ?? null} board={result.board} entries={result.entries} />
     </div>
   );

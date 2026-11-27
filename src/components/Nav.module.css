@@ -436,26 +436,26 @@
 
 /* ─── Nav 의식 모드(2차 리포트 P0-3): 어워즈 화면에서 nav가 제목 다음으로 밝지 않게 ───
    글자·로고·햄버거 0.5(현재 메뉴 0.62), 마름모·치지직 알약의 금 → 회색 선(흰 0.32·0.14). 가리킨 항목은 1로,
-   키보드 포커스가 nav에 들어오면(:focus-within) 모두 되돌린다. data-nav-quiet는 순위·대결·결과 화면이 단다
-   (입장 화면은 아직 없다. data-ceremony는 nav를 띄우는 용도라 섞지 않는다) */
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) :is(.logo, .link, .account, .live, .hamburgerBtn) {
+   키보드 포커스가 nav에 들어오면(:has(:focus-visible)) 모두 되돌린다. (:focus-within은 마우스로 누른 링크에 남은 포커스에도 풀려 키보드일 때만으로 좁혔다.) data-nav-quiet는 /awards 레이아웃(awards/layout.tsx) 한 곳이 단다
+   (입장·설정·대결·결과·순위 모두. data-ceremony는 nav를 띄우는 용도라 섞지 않는다) */
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) :is(.logo, .link, .account, .live, .hamburgerBtn) {
   opacity: 0.5;
   transition: opacity var(--dur-fast);
 }
 
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) .link[aria-current='page'] {
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) .link[aria-current='page'] {
   opacity: 0.62;
 }
 
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) :is(.logo, .link, .account, .live, .hamburgerBtn):hover {
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) :is(.logo, .link, .account, .live, .hamburgerBtn):hover {
   opacity: 1;
 }
 
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) .mark,
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) .liveDot {
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) .mark,
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) .liveDot {
   background: rgba(255, 255, 255, 0.32);
 }
 
-:global(:root:has([data-nav-quiet])) .nav:not(:focus-within) .livePill {
+:global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) .livePill {
   border-color: rgba(255, 255, 255, 0.14);
 }

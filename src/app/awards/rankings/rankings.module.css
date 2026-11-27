@@ -2,7 +2,7 @@
    1단 가운데 기둥: 제목 → 판 수 → 탭 → 1위(단독: 포스터 + 감싸는 금 링 하나 + 빛 웅덩이 / 공동 둘·셋: 라벨 위, 포스터 줄 /
    공동 넷 이상: 라벨 위, 명조 이름 목록) → 2위 이하 표(썸네일 없음) → 우승 1회 이름 열 목록 → 돌아가기 글자 링크.
    금은 링 선 하나에만 쓴다. 글자는 상아·회색 단색, 글로우·시상대·Jua·발자국 없음.
-   nav는 data-ceremony(Nav.module.css)로 무대 위에 투명하게 뜨고 data-nav-quiet로 흐려지며, 푸터는 data-hide-footer(SiteFooter.module.css)로 숨긴다 */
+   nav는 data-ceremony(Nav.module.css)로 무대 위에 투명하게 뜨고 data-nav-quiet(awards/layout.tsx)로 흐려지며, 푸터는 data-hide-footer(SiteFooter.module.css)로 숨긴다 */
 .page {
   --hair: rgba(233, 226, 210, 0.1);
   --hair-strong: rgba(233, 226, 210, 0.22);
@@ -104,8 +104,10 @@
   gap: 28px;
 }
 
-.stage[data-count='2'] {
-  --pw: 240px;
+/* 공동 둘·셋: 단독보다 작고 어둡게(4차 결정 4-7). 순위가 흐름에서 가장 밝은 화면이었다
+   (공동 둘 1568×764 첫 화면 상대 휘도 평균 / 상위 10% 0.044 / 0.408 → 0.022 / 0.203, 시상대 기준 0.024 / 0.218) */
+.stage[data-layout='posters'] {
+  --poster-filter: brightness(0.72) saturate(0.9);
 }
 
 /* 단독: 240×320(대각 400 → 링 440). 링이 포스터 위로 넘치는 만큼 위를 비운다 */
@@ -262,20 +264,26 @@
   color: var(--gala-text);
 }
 
-/* 공동 넷 이상: 포스터를 늘어놓지 않고 명조 이름을 쌓는다(진열장 대신 한 덩어리, judge-1 결함 2·3) */
+/* 공동 넷 이상: 포스터를 늘어놓지 않고 명조 이름을 쌓는다(진열장 대신 한 덩어리, judge-1 결함 2·3).
+   목록 상자 = 링(지름 --ring-d) 정사각, 이름은 가운데. 지름·글자 크기·줄 폭·틈은 lib namesRing이 정해 inline 변수로 온다
+   (이름이 많거나 길면 링이 커진다. 줄 높이 1.3은 NAMES_RING_*.lineHeight와 같게) */
 .coNames {
+  --d: var(--ring-d);
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  margin: 0;
+  justify-content: center;
+  gap: var(--names-gap);
+  width: var(--d);
+  height: var(--d);
+  margin: 0 auto;
   padding: 0;
   list-style: none;
   font-family: 'Nanum Myeongjo', serif;
   font-weight: 800;
-  font-size: 24px;
+  font-size: var(--names-fs);
   line-height: 1.3;
   letter-spacing: -0.01em;
   word-break: keep-all;
@@ -284,6 +292,38 @@
 
 .coNames::before {
   top: 50%;
+}
+
+.coNames li {
+  max-width: var(--names-w);
+}
+
+/* 금 1px 링 하나(단독 링과 같은 선) */
+.coNames::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid var(--ring);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* 링에 들지 않는 이름 목록(lib namesRing fits=false): 링 없이 이름만 쌓는다 */
+@media (min-width: 641px) {
+  .coNames:is([data-unringed='wide'], [data-unringed='both']) {
+    width: auto;
+    height: auto;
+  }
+
+  .coNames:is([data-unringed='wide'], [data-unringed='both'])::after {
+    display: none;
+  }
+}
+
+/* 라벨과 링 꼭대기 사이(4차 시안은 약 12px로 붙었다) */
+.win[data-layout='names'] .winLine[data-place='above'] {
+  margin-bottom: 32px;
 }
 
 /* 2위 이하: 순위·이름·우승 N만(썸네일 없음) */
@@ -457,9 +497,9 @@
     --pw: min(240px, calc(100vw - 2 * var(--side) - 80px));
   }
 
-  /* 공동 둘은 나란히, 셋은 한 줄에 셋 */
+  /* 공동 둘은 나란히(칸의 0.8배, 4차 결정 4-7), 셋은 한 줄에 셋 */
   .stage[data-count='2'] {
-    --pw: calc((100vw - 2 * var(--side) - 12px) / 2);
+    --pw: calc((100vw - 2 * var(--side) - 12px) / 2 * 0.8);
   }
 
   .stage[data-count='3'] {
@@ -490,9 +530,28 @@
     width: 460px;
   }
 
+  /* 링은 화면 양옆 --side 안에(lib 상한 328 = 폭 360 기준). 더 좁은 화면만 여기서 자른다 */
   .coNames {
-    gap: 10px;
-    font-size: 20px;
+    --d: min(var(--ring-dm), calc(100vw - 2 * var(--side)));
+    gap: var(--names-gap-m);
+    font-size: var(--names-fs-m);
+  }
+
+  .coNames li {
+    max-width: var(--names-w-m);
+  }
+
+  .coNames:is([data-unringed='compact'], [data-unringed='both']) {
+    width: auto;
+    height: auto;
+  }
+
+  .coNames:is([data-unringed='compact'], [data-unringed='both'])::after {
+    display: none;
+  }
+
+  .win[data-layout='names'] .winLine[data-place='above'] {
+    margin-bottom: 24px;
   }
 
   .winName {

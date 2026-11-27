@@ -8,8 +8,8 @@ export interface LumaStats {
   top: number;
 }
 
-/** 밝기 하한(아주 밝은 그림도 이 아래로는 내리지 않는다) */
-export const LIFT_MIN = 0.68;
+/** 밝기 하한(아주 밝은 그림도 이 아래로는 내리지 않는다). 0.68은 원색 포스터에 회색 막이 씌워져 보여 0.75로 올렸다(4차 결정 4-3) */
+export const LIFT_MIN = 0.75;
 /** 평균 휘도 목표(이보다 밝으면 비율만큼 낮춘다) */
 export const MEAN_TARGET = 64;
 /** 상위 10% 휘도 목표(흰 글자·하늘 같은 큰 밝은 면) */

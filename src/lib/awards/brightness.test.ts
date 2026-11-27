@@ -38,7 +38,8 @@ describe("artBrightness", () => {
   it("상위 10%가 밝으면 180/top", () => {
     expect(artBrightness({ mean: 50, top: 225 })).toBe(0.8);
   });
-  it("아주 밝으면 하한 0.68", () => {
+  it("아주 밝으면 하한 0.75", () => {
+    expect(LIFT_MIN).toBe(0.75);
     expect(artBrightness({ mean: 200, top: 255 })).toBe(LIFT_MIN);
   });
   it("0 휘도(검은 그림)는 1", () => {

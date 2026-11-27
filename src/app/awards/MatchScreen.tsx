@@ -22,7 +22,7 @@ import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
 
 // 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
-// + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 대결 중에는 nav를 흐리고(data-nav-quiet) 사이트 푸터를 숨긴다(data-hide-footer).
+// + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 사이트 푸터를 숨긴다(data-hide-footer). nav 흐림은 awards/layout.tsx가 맡는다.
 export default function MatchScreen({
   run,
   byId,
@@ -127,7 +127,7 @@ export default function MatchScreen({
   };
 
   return (
-    <div className={styles.match} data-screen="match" data-nav-quiet="" data-hide-footer="">
+    <div className={styles.match} data-screen="match" data-hide-footer="">
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       <div className={styles.fromBlack} aria-hidden="true" />
       {card && (

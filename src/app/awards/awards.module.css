@@ -427,7 +427,7 @@
   background: linear-gradient(180deg, rgba(255, 238, 205, 0.04), transparent 32%, transparent 62%, rgba(7, 7, 10, 0.28));
 }
 
-/* 그림 밝기 상한(--lift, 0.68~1): 원본 휘도로 정한다(AwardArt · lib/awards/brightness) */
+/* 그림 밝기 상한(--lift, 0.75~1): 원본 휘도로 정한다(AwardArt · lib/awards/brightness) */
 .artImg {
   display: block;
   width: 100%;
@@ -734,7 +734,9 @@
   .match {
     --gap: 8px;
     --cw: calc((100vw - 24px - var(--gap)) / 2);
-    --ch: min(calc(var(--cw) * 4.4 / 3), calc(100dvh - 330px));
+    /* 카드(그림) 높이: 폭의 5.6/3(4차 결정 4-2, 4.4/3이면 390×844에서 첫 플레이 아래 약 290px가 비었다).
+       포스터 양옆이 더 잘린다. 화면 높이 상한(100dvh − 330)은 그대로: 세로 스크롤이 생기면 꾹 누르기가 취소된다 */
+    --ch: min(calc(var(--cw) * 5.6 / 3), calc(100dvh - 330px));
     /* 이름 위 12 + 두 줄(16px × 1.35 × 2 = 43.2) + 4 + 18 */
     --meta-h: 78px;
     justify-content: flex-start;

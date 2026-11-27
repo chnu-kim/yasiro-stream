@@ -36,7 +36,7 @@ function measure(url: string): Promise<number> {
   });
 }
 
-/** 그림 주소의 밝기(0.68~1). 다음 판 미리 읽기(MatchScreen)도 이것을 불러 둔다 */
+/** 그림 주소의 밝기(0.75~1). 다음 판 미리 읽기(MatchScreen)도 이것을 불러 둔다 */
 export function measureBrightness(url: string): Promise<number> {
   const known = done.get(url);
   if (known !== undefined) return Promise.resolve(known);
