@@ -20,9 +20,9 @@ export interface ResultFrameInput {
   photo?: { aspect: number; cell: PhotoCell };
 }
 
-/** 현장 사진 우승작의 칸 모양(결과 3차 6-2의 1, 사용자 결정 대기). 기본은 지금 안(3:4 칸 + 가운데 액자) */
+/** 현장 사진 우승작의 칸 모양. 사용자 결정(2026-11-28): 사진 칸('wide', 칸 = 사진 비율). 'frame'은 3:4 칸 + 가운데 액자 */
 export type PhotoCell = "frame" | "wide";
-export const PHOTO_CELL: PhotoCell = "frame";
+export const PHOTO_CELL: PhotoCell = "wide";
 /** 'wide' 사진 칸 아래 꼬리말 줄 자리(꼬리말 16px + 띄움) */
 export const WIDE_CAPTION = 26;
 /** 'wide' 칸 폭 = 3:4 포스터 폭 × 이 값 */
@@ -77,8 +77,13 @@ export function resultFrame(input: ResultFrameInput): ResultFrame {
   const c = compact ? LAYOUT.compact : input.height <= SHORT_MAX ? LAYOUT.short : LAYOUT.wide;
   /** 포스터 윗변 → 링 꼭대기(px). 기본은 머리말 한 줄 + 사이 띄움이고, 머리말 양 끝 모서리가 링 안쪽으로 ringToKicker 이상 떨어지게
    *  링을 키운다(링은 둥글어서 머리말 가운데보다 양 끝에서 먼저 닿는다) */
+  //  포스터 위 모서리도 링 안쪽으로 ringToKicker 이상(큰 화면에서 포스터가 커지면 머리말 기준 링이 모서리를 지나갔다)
   const lift = (h: number) =>
-    Math.max(c.ringToKicker + c.kicker + c.kickerToPoster, Math.hypot(input.kickerW / 2, h / 2 + c.kickerToPoster + c.kicker) + c.ringToKicker - h / 2);
+    Math.max(
+      c.ringToKicker + c.kicker + c.kickerToPoster,
+      Math.hypot(input.kickerW / 2, h / 2 + c.kickerToPoster + c.kicker) + c.ringToKicker - h / 2,
+      Math.hypot((h * POSTER_ASPECT) / 2, h / 2) + c.ringToKicker - h / 2,
+    );
   const fit = (h: number) => {
     const l = lift(h);
     const crown = c.topGap + c.trophyH * (1 - TROPHY_SINK) + l; // nav 아래 → 포스터 윗변

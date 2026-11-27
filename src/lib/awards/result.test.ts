@@ -53,9 +53,12 @@ describe("resultFrame", () => {
     expect(kickerClearance({ ...desk, kickerW: 260 }, 14, 18)).toBeGreaterThanOrEqual(16 - 0.5);
   });
 
-  it("머리말이 짧으면 링은 포스터 위 한 줄 + 띄움만큼(16 + 14 + 18)", () => {
+  it("머리말이 짧으면 링은 포스터 위 한 줄 + 띄움(16 + 14 + 18)과 포스터 위 모서리 + 16 중 큰 만큼", () => {
     const f = resultFrame({ ...desk, kickerW: 0 });
-    expect(f.ringR - f.posterH / 2).toBe(48);
+    const corner = Math.hypot((f.posterH * POSTER_ASPECT) / 2, f.posterH / 2) + 16 - f.posterH / 2;
+    expect(f.ringR - f.posterH / 2).toBeCloseTo(Math.max(48, corner), 0);
+    const small = resultFrame({ width: 1366, height: 640, navH: 64, bodyH: 230, kickerW: 0 });
+    expect(small.ringR - small.posterH / 2).toBe(12 + 14 + 14);
   });
 
   it("데스크톱 높은 화면: 높이 상한(56%)에 걸리면 남는 높이를 위아래 반씩", () => {
@@ -160,8 +163,8 @@ describe("resultFrame", () => {
 describe("현장 사진 우승작", () => {
   const desk: ResultFrameInput = { width: 1568, height: 764, navH: 64, bodyH: 230, kickerW: 190 };
 
-  it("기본 칸은 지금 안(3:4 칸 + 가운데 액자)", () => {
-    expect(PHOTO_CELL).toBe("frame");
+  it("기본 칸은 사진 칸(wide, 사용자 결정)", () => {
+    expect(PHOTO_CELL).toBe("wide");
   });
 
   it("frame: 칸은 포스터 그대로, 사진 아랫변은 칸 가운데 + 사진 반 높이", () => {
