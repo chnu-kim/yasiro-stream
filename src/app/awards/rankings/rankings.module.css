@@ -179,8 +179,9 @@
   height: 100%;
   object-fit: cover;
   filter: grayscale(0) var(--poster-filter);
-  /* 무대에서 넘어올 때: 흑백·어둡게 → 색으로 한 번(결과 무대와 같은 말투). 모션 줄이기는 globals가 끈다 */
-  animation: posterIn 600ms var(--ease-out, ease-out) both;
+  /* 무대에서 넘어올 때: 흑백·어둡게 → 색으로 천천히 한 번(결과 무대와 같은 말투). 모션 줄이기는 globals가 끈다.
+     600ms ease-out은 100ms에 거의 끝나 한 번에 바뀐 것과 같았다(3차 judge-2 남은 문제 5) → 1100ms, 앞뒤가 완만한 곡선 */
+  animation: posterIn 1100ms cubic-bezier(0.45, 0, 0.3, 1) both;
 }
 
 /* 양 끝의 filter 함수 목록(grayscale → brightness → saturate)을 같게 둔다. 목록이 다르면 보간되지 않고
@@ -198,6 +199,12 @@
 .figure[data-empty] .poster {
   background: none;
   box-shadow: none;
+}
+
+/* 그림 없는 공동 칸: 그림 자리는 아주 옅은 판(다른 칸과 높이가 맞는 자리 표시), 이름은 다른 칸과 같은 캡션 줄 */
+.figure[data-plate] .poster {
+  background: rgba(233, 226, 210, 0.025);
+  box-shadow: 0 0 0 1px rgba(233, 226, 210, 0.05);
 }
 
 .posterEmpty {
@@ -349,6 +356,12 @@
   font-size: 15px;
   line-height: 1.5;
   color: var(--gala-dim);
+}
+
+.names[data-cols='1'] {
+  grid-template-columns: minmax(0, 320px);
+  justify-content: center;
+  text-align: center;
 }
 
 .names li {

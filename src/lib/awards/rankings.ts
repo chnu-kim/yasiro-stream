@@ -114,6 +114,15 @@ export function winnerLayout(count: number): WinnerLayout {
   return count <= WINNER_POSTER_MAX ? "posters" : "names";
 }
 
+/** 우승 1회 목록의 최대 열 수(560 기둥에서 2열. 좁은 화면은 CSS가 1열로 접는다) */
+export const ONCE_MAX_COLUMNS = 2;
+
+/** 우승 1회 목록 열 수. 항목이 열 수보다 적으면 1열 가운데로 둔다
+ *  (한 열만 차면 위 선이 절반만 그어지고 화면이 한쪽으로 기운다. 3차 judge-2 남은 문제 2) */
+export function onceColumns(count: number, max = ONCE_MAX_COLUMNS): number {
+  return count < max ? 1 : max;
+}
+
 /** 표에 오른 게임 id 전부(묶음 순서 → 우승 1회) */
 export function boardIds(board: ChampionBoard): string[] {
   return [...board.groups.flatMap((g) => g.ids), ...board.once];

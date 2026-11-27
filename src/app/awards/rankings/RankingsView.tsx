@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { championshipsText, emptyRankingText, ONCE_LABEL, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
-import { winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
+import { onceColumns, winnerLayout, type ChampionBoard, type RankGroup } from '@/lib/awards/rankings';
 import type { AwardEntry, Division } from '@/lib/awards/types';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
@@ -81,7 +81,7 @@ export default function RankingsView({
               <h2 id="rank-once" className={styles.onesLabel}>
                 {ONCE_LABEL}
               </h2>
-              <ul className={styles.names}>
+              <ul className={styles.names} data-cols={onceColumns(once.length)}>
                 {once.map((e) => (
                   <li key={e.id}>{e.name}</li>
                 ))}
@@ -105,7 +105,7 @@ export default function RankingsView({
  *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다) + 빛 웅덩이. 이름 → "1위 · 우승 N"
  *  - posters(공동 둘·셋): 묶음 라벨 "공동 1위 · 우승 N"을 포스터 줄 위에 한 번, 각 포스터 아래는 이름만. 링 없음
  *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록
- *  그림이 없는 칸은 상자 없이 같은 자리에 이름 글자만(RankPoster) */
+ *  그림이 없는 칸: 단독은 상자 없이 그림 자리에 이름 글자만, 공동은 아주 옅은 판 + 캡션 줄 이름(RankPoster) */
 function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry[] }) {
   const layout = winnerLayout(games.length);
   const label = rankText(1, layout !== 'solo');
@@ -126,7 +126,7 @@ function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry
       ) : (
         <div className={styles.stage} data-layout={layout} data-count={games.length}>
           {games.map((e) => (
-            <RankPoster key={e.id} entry={e} />
+            <RankPoster key={e.id} entry={e} shared={layout === 'posters'} />
           ))}
         </div>
       )}

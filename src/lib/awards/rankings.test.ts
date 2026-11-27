@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardIds, championBoard, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type TallyRow } from "./rankings.ts";
+import { boardIds, championBoard, onceColumns, ONCE_MAX_COLUMNS, MIN_DECIDED_MATCHES, RANKING_LIMIT, rankTally, winnerLayout, WINNER_POSTER_MAX, type TallyRow } from "./rankings.ts";
 
 const row = (id: string, championships: number, wins: number, losses: number, appearances = 1): TallyRow => ({ id, appearances, championships, wins, losses });
 const ids = (rows: TallyRow[]) => rows.map((r) => r.id);
@@ -123,5 +123,20 @@ describe("winnerLayout", () => {
     expect(winnerLayout(3)).toBe("posters");
     expect(winnerLayout(4)).toBe("names");
     expect(winnerLayout(5)).toBe("names");
+  });
+});
+
+describe("onceColumns", () => {
+  it("항목이 열 수보다 적으면 1열, 아니면 최대 열 수", () => {
+    expect(ONCE_MAX_COLUMNS).toBe(2);
+    expect(onceColumns(0)).toBe(1);
+    expect(onceColumns(1)).toBe(1);
+    expect(onceColumns(2)).toBe(2);
+    expect(onceColumns(7)).toBe(2);
+  });
+
+  it("최대 열 수를 바꿀 수 있다", () => {
+    expect(onceColumns(2, 3)).toBe(1);
+    expect(onceColumns(3, 3)).toBe(3);
   });
 });
