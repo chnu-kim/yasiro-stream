@@ -47,3 +47,62 @@ export function rankTally(runs: number, rows: readonly TallyRow[]): Rankings {
     byWinRate: sorted(rows.filter((r) => matches(r) >= MIN_DECIDED_MATCHES), [byRate, byMatches, byChamps]),
   };
 }
+
+// ---------- 화면용 우승 횟수 표(3차 시안) ----------
+// 화면은 우승 횟수 하나만 보인다(승률 목록은 API에 남기고 화면에서 쓰지 않는다).
+// 같은 우승 수 = 같은 순위 번호(공동), 묶음 안은 이름 가나다순, 우승 1회는 순위 없이 이름만 따로, 상위 자르기는 묶음 단위.
+
+/** 같은 우승 수인 게임 묶음. rank는 경기식 순위(위 묶음의 게임 수 + 1: 1, 2, 2, 4…) */
+export interface RankGroup {
+  rank: number;
+  championships: number;
+  /** 2개 이상이면 공동 */
+  ids: string[];
+}
+
+export interface ChampionBoard {
+  /** 우승 2회 이상. 우승 수 내림차순 */
+  groups: RankGroup[];
+  /** 우승 1회. 이름 가나다순 */
+  once: string[];
+}
+
+/** 이름 가나다순(한국어 정렬), 같은 이름이면 id */
+function byName(nameOf: (id: string) => string) {
+  return (a: string, b: string) => nameOf(a).localeCompare(nameOf(b), "ko") || (a < b ? -1 : 1);
+}
+
+/** 우승 횟수 표. nameOf가 undefined인 게임(숨겼거나 목록에 없음)은 뺀다.
+ *  묶음을 하나씩 더하다가 이미 RANKING_LIMIT개 이상이면 멈춘다(마지막 묶음은 통째로 들어가 limit를 넘을 수 있다) */
+export function championBoard(rows: readonly TallyRow[], nameOf: (id: string) => string | undefined, limit = RANKING_LIMIT): ChampionBoard {
+  const names = new Map<string, string>();
+  for (const r of rows) {
+    const name = nameOf(r.id);
+    if (name !== undefined && r.championships > 0) names.set(r.id, name);
+  }
+  const order = byName((id) => names.get(id) as string);
+  const known = rows.filter((r) => names.has(r.id));
+
+  const byCount = new Map<number, string[]>();
+  for (const r of known) {
+    if (r.championships < 2) continue;
+    const list = byCount.get(r.championships) ?? [];
+    list.push(r.id);
+    byCount.set(r.championships, list);
+  }
+  const groups: RankGroup[] = [];
+  let above = 0;
+  for (const championships of [...byCount.keys()].sort((a, b) => b - a)) {
+    if (above >= limit) break;
+    const ids = (byCount.get(championships) as string[]).sort(order);
+    groups.push({ rank: above + 1, championships, ids });
+    above += ids.length;
+  }
+  const once = known.filter((r) => r.championships === 1).map((r) => r.id).sort(order);
+  return { groups, once };
+}
+
+/** 표에 오른 게임 id 전부(묶음 순서 → 우승 1회) */
+export function boardIds(board: ChampionBoard): string[] {
+  return [...board.groups.flatMap((g) => g.ids), ...board.once];
+}

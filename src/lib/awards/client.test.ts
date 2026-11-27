@@ -4,8 +4,11 @@ import {
   classifyDraw,
   classifySubmit,
   drawFailureMessage,
+  championshipsText,
   emptyRankingText,
+  ONCE_LABEL,
   rankingStatsText,
+  rankText,
   RANKINGS_FAILURE_TEXT,
   runsSummaryText,
   submitStatusText,
@@ -127,5 +130,14 @@ describe("순위 문구", () => {
     expect(emptyRankingText(0, "championships")).toBe("아직 집계된 대진이 없어요.");
     expect(emptyRankingText(3, "championships")).toBe("아직 집계된 대진이 없어요.");
     expect(emptyRankingText(3, "winRate")).toBe("대결 10판을 채운 게임이 아직 없어요.");
+  });
+});
+
+describe("순위 화면 문구(3차)", () => {
+  it("순위·공동·우승 수·우승 1회 머리", () => {
+    expect(rankText(1, false)).toBe("1위");
+    expect(rankText(2, true)).toBe("공동 2위");
+    expect(championshipsText(3)).toBe("우승 3");
+    expect(ONCE_LABEL).toBe("한 번씩 우승한 게임");
   });
 });

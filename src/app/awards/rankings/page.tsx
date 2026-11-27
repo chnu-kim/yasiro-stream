@@ -6,7 +6,7 @@ import { parseDivisionQuery } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
 import { getAwardsDeps } from '../../api/awards/_deps';
 import RankingsView from './RankingsView';
-import styles from '../page.module.css';
+import styles from './rankings.module.css';
 
 // /awards와 같은 게이트(관리자 전용, noindex, Nav·sitemap 미등록). pageMetadata는 canonical·og:url을 만들어 쓰지 않는다.
 export const metadata: Metadata = {
@@ -26,8 +26,9 @@ export default async function AwardsRankingsPage({ searchParams }: PageProps<'/a
   if (result.kind !== 'ok') notFound();
 
   return (
-    <div className={styles.page} data-stage="gala">
-      <RankingsView division={result.division} rankings={result.rankings} entries={result.entries} />
+    // data-ceremony: nav를 의식 화면(입장·결과)처럼 무대 위에 투명하게 띄운다. data-hide-footer: 사이트 푸터를 그리지 않는다
+    <div className={styles.page} data-stage="gala" data-ceremony="" data-hide-footer="">
+      <RankingsView division={result.division} runs={result.rankings?.runs ?? null} board={result.board} entries={result.entries} />
     </div>
   );
 }

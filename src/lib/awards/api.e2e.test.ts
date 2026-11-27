@@ -482,9 +482,10 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     if (page.kind !== "ok" || page.rankings === null) throw new Error("page");
     expect(page.division).toBe("2026");
     expect(page.rankings.runs).toBe(1);
-    const ranked = new Set([...page.rankings.byChampionships, ...page.rankings.byWinRate].map((r) => r.id));
-    expect(new Set(page.entries.map((e) => e.id))).toEqual(ranked);
-    expect([...ranked]).toEqual(["b"]);
+    expect(page.rankings.byChampionships.map((r) => r.id)).toEqual(["b"]);
+    // 화면용 표: 한 판뿐이라 b는 우승 1회 묶음(이름만)
+    expect(page.board).toEqual({ groups: [], once: ["b"] });
+    expect(page.entries.map((e) => e.id)).toEqual(["b"]);
     // 번호는 전체 목록 기준(보이는 7개: a 007, h 006, b 005, …)
     expect(page.entries.map((e) => [e.id, e.no])).toEqual([["b", "005"]]);
     const text = JSON.stringify(page);
@@ -493,7 +494,7 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     expect(text).not.toContain(FAKE_ADMIN_ID);
 
     const empty = await loadAwardsRankingsPage(deps(), `__Host-session=${ADMIN}`, "alltime");
-    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, entries: [] });
+    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, board: { groups: [], once: [] }, entries: [] });
 
     for (const cookie of [null, `__Host-session=${USER}`, `__Host-session=${EXPIRED}`]) {
       expect(await loadAwardsRankingsPage(deps(), cookie, "2026")).toEqual({ kind: "denied" });
@@ -502,7 +503,7 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     for (const t of AWARD_TABLES) d1.sqlite.exec(`DROP TABLE ${t}`);
     logs = [];
     const missing = await loadAwardsRankingsPage(deps(), `__Host-session=${ADMIN}`, "2026");
-    expect(missing).toEqual({ kind: "ok", division: "2026", rankings: null, entries: [] });
+    expect(missing).toEqual({ kind: "ok", division: "2026", rankings: null, board: null, entries: [] });
     expect(logs).toEqual(["awards-api unavailable Error"]);
 
     const broken = vi.fn(() => {

@@ -131,3 +131,8 @@
 :global(:root:has([data-stage='gala'])) .channels li:first-child .channel {
   padding-left: 16px;
 }
+
+/* 어워즈 순위처럼 무대가 화면 끝까지 가는 페이지는 푸터를 그리지 않는다(그 페이지가 data-hide-footer를 둔다) */
+:global(:root:has([data-hide-footer])) .footer {
+  display: none;
+}

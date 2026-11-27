@@ -1,6 +1,6 @@
 /* /awards 관리자 전용 어워즈. 골든글로브 시상식 패러디: 테마와 무관한 밤 무대(검정 + 금박).
    사이트 토큰을 무대 값으로 덮는 일은 globals.css의 :root:has([data-stage="gala"])가 한다(Nav·푸터·Poster·Button 포함).
-   여기는 조명 배경만. 순위 페이지도 이 클래스를 쓴다 */
+   여기는 조명 배경만. 순위 페이지는 rankings/rankings.module.css를 쓴다 */
 .page {
   position: relative;
   isolation: isolate;
