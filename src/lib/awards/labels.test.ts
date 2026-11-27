@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstPlayedLabel, overallLabel, RESTART_CONFIRM } from "./labels.ts";
+import { firstPlayedLabel, overallLabel, RESTART_CONFIRM, RESULT_TITLE } from "./labels.ts";
 import { CATEGORY_CARD, CEREMONY_EYEBROW, ceremonyLines, DIVISION_AWARD, JUDGE_SEAT_LABEL, fitText, JUDGE_TITLE, RESULTS_LINK_LABEL, CONFIRM_START_LABEL, START_LABEL, PAGE_TITLE, RANKINGS_PAGE_TITLE, matchAnnouncement, placementLabel, progressLabel, resultSummary, sizeLabel, thirdPlaceNote } from "./labels.ts";
 import { sizeOptions } from "./options.ts";
 import type { Placement, Progress } from "./types.ts";
@@ -69,6 +69,7 @@ describe("페이지 제목", () => {
   it("어워즈·순위 페이지", () => {
     expect(PAGE_TITLE).toBe("2026 야시로 게임 어워즈");
     expect(RANKINGS_PAGE_TITLE).toBe("모두의 심사 결과");
+    expect(RESULT_TITLE).toBe("내가 고른 우승작");
   });
   it("부문 상 이름", () => {
     expect(DIVISION_AWARD).toEqual({ alltime: "Best Game of All Time", "2026": "Best Game of 2026" });
