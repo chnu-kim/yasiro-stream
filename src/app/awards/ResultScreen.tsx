@@ -1,29 +1,30 @@
-import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import Link from 'next/link';
+import { FastForward, Pause, Play } from 'lucide-react';
 import Button from '@/components/Button';
 import { rankingsHref } from '@/lib/awards/entries';
 import { DIVISION_AWARD, placementLabel, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
-import { championPath, placements } from '@/lib/awards/tournament';
+import { placements } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { canRetrySubmit, submitStatusText, type SubmitStatus } from '@/lib/awards/client';
-import Poster from '../games/Poster';
-import RankThumb from './RankThumb';
+import AwardsStage from './AwardsStage';
+import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
-// 결과 화면: 주인공은 "방금 내가 고른 결과"다(모두의 집계는 순위 페이지가 맡는다, 2026-11-27).
-// 어둠 한 박자 → 우승작이 이겨 온 길(첫 판 → 결승)이 위에서 아래로 금선으로 이어짐 → 아래 링이 그려지며 그 안에 포스터 →
-// 빛이 한 번 훑으며 이름 → 정지, 아래로 준우승·3·4위와 행동. 번쩍임·색종이 없음. 물체는 서 있고 빛만 움직인다.
-// 화면 어디든 누르거나 키를 누르면 바로 끝 모습으로 건너뛴다. 모션 줄이기면 처음부터 끝 모습(CSS).
-// 시간표는 CSS 변수로 넘기고, 끝나는 시각(doneAt)에 done으로 바꿔 우승을 낭독한다.
-const T0 = 0.6;
-const PATH_BUDGET = 2.4;
-const STEP_MAX = 0.4;
-const NAME_AFTER_RING = 1.1;
-const NAME = 0.9;
+// 결과 화면: 입장 때의 무대로 돌아온다(2026-11-27 결정 A). 흑백 포스터 벽 앞, 트로피 옆 단 위에 내가 고른 우승작 포스터가 서 있고
+// 빛이 들어오며 색이 돌아온다(물체는 서 있고 빛만 움직인다). 월드컵을 여러 판 하므로 짧게: 무대는 재방문과 같은 짧은 연출,
+// 이름(위, 입장 제목 자리)은 1.1초, 버튼은 1.7초. 아무 데나 누르거나 아무 키나 누르면 바로 끝 모습. 동작 줄이기면 처음부터 끝 모습.
+// 모두의 집계는 순위 페이지가 맡고, 여기서는 제출 상태를 한 줄로만 알린다.
+const CUES: Record<StageIntro, { name: number; cta: number }> = {
+  full: { name: 1.1, cta: 1.7 },
+  short: { name: 1.1, cta: 1.7 },
+  none: { name: 0, cta: 0 },
+};
 
 export default function ResultScreen({
   run,
   byId,
+  nominees,
   headingRef,
   submit,
   onRetry,
@@ -31,132 +32,121 @@ export default function ResultScreen({
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
+  /** 무대 벽에 거는 후보(입장 화면과 같은 목록) */
+  nominees: readonly AwardEntry[];
   headingRef: Ref<HTMLHeadingElement>;
   submit: SubmitStatus | null;
   onRetry: () => void;
   onRestart: () => void;
 }) {
-  const list = placements(run)!;
-  const path = championPath(run)!;
-  const [champion, ...rest] = list;
+  const [champion, ...rest] = placements(run)!;
   const winner = byId.get(champion.id)!;
 
-  const n = path.length;
-  const step = Math.min(STEP_MAX, PATH_BUDGET / n);
-  const tRing = T0 + n * step + 0.1;
-  const doneAt = tRing + NAME_AFTER_RING + NAME;
-
-  const [done, setDone] = useState(false);
-  const [skipped, setSkipped] = useState(false);
-  const skip = () => {
-    if (done) return;
-    setSkipped(true);
-    setDone(true);
+  const [intro] = useState<StageIntro>(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'short'));
+  const cues = CUES[intro];
+  const [elapsed, setElapsed] = useState(-1);
+  const [skipKey, setSkipKey] = useState(0);
+  const startedAt = useRef<number | null>(null);
+  const onReady = () => {
+    if (startedAt.current !== null) return;
+    startedAt.current = performance.now();
+    setElapsed(0);
   };
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const t = window.setTimeout(() => setDone(true), reduce ? 0 : doneAt * 1000);
+    if (elapsed < 0 || elapsed >= cues.cta) return;
+    const next = elapsed < cues.name ? cues.name : cues.cta;
+    const wait = Math.max(0, next * 1000 - (performance.now() - (startedAt.current ?? 0)));
+    const t = window.setTimeout(() => setElapsed(next), wait);
     return () => window.clearTimeout(t);
-  }, [doneAt]);
-  // 연출 중에는 아무 키나 건너뛰기(끝난 뒤에는 버튼의 키 입력을 가로채지 않는다)
+  }, [elapsed, cues]);
+  const finished = elapsed >= cues.cta;
+  const skip = () => {
+    if (finished) return;
+    setElapsed(cues.cta);
+    setSkipKey((k) => k + 1);
+  };
   const skipRef = useRef(skip);
   useEffect(() => {
     skipRef.current = skip;
   });
   useEffect(() => {
-    if (done) return;
+    if (finished) return;
     const onKey = () => skipRef.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [done]);
-
-  const vars = {
-    '--t0': `${T0}s`,
-    '--step': `${step}s`,
-    '--n': n,
-    '--t-ring': `${tRing}s`,
-    '--t-name': `${tRing + NAME_AFTER_RING}s`,
-    '--t-rest': `${doneAt + 0.2}s`,
-  } as CSSProperties;
+  }, [finished]);
+  const [paused, setPaused] = useState(false);
 
   return (
-    <div className={styles.wrap} onPointerDown={skip}>
-      <div className={styles.winnerStage} data-skip={skipped || undefined} style={vars}>
-        <span className={styles.winnerPool} aria-hidden="true" />
-        <header className={styles.winnerHead}>
-          <p className={styles.kicker}>{DIVISION_AWARD[run.division]}</p>
-          <h2 ref={headingRef} tabIndex={-1} className={styles.winnerTitle}>
-            {RESULT_TITLE}
-          </h2>
-        </header>
+    <section
+      className={styles.ceremony}
+      data-ceremony=""
+      data-playing={!finished || undefined}
+      data-finished={finished || undefined}
+      onPointerDown={finished ? undefined : skip}
+    >
+      <AwardsStage entries={nominees} intro={intro} launching={false} skipKey={skipKey} paused={paused} onReady={onReady} hero={winner} />
 
-        {/* 우승까지의 길: 첫 판 → 결승을 위에서 아래로. 금선이 위에서 내려와 아래 링으로 이어진다 */}
-        <ol className={styles.path} aria-label="우승까지 이긴 상대">
-          {path.map((m, i) => (
-            <li key={m.label} className={styles.pathStep} style={{ '--i': i } as CSSProperties}>
-              <span className={styles.pathLabel}>{m.label}</span>
-              <span className={styles.pathDot} aria-hidden="true" />
-              <span className={styles.pathOpp}>
-                <span aria-hidden="true">vs </span>
-                <span className={styles.srOnly}>상대 </span>
-                {byId.get(m.opponent)!.name}
-              </span>
-            </li>
-          ))}
-        </ol>
+      <button
+        type="button"
+        className={styles.stageControl}
+        aria-label={finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
+        title={finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => (finished ? setPaused((p) => !p) : skip())}
+      >
+        {finished ? paused ? <Play size={18} strokeWidth={1.8} aria-hidden="true" /> : <Pause size={18} strokeWidth={1.8} aria-hidden="true" /> : <FastForward size={18} strokeWidth={1.8} aria-hidden="true" />}
+      </button>
 
-        <div className={styles.winnerRing} aria-hidden="true">
-          <svg viewBox="0 0 200 200" className={styles.winnerRingSvg}>
-            <circle cx="100" cy="100" r="97" pathLength={1} />
-            <circle cx="100" cy="100" r="91" pathLength={1} />
-          </svg>
-          <div className={styles.winnerCover}>
-            <Poster game={winner} eager showNo={false} stamp={false} stampTopWhenEmpty />
+      {/* 위: 입장 화면 제목 자리에 우승작 이름(같은 금박 명조). 아래는 나머지 순위와 버튼만 */}
+      <header className={styles.ceremonyTop} data-show={elapsed >= 0 || undefined}>
+        <p className={styles.kicker}>{DIVISION_AWARD[run.division]}</p>
+        <h2 ref={headingRef} tabIndex={-1} className={styles.resultLabel}>
+          {RESULT_TITLE}
+        </h2>
+        <p className={`${styles.ceremonyTitle} ${styles.resultName}`} data-show={elapsed >= cues.name || undefined}>
+          <span className={styles.titleShade} aria-hidden="true">
+            {winner.name}
+          </span>
+          <span className={styles.titleFill}>{winner.name}</span>
+        </p>
+      </header>
+
+      <div className={styles.ceremonyBottom}>
+
+        <div className={styles.cta} data-show={finished || undefined} inert={!finished}>
+          {rest.length > 0 && (
+            <ul className={styles.resultRest}>
+              {rest.map((pl) => (
+                <li key={pl.id}>
+                  <span className={styles.resultRestLabel}>{placementLabel(pl.rank)}</span> {byId.get(pl.id)!.name}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.ctaRow}>
+            {submit !== null && canRetrySubmit(submit) && (
+              <Button variant="secondary" size="lg" onClick={onRetry}>
+                다시 보내기
+              </Button>
+            )}
+            <Button variant="primary" size="lg" className={styles.ctaButton} onClick={onRestart}>
+              다시 하기
+            </Button>
+            <Link href={rankingsHref(run.division)} className={styles.ctaSecondary}>
+              {RESULTS_LINK_LABEL}
+            </Link>
           </div>
+          <p className={styles.resultNote} aria-live="polite">
+            {finished && submit !== null ? submitStatusText(submit) : ''}
+          </p>
         </div>
-        <p className={styles.winnerName}>{winner.name}</p>
-
       </div>
 
       <p className={styles.srOnly} role="status">
-        {done ? `우승: ${winner.name}` : ''}
+        {finished ? `우승: ${winner.name}` : ''}
       </p>
-
-      <div className={styles.winnerRest} data-skip={skipped || undefined} style={vars}>
-        {rest.length > 0 && (
-          <ol className={styles.restList}>
-            {rest.map((pl) => {
-              const e = byId.get(pl.id)!;
-              return (
-                <li key={pl.id} className={styles.restItem}>
-                  <RankThumb entry={e} />
-                  <span className={styles.restText}>
-                    <span className={styles.restLabel}>{placementLabel(pl.rank)}</span>
-                    <span className={styles.restName}>{e.name}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-
-        <div className={styles.ctaRow}>
-          {submit !== null && canRetrySubmit(submit) && (
-            <Button variant="secondary" size="lg" onClick={onRetry}>
-              다시 보내기
-            </Button>
-          )}
-          <Button variant="primary" size="lg" className={styles.ctaButton} onClick={onRestart}>
-            다시 하기
-          </Button>
-          <Link href={rankingsHref(run.division)} className={styles.ctaSecondary}>
-            {RESULTS_LINK_LABEL}
-          </Link>
-        </div>
-        <p className={styles.winnerNote} aria-live="polite">
-          {done && submit !== null ? submitStatusText(submit) : ''}
-        </p>
-      </div>
-    </div>
+      <div className={styles.vignette} aria-hidden="true" />
+    </section>
   );
 }

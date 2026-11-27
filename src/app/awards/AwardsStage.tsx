@@ -20,6 +20,7 @@ export default function AwardsStage({
   skipKey,
   paused,
   onReady,
+  hero,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -27,7 +28,14 @@ export default function AwardsStage({
   skipKey: number;
   paused: boolean;
   onReady: () => void;
+  /** 결과 화면: 내가 고른 우승작(트로피 옆에 포스터가 선다). 없으면 입장 장면 */
+  hero?: AwardEntry;
 }) {
+  const heroItem = useMemo(() => {
+    if (hero === undefined) return undefined;
+    const it = orbitItems([hero], 1)[0];
+    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url) };
+  }, [hero]);
   const items = useMemo(() => orbitItems(entries, MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) })), [entries]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
@@ -52,6 +60,7 @@ export default function AwardsStage({
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           compact: window.matchMedia('(max-width: 640px)').matches,
           onReady: () => readyRef.current(),
+          ...(heroItem === undefined ? {} : { hero: heroItem }),
         });
       })
       .catch(() => {
@@ -64,7 +73,7 @@ export default function AwardsStage({
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode]);
+  }, [items, introMode, heroItem]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);

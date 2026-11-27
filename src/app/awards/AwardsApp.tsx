@@ -156,6 +156,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
       <ResultScreen
         run={screen.run}
         byId={byId}
+        nominees={nominees}
         headingRef={headingRef}
         submit={submit}
         onRetry={() => send(screen.run, screen.token, true)}
