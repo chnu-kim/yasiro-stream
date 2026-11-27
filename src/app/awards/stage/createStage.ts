@@ -21,6 +21,8 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { coverCrop } from '@/lib/awards/orbit';
+import { artBrightness, lumaStats } from '@/lib/awards/brightness';
+import { resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
 
 export interface StageItem {
   id: string;
@@ -38,9 +40,14 @@ export interface StageOptions {
   compact: boolean;
   /** 연출 시계가 출발했을 때(그림을 다 읽고 셰이더 예열까지 끝남). 자막 타이밍의 기준 */
   onReady?: () => void;
-  /** 결과 화면: 내가 고른 우승작. 주면(null이어도) 결과 장면이 된다: 트로피 옆 단 위에 우승작 포스터가 서 있고,
-   *  흑백 벽 앞에서 빛을 받으며 색이 돌아온다. null = 그림 없는 게임(포스터 자리 없이 트로피만) */
+  /** 결과 화면: 내가 고른 우승작. 주면(null이어도) 결과 장면이 된다(3차 시안, 2차 리포트 3-3 C의 c안):
+   *  단 가운데 포스터가 주인공, 링이 포스터 위를 감싸 허리에서 끝나고, 링 꼭대기에 작은 트로피가 앉는다.
+   *  흑백 ×0.55에서 0.9초에 색·적응형 밝기로 돌아온다. null = 그림 없는 게임(포스터 없이 같은 자리에 빛만, 카메라는 그대로) */
   hero?: StageItem | null;
+  /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 없으면 기본 글자 높이로 계산 */
+  heroFrame?: ResultFrame | null;
+  /** 결과 화면: 우승작 그림을 못 읽었을 때(false). 글자를 빛 자리로 옮긴다 */
+  onHeroImage?: (ok: boolean) => void;
 }
 
 export interface Stage {
@@ -51,6 +58,8 @@ export interface Stage {
   setPaused(on: boolean): void;
   /** 진행 중에 동작 줄이기가 켜지면 완성 장면으로 멈춘다 */
   setReducedMotion(on: boolean): void;
+  /** 결과 화면 배치가 바뀌면(창 크기·글자 높이) 카메라·링·트로피를 다시 맞춘다 */
+  setHeroFrame(frame: ResultFrame): void;
   dispose(): void;
 }
 
@@ -142,12 +151,24 @@ const LOOK_LAUNCH = new THREE.Vector3(0, 6.3, -4);
 /** 세로 시야(다가가며 줌까지 겹치면 확대가 두 번으로 느껴져 바꾸지 않는다) */
 const FOV_WIDE = 34;
 
-/** 결과 장면: 우승작 포스터(트로피 오른쪽 단 위, 아치 끝을 비켜서). 카메라를 그만큼 옮겨 트로피와 포스터가 한 쌍으로 가운데에 온다 */
-const HERO_X = 5.5;
+/** 결과 장면(3차): 우승작 포스터가 단 가운데 주인공. 카메라는 그림 유무와 상관없이 같은 자리(포스터를 ResultFrame 자리에 맞춘다) */
 const HERO_SCALE = 1.45;
-const RESULT_SHIFT = 2.75;
-/** 포스터에 빛이 들어오는 시각(짧은 연출 기준: 링 0~1.0, 위 조명 0.5). 이름(HTML)은 그 뒤 ResultScreen CUES */
-const HERO_AT = 0.55;
+/** 포스터 면의 z(트로피 자리보다 조금 앞). 빛줄기는 그 뒤로 지나가 포스터가 가린다(그림 위에 빛이 더해지지 않게) */
+const HERO_Z = 0.4;
+const HERO_BEAM_Z = HERO_Z - 0.7;
+/** 결과 링이 남기는 각도: 위 반원 남짓. 끝(붓끝)이 포스터 허리에서 사라진다 */
+const HERO_ARC_SPAN = Math.PI * 1.04;
+/** 포스터 공개(흑백 ×0.55 → 색·적응형 밝기)가 시작하는 시각과 길이. 이름(HTML)은 1.1초(ResultScreen CUES) */
+const HERO_AT = 0.2;
+const HERO_REVEAL = 0.9;
+/** 공개 전 밝기 배율(리포트 3-3) */
+const HERO_PRE = 0.55;
+/** 그림 밝기를 못 쟀을 때(리포트 P1-1) */
+const HERO_LIFT_FALLBACK = 0.85;
+/** 결과 장면의 빛줄기 배율. 모바일은 더 낮춘다(작은 화면에서 빔이 화면을 덮었다) */
+const HERO_BEAMS = { narrow: 0.3, wash: 0.4, back: 0.5, compact: 0.55 };
+/** 공개 뒤 벽 흐름 배율(거의 멈춤) */
+const HERO_WALL_DRIFT = 0.06;
 
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
 const smooth = (a: number, b: number, x: number) => {
@@ -196,6 +217,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   let timeline = STAGE_TIMELINES[reduced ? 'none' : opts.intro];
   const intro: StageIntro = reduced ? 'none' : opts.intro;
   const ringDraw = RING_DRAW[intro];
+  const heroMode = opts.hero !== undefined;
+  const arcSpan = heroMode ? HERO_ARC_SPAN : ARC_SPAN;
+  /** 링 중심·반지름(월드). 입장은 트로피 뒤 고정, 결과는 포스터 가운데(applyHeroFrame이 정한다) */
+  const ringCenter = new THREE.Vector3(0, GLOBE_Y, -2.4);
+  let ringRadius = 4.5;
 
   const disposables: { dispose(): void }[] = [envTex, pmrem];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
@@ -270,9 +296,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const haloMat = glow();
   const haloOn = new THREE.Color(0xb8913f);
   const halo = new THREE.Group();
-  halo.position.set(0, GLOBE_Y, -2.4);
-  const arcGeo = track(new THREE.TorusGeometry(4.5, 0.03, 12, 320, ARC_SPAN));
-  arcGeo.rotateZ(Math.PI / 2 - ARC_SPAN / 2);
+  halo.position.copy(ringCenter);
+  // 결과 링은 포스터 둘레로 줄어드는 만큼 관을 가늘게(배율 약 0.6에서 화면 2px 안팎)
+  const arcGeo = track(new THREE.TorusGeometry(4.5, heroMode ? 0.022 : 0.03, 12, 320, arcSpan));
+  arcGeo.rotateZ(Math.PI / 2 - arcSpan / 2);
   {
     // 끝 처리: 위 가운데에서 잰 각(fromTop)으로 끝까지 남은 각(toEnd)을 구해 굵기·밝기를 정한다
     const pos = arcGeo.attributes.position as THREE.BufferAttribute;
@@ -282,7 +309,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       v.fromBufferAttribute(pos, i);
       const ang = Math.atan2(v.y, v.x);
       const fromTop = Math.abs(((ang - Math.PI / 2 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-      const toEnd = Math.max(0, ARC_SPAN / 2 - fromTop);
+      const toEnd = Math.max(0, arcSpan / 2 - fromTop);
       // 붓끝: 끝 0.9rad에서 굵기가 점으로, 밝기는 끝 0.5rad에서 0으로
       const thick = 0.08 + 0.92 * smooth(0, 0.9, toEnd);
       const bright = smooth(0, 0.5, toEnd);
@@ -296,11 +323,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     arcGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     haloMat.vertexColors = true;
     // 링이 그려지는 진행: 정점마다 0(왼쪽 끝) → 1(오른쪽 끝) 값을 두고 셰이더가 진행보다 앞선 부분을 버린다
-    const left = Math.PI / 2 + ARC_SPAN / 2;
+    const left = Math.PI / 2 + arcSpan / 2;
     const rv = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
       const theta = Math.atan2(pos.getY(i), pos.getX(i));
-      rv[i] = clamp01((left - (theta < -Math.PI / 2 ? theta + Math.PI * 2 : theta)) / ARC_SPAN);
+      rv[i] = clamp01((left - (theta < -Math.PI / 2 ? theta + Math.PI * 2 : theta)) / arcSpan);
     }
     arcGeo.setAttribute('aReveal', new THREE.BufferAttribute(rv, 1));
     const top = new Float32Array(pos.count);
@@ -316,15 +343,18 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const ringReveal = { value: 1 };
   /** 0~1: 제목이 뜨면 아치 꼭대기(제목 뒤를 지나는 구간)를 흐린다 */
   const ringTitle = { value: 0 };
+  /** 결과 장면: 링 꼭대기에서 트로피 받침 자리만큼 끊는 반각(rad). 0이면 끊지 않는다(입장) */
+  const ringGap = { value: 0 };
   haloMat.onBeforeCompile = (sh) => {
     sh.uniforms.uReveal = ringReveal;
     sh.uniforms.uTitle = ringTitle;
+    sh.uniforms.uGap = ringGap;
     sh.vertexShader = 'attribute float aReveal;\nattribute float aTop;\nvarying float vReveal;\nvarying float vTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReveal = aReveal;\n  vTop = aTop;');
     sh.fragmentShader =
-      'uniform float uReveal;\nuniform float uTitle;\nvarying float vReveal;\nvarying float vTop;\n' +
+      'uniform float uReveal;\nuniform float uTitle;\nuniform float uGap;\nvarying float vReveal;\nvarying float vTop;\n' +
       sh.fragmentShader.replace(
         '#include <dithering_fragment>',
-        '#include <dithering_fragment>\n  if (vReveal > uReveal) discard;\n  gl_FragColor.rgb *= 1.0 + 1.6 * smoothstep(uReveal - 0.07, uReveal, vReveal) * step(uReveal, 0.999);\n  gl_FragColor.rgb *= 1.0 - 0.9 * uTitle * (1.0 - smoothstep(0.42, 0.78, vTop));',
+        '#include <dithering_fragment>\n  if (vReveal > uReveal) discard;\n  if (uGap > 0.0) { if (vTop < uGap) discard; gl_FragColor.rgb *= smoothstep(uGap, uGap + 0.08, vTop); }\n  gl_FragColor.rgb *= 1.0 + 1.6 * smoothstep(uReveal - 0.07, uReveal, vReveal) * step(uReveal, 0.999);\n  gl_FragColor.rgb *= 1.0 - 0.9 * uTitle * (1.0 - smoothstep(0.42, 0.78, vTop));',
       );
   };
   haloMat.customProgramCacheKey = () => 'halo-reveal';
@@ -374,38 +404,46 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   }
   const tileMeshes = wallTiles.map((w) => w.mesh);
 
-  // ── 결과 장면: 우승작 포스터(금 테두리 액자, 단 위). 처음엔 어둠 속 흑백, 빛이 들어오며 원래 색으로 ──
-  const heroMode = opts.hero !== undefined;
+  // ── 결과 장면: 우승작 포스터(단 가운데, 테두리 없이). 공개 전 흑백 ×0.55 → 색·적응형 밝기.
+  //    아래 25% 구간은 최대 30% 그늘, 위 가운데는 10% 밝힘(위에서 오는 같은 빛). 금 테두리 상자는 쓰지 않는다(원칙 2) ──
   const heroSat = { value: BRIGHTNESS.wallSat };
   const heroMat = track(new THREE.MeshBasicMaterial({ color: 0x000000 }));
   heroMat.onBeforeCompile = (sh) => {
     sh.uniforms.uSat = heroSat;
-    sh.fragmentShader = 'uniform float uSat;\n' + sh.fragmentShader.replace(
+    sh.vertexShader = 'varying vec2 vHeroUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHeroUv = uv;');
+    sh.fragmentShader = 'uniform float uSat;\nvarying vec2 vHeroUv;\n' + sh.fragmentShader.replace(
       '#include <map_fragment>',
-      '#include <map_fragment>\n  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);',
+      '#include <map_fragment>\n  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);\n' +
+        '  diffuseColor.rgb *= (1.0 - 0.3 * smoothstep(0.25, 0.0, vHeroUv.y)) * (1.0 + 0.1 * (1.0 - smoothstep(0.0, 0.55, distance(vHeroUv, vec2(0.5, 1.05)))));',
     );
   };
   heroMat.customProgramCacheKey = () => 'hero-sat';
   const hero = new THREE.Group();
   const heroW = TILE_W * HERO_SCALE;
   const heroH = TILE_H * HERO_SCALE;
+  const heroY = STAGE_TOP + heroH / 2 + 0.06;
+  /** 적응형 밝기(lib/awards/brightness). 그림을 읽으면 잰다 */
+  let heroLift = HERO_LIFT_FALLBACK;
+  let heroShadow: THREE.Mesh | null = null;
   if (heroMode) {
     const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroH)), heroMat);
-    face.position.z = 0.036;
-    const frame = new THREE.Mesh(track(new THREE.BoxGeometry(heroW + 0.14, heroH + 0.14, 0.07)), goldEdge);
-    hero.add(frame, face);
-    hero.position.set(HERO_X, STAGE_TOP + heroH / 2 + 0.06, 0.9);
-    hero.rotation.y = -0.2; // 카메라(가운데) 쪽으로 살짝
+    face.position.z = 0.03;
+    // 뒤판: 검은 돌(빛줄기·벽이 그림 가장자리로 비치지 않게)
+    const backing = new THREE.Mesh(track(new THREE.BoxGeometry(heroW, heroH, 0.05)), stoneBlack);
+    hero.add(backing, face);
+    hero.position.set(0, heroY, HERO_Z);
     hero.visible = opts.hero !== null;
     scene.add(hero);
-    const heroShadow = new THREE.Mesh(
+    heroShadow = new THREE.Mesh(
       track(new THREE.PlaneGeometry(heroW * 1.3, 1.6)),
       track(new THREE.MeshBasicMaterial({ map: track(dotTexture()), color: 0x000000, transparent: true, opacity: 0.7, depthWrite: false })),
     );
     heroShadow.rotation.x = -Math.PI / 2;
-    heroShadow.position.set(HERO_X, STAGE_TOP + 0.005, 0.9);
+    heroShadow.position.set(0, STAGE_TOP + 0.005, HERO_Z);
     heroShadow.visible = hero.visible;
     scene.add(heroShadow);
+    // 결과 장면의 트로피는 링 꼭대기에 떠 있으므로 단 위 접촉 그림자는 쓰지 않는다
+    contactShadow.visible = false;
   }
 
   // ── 조명(실제 광원): 트로피 역광 + 정면 키 + 양옆 림 + 정면 보조 + 은은한 실내광 ──
@@ -426,13 +464,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const fill = new THREE.PointLight(0xffd9a0, 0, 30, 2);
   fill.position.set(0, 5, 13);
   scene.add(back, back.target, key, key.target, fill);
-  // 결과 장면: 포스터만 비추는 위 조명(액자 금 테두리에 하이라이트)
-  const heroSpot = new THREE.SpotLight(0xfff0cf, 0, 34, 0.2, 0.6, 1.4);
-  if (heroMode) {
-    heroSpot.position.set(HERO_X - 1, 18, 7);
-    heroSpot.target.position.set(HERO_X, STAGE_TOP + heroH / 2, 0.9);
-    scene.add(heroSpot, heroSpot.target);
-  }
   // 붓끝을 따라가는 작은 따뜻한 빛. 처음부터 0으로 넣어 둔다(광원 수가 바뀌면 재질을 다시 컴파일해 멈칫한다)
   const tipLight = new THREE.PointLight(0xffd29a, 0, 9, 2);
   scene.add(tipLight);
@@ -440,7 +471,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 서치라이트(시각용 빛줄기): 가는 빔 6(호박) · 넓은 빛 2(차가운 백색) · 역광 2(무대 뒤에서 가장자리를 스침) · 위 빔 1 ──
   const beamGeo = track(new THREE.ConeGeometry(0.42, 1, 40, 1, true));
   beamGeo.translate(0, -0.5, 0); // 꼭짓점을 원점(광원)에
-  type Beam = { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; origin: THREE.Vector3; seed: number; kind: 'narrow' | 'wash' | 'back' | 'pool' | 'hero'; aim: THREE.Vector3; widen: number };
+  type Beam = { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; origin: THREE.Vector3; seed: number; kind: 'narrow' | 'wash' | 'back' | 'pool'; aim: THREE.Vector3; widen: number };
   const beams: Beam[] = [];
   const addBeam = (kind: Beam['kind'], origin: THREE.Vector3, seed: number, color: number, alpha: number, widen: number) => {
     const mat = track(beamMaterial(color, alpha));
@@ -462,8 +493,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       .sort((a, b) => Math.abs(a.origin.x) - Math.abs(b.origin.x))
       .map((b, i) => [b, i] as const),
   );
-  addBeam('pool', new THREE.Vector3(0, 21, 1.0), 0, 0xf3cf86, BRIGHTNESS.beamAlpha, 0.075);
-  if (heroMode) addBeam('hero', new THREE.Vector3(HERO_X - 1, 21, 3), 0, 0xf3cf86, BRIGHTNESS.beamAlpha, 0.09);
+  // 위 빔: 입장은 트로피로, 결과는 포스터 바로 뒤로 수직(트로피와 포스터가 같은 위쪽 빛 아래. 포스터가 아래쪽 빛을 가린다)
+  addBeam('pool', heroMode ? new THREE.Vector3(0, 21, HERO_BEAM_Z) : new THREE.Vector3(0, 21, 1.0), 0, 0xf3cf86, BRIGHTNESS.beamAlpha, heroMode ? 0.06 : 0.075);
+  /** 결과 장면에서 빛줄기 종류별 배율 */
+  const beamScale = (kind: Beam['kind']) =>
+    !heroMode || kind === 'pool' ? 1 : (kind === 'narrow' ? HERO_BEAMS.narrow : kind === 'wash' ? HERO_BEAMS.wash : HERO_BEAMS.back) * (compact ? HERO_BEAMS.compact : 1);
 
   // ── 안개 막: 트로피 앞뒤 반투명 판(느리게 흐르는 잡음). 빛줄기가 겹을 통과하는 깊이 ──
   const hazeMats = [-2.5, 7].map((z) => {
@@ -572,14 +606,48 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   let smoothReady = false;
   const audienceAim = new THREE.Vector3(0, 0.3, 26);
 
+  // ── 결과 장면 배치: ResultFrame(px) → 월드. 카메라는 수평으로 포스터를 정면에서 보고, 포스터가 frame 자리(높이·세로 위치)에
+  //    오도록 거리·높이를 정한다. 링(중심 = 포스터 가운데)·트로피(링 꼭대기)·조명 과녁도 같은 값에서 나온다 ──
+  let heroFrame: ResultFrame | null = opts.heroFrame ?? null;
+  /** 트로피 모델 크기(그룹 배율 1): 높이·반폭. 모델을 읽으면 잰 값으로 바꾼다 */
+  const trophySize = { h: 3.19 * TROPHY_GLB_SCALE, halfW: 0.9 };
+  const heroCam = { y: heroY, z: HERO_Z + 18 };
+  function applyHeroFrame() {
+    if (!heroMode) return;
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    const f = heroFrame ?? resultFrame({ width: w, height: h, navH: w <= 640 ? 56 : 64, bodyH: w <= 640 ? 300 : 220, kickerW: 190 });
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad((FOV_WIDE * fovScale) / 2));
+    const dist = (heroH * h) / (2 * f.posterH * tanHalf);
+    const ndcY = 1 - (2 * (f.posterTop + f.posterH / 2)) / h;
+    heroCam.y = heroY - ndcY * dist * tanHalf;
+    heroCam.z = HERO_Z + dist;
+    const k = heroH / f.posterH; // 포스터 면에서 화면 1px의 월드 길이
+    ringRadius = f.ringR * k;
+    ringCenter.set(0, heroY, HERO_Z - 0.06);
+    halo.position.copy(ringCenter);
+    halo.scale.setScalar(ringRadius / 4.5);
+    const s = (f.trophyH * k) / trophySize.h;
+    trophy.scale.setScalar(s);
+    trophy.position.set(0, heroY + ringRadius - f.trophyH * k * TROPHY_SINK, HERO_Z - 0.06);
+    ringGap.value = Math.asin(Math.min(1, (trophySize.halfW * s * 1.25) / ringRadius));
+    trophyAim.set(0, trophy.position.y + f.trophyH * k * 0.55, trophy.position.z);
+    key.target.position.copy(trophyAim);
+    back.target.position.copy(trophyAim);
+    for (const r of rims) r.target.position.copy(trophyAim);
+    poolSpot.position.set(0, 21, HERO_Z + 1.2);
+    poolSpot.target.position.set(0, STAGE_TOP, HERO_Z + 0.9);
+  }
+
   /** 시각 t의 카메라 자리. 정면에서 한 번 짧게 다가가 4.4초에 멈춘다(글자는 그 뒤). 짧은 연출·완성 장면은 처음부터 최종 자리 */
   function cameraAt(t: number, out: THREE.Vector3, look: THREE.Vector3): number {
     const k = intro === 'full' ? smootherstep((t - 0.3) / 3.6) : 1; // 링이 그려지는 동안 다가가 3.9초에 멈춘다
     out.set(0, 4.95, 21.2).lerp(CAM_JUDGE, k);
     look.copy(LOOK_JUDGE);
     if (heroMode) {
-      out.x += RESULT_SHIFT;
-      look.x += RESULT_SHIFT;
+      // 결과: 그림이 없어도 같은 자리(그 자리에 빛만 남는다)
+      out.set(0, heroCam.y, heroCam.z);
+      look.set(0, heroCam.y, HERO_Z);
     }
     return FOV_WIDE * fovScale;
   }
@@ -588,9 +656,12 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   function layoutWall(dt: number, hovered: number, t: number, driftDt = dt) {
     const tl = timeline;
     const hoveredRow = hovered >= 0 ? wallTiles[hovered].row : -1;
+    // 결과 장면: 포스터가 공개되면 벽은 거의 멈춘다(흐름·숨 쉬기 모두)
+    const still = heroMode ? smooth(HERO_AT, HERO_AT + 1.5, t) : 0;
+    const flow = 1 - (1 - HERO_WALL_DRIFT) * still;
     for (let r = 0; r < wallRows; r++) {
       const d = rowDrift[r];
-      d.speed += ((r === hoveredRow ? 0 : 1) - d.speed) * Math.min(1, driftDt * 2.5);
+      d.speed += ((r === hoveredRow ? 0 : flow) - d.speed) * Math.min(1, driftDt * 2.5);
       d.offset += (r % 2 === 0 ? 1 : -1) * DRIFT_SPEED * d.speed * driftDt;
     }
     const n = items.length;
@@ -616,9 +687,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const centerDist = Math.abs(w.x - (wallCols - 1) / 2);
       const on = ramp(t, tl.wall + centerDist * 0.06 + w.row * 0.04, WALL_RAMP[intro]); // 제목·꽃가루와 한꺼번에 터지지 않게 천천히
       // 트로피 뒤 가운데(화면 폭 약 35%)는 비워 실루엣이 포스터 격자에 잘리지 않게
-      const center = 0.62 + 0.38 * smooth(1.5, 3.2, centerDist);
+      // (결과 장면은 포스터 뒤를 더 비운다)
+      const center = (heroMode ? 0.45 : 0.62) + (heroMode ? 0.55 : 0.38) * smooth(1.5, 3.2, centerDist);
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
-      const level = on * edge * BRIGHTNESS.wallMax * center * (0.55 + 0.45 * breath);
+      const level = on * edge * BRIGHTNESS.wallMax * center * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
@@ -658,28 +730,28 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     rims[0].intensity = B.rimSide * rim;
     rims[1].intensity = B.rimSide * rimR;
     if (intro !== 'none') {
-      const a = Math.PI / 2 + ARC_SPAN / 2 - r * ARC_SPAN;
+      const a = Math.PI / 2 + arcSpan / 2 - r * arcSpan;
       // 링과 같은 면(트로피 뒤)에 두고, 링 끝이 가늘고 어두운 구간에서는 빛도 같이 약하게(빛이 링보다 먼저 오거나 기둥에 얼룩이 지던 문제, 11-27)
-      tipLight.position.set(Math.cos(a) * 4.5, GLOBE_Y + Math.sin(a) * 4.5, -2.4);
-      const visible = smooth(0, 0.5, Math.min(r, 1 - r) * ARC_SPAN);
+      tipLight.position.set(ringCenter.x + Math.cos(a) * ringRadius, ringCenter.y + Math.sin(a) * ringRadius, ringCenter.z);
+      const visible = smooth(0, 0.5, Math.min(r, 1 - r) * arcSpan);
       tipLight.intensity = 20 * visible * ramp(t, tl.impact, 0.2);
     } else tipLight.intensity = 0;
     key.intensity = B.key * keyK;
     fill.intensity = B.fill * fillK;
-    edgeMat.color.copy(edgeOn).multiplyScalar(B.edge * edgeK);
+    // 결과 장면: 단 금선을 끈다(이름·목록 뒤를 가로지르는 가로선이 됐다. 금은 링·트로피만)
+    edgeMat.color.copy(edgeOn).multiplyScalar(heroMode ? 0 : B.edge * edgeK);
     scene.environmentIntensity = B.envBase * envB + B.envImpact * envI;
   }
 
-  /** 결과 장면 포스터: 빛(밝기)이 먼저, 색은 조금 뒤에 돌아온다. 완성 장면(t 큼)은 다 켜진 상태 */
-  let heroK = 0;
+  /** 결과 장면 포스터: 처음 0.3초에 흑백 ×0.55로 떠오르고, HERO_AT부터 0.9초에 색·적응형 밝기로 공개된다(재질 색 곱).
+   *  완성 장면(t 큼)은 다 켜진 상태 */
   function applyHero(t: number) {
     if (!heroMode) return;
     const at = intro === 'none' ? -99 : HERO_AT;
-    heroK = ramp(t, at, 0.5);
-    heroSat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * smooth(at + 0.15, at + 0.85, t);
-    heroMat.color.setScalar(0.9 * heroK);
+    const reveal = smooth(at, at + HERO_REVEAL, t);
+    heroSat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * reveal;
+    heroMat.color.setScalar(heroLift * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal));
     if (!heroMat.map) heroMat.color.multiplyScalar(0.15);
-    heroSpot.intensity = 70 * heroK;
   }
 
   function applyLights(t: number) {
@@ -690,9 +762,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 링(결정 3): 왼쪽 끝부터 RING_DRAW초에 걸쳐 그어진다
     haloMat.color.copy(haloOn).multiplyScalar(BRIGHTNESS.halo * 0.85 * ramp(t, tl.impact, 0.12));
     ringReveal.value = easeInOutCubic((t - tl.impact) / ringDraw);
-    ringTitle.value = easeInOutCubic((t - tl.title + 0.3) / 0.8);
+    // 결과 장면은 이름이 링 밖(포스터 아래)이라 꼭대기를 흐리지 않는다
+    ringTitle.value = heroMode ? 0 : easeInOutCubic((t - tl.title + 0.3) / 0.8);
     const titleDuck = 1 - 0.4 * easeInOutCubic((t - tl.title) / 0.8);
-    dustMat.opacity = 0.55 * ramp(t, tl.open, 1.5) * titleDuck;
+    dustMat.opacity = 0.55 * ramp(t, tl.open, 1.5) * titleDuck * (heroMode ? 0.5 : 1);
     for (const m of hazeMats) {
       (m.uniforms.time as { value: number }).value = t;
       (m.uniforms.level as { value: number }).value = BRIGHTNESS.hazeAlpha * ramp(t, tl.open, 1.5);
@@ -700,7 +773,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
     // 서치라이트: 처음부터 트로피로 모인 채 가운데부터 0.12초 간격, 워시·역광 빔은 0.4초 뒤, 위 빔은 위 조명을 따른다.
     // 호명에서 넓은 빛이 객석(관객) 쪽으로
-    const callK = easeInOutCubic((t - tl.call) / 1.5);
+    // 결과 장면은 호명(넓은 빛이 객석으로)이 없다
+    const callK = heroMode ? 0 : easeInOutCubic((t - tl.call) / 1.5);
     const titleBeam = 1 - 0.4 * easeInOutCubic((t - tl.title) / 0.8);
     for (const b of beams) {
       let on = 0;
@@ -714,16 +788,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         b.aim.lerpVectors(aimTmp, audienceAim, callK);
       } else if (b.kind === 'pool') {
         on = poolSpot.intensity / BRIGHTNESS.poolSpot;
-        b.aim.set(0, STAGE_TOP, 0);
-      } else if (b.kind === 'hero') {
-        on = heroK;
-        b.aim.set(HERO_X, STAGE_TOP, 0.9);
+        if (heroMode) b.aim.set(0, STAGE_TOP, HERO_BEAM_Z);
+        else b.aim.set(0, STAGE_TOP, 0);
       } else {
         on = ramp(t, tl.beams + 0.4, 0.6);
         b.aim.set(Math.sign(b.seed) * (10 + Math.sin(t * 0.25) * 1.5), 7, 22);
       }
       aimBeam(b.mesh, b.origin, b.aim, tmp, b.widen);
-      (b.mat.uniforms.strength as { value: number }).value = on;
+      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind);
       (b.mat.uniforms.time as { value: number }).value = t;
     }
   }
@@ -766,12 +838,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const fov = cameraAt(t, camPos, lookPos);
     const settled = t > timeline.call + 2.0;
     // 대기: 트로피 둘레 느린 호(±3°, 40초) + 마우스 시차
-    const idle = smooth(timeline.call + 1.5, timeline.call + 4.5, t); // 정지 뒤 대기 호는 속도 0에서 천천히 붙는다
+    // 결과 장면은 카메라가 서 있다(이름·목록이 포스터에 붙어 있어 무대만 움직이면 어긋난다)
+    const idle = heroMode ? 0 : smooth(timeline.call + 1.5, timeline.call + 4.5, t); // 정지 뒤 대기 호는 속도 0에서 천천히 붙는다
     const yaw = Math.sin((t * Math.PI * 2) / 40) * THREE.MathUtils.degToRad(3) * idle;
     const bx = camPos.x;
     const bz = camPos.z;
     // 연출 중에는 마우스 시차를 끄고, 버튼이 나온 뒤 1초에 걸쳐 켠다
-    const parallax = smooth(timeline.call, timeline.call + 1, t);
+    const parallax = heroMode ? 0 : smooth(timeline.call, timeline.call + 1, t);
     camPos.x = bx * Math.cos(yaw) + bz * Math.sin(yaw) + pointer.x * (0.25 + 0.45 * idle) * parallax;
     camPos.z = -bx * Math.sin(yaw) + bz * Math.cos(yaw);
     camPos.y += pointer.y * 0.25 * (settled ? 1 : 0.4) * parallax;
@@ -782,7 +855,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     }
     // 감쇠: 연출 중에는 짧은 시간 상수(0.18초)로, 대기 중에는 느리게 따라간다. 첫 프레임·정지 화면(dt 1)은 바로 자리 잡는다
     const tau = t < timeline.call + 2.2 || launch ? 0.18 : 0.4;
-    const follow = !smoothReady || dt >= 1 ? 1 : 1 - Math.exp(-dt / tau);
+    const follow = heroMode || !smoothReady || dt >= 1 ? 1 : 1 - Math.exp(-dt / tau);
     smoothReady = true;
     smoothPos.lerp(camPos, follow);
     smoothLook.lerp(lookPos, follow);
@@ -801,9 +874,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
     raycaster.setFromCamera(ndc, camera);
     // 포스터 올리기는 연출이 끝나고 버튼이 나온 뒤에만(연출 중 포스터가 튀어나오면 주인공이 흐트러진다)
-    const hit = ndc.x > 2 || launch || t < timeline.call ? null : raycaster.intersectObjects(tileMeshes, false)[0];
+    // 결과 장면은 벽 포스터를 올리지 않는다(주인공 뒤에서 포스터가 튀어나온다)
+    const hit = heroMode || ndc.x > 2 || launch || t < timeline.call ? null : raycaster.intersectObjects(tileMeshes, false)[0];
     const hovered = hit ? (hit.object.userData.tileIndex as number) : -1;
 
+    applyHeroFrame();
     applyLights(t);
     layoutWall(dt, hovered, t);
     updateConfetti(dt, t);
@@ -837,6 +912,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   /** 멈춤·동작 줄이기: 지금(또는 완성) 장면 한 장 */
   function renderStill() {
     const t = reduced ? 99 : lastT;
+    applyHeroFrame();
     applyLights(t);
     layoutWall(1, -1, t, 0);
     placeCamera(t, 1);
@@ -850,6 +926,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     beginning = true;
     canvas.style.visibility = 'hidden';
     try {
+      applyHeroFrame();
       applyLights(99); // 모든 효과가 켜진 상태로 컴파일·예열해 프로그램을 빠짐없이 만든다
       layoutWall(1, -1, 99, 0);
       await renderer.compileAsync(scene, camera);
@@ -909,16 +986,28 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         const c = coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
         tex.repeat.set(c.repeatX, c.repeatY);
         tex.offset.set(c.offsetX, c.offsetY);
+        // 유튜브 hqdefault(4:3)는 16:9 영상 위아래에 검은 띠가 있다: 가운데 16:9만 보고 자른다(리포트 P1-2)
+        const heroItem = opts.hero!;
+        if (/ytimg\.com\/vi\/[^/]+\/hqdefault/.test(heroItem.url) && img.width && img.height) {
+          const inner = Math.min(1, (img.width * 9) / 16 / img.height);
+          const cc = coverCrop(img.width, img.width * (9 / 16), TILE_W / TILE_H);
+          tex.repeat.set(cc.repeatX, cc.repeatY * inner);
+          tex.offset.set(cc.offsetX, (1 - inner) / 2 + cc.offsetY * inner);
+        }
         tex.anisotropy = 8;
         renderer.initTexture(tex);
         heroMat.map = tex;
         heroMat.needsUpdate = true;
+        heroLift = measureLift(tex.image as CanvasImageSource);
         disposables.push(tex);
         settled();
       },
       undefined,
       () => {
+        // 못 읽으면 그림 없는 우승작과 같다: 포스터 자리에 빛만, 글자는 ResultScreen이 그 빛 자리로
         hero.visible = false;
+        if (heroShadow) heroShadow.visible = false;
+        opts.onHeroImage?.(false);
         settled();
       },
     );
@@ -952,6 +1041,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         if (byName[name]) mesh.material = byName[name];
       });
       g.scene.scale.setScalar(TROPHY_GLB_SCALE);
+      // 결과 장면은 이 크기로 링 꼭대기 자리·링 끊김 폭을 정한다(applyHeroFrame)
+      g.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g.scene);
+      if (!box.isEmpty()) {
+        trophySize.h = box.max.y - box.min.y;
+        trophySize.halfW = (box.max.x - box.min.x) / 2;
+      }
       trophy.add(g.scene);
       settled();
     },
@@ -1025,6 +1121,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       } else {
         resume();
       }
+    },
+    setHeroFrame(frame) {
+      heroFrame = frame;
+      if (started && (reduced || paused)) renderStill();
     },
     dispose() {
       disposed = true;
@@ -1145,6 +1245,22 @@ function aimBeam(beam: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, tmp: 
   beam.position.copy(from);
   beam.scale.set(1 + len * widen, len, 1 + len * widen);
   beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tmp.normalize());
+}
+
+/** 우승작 그림의 적응형 밝기(lib/awards/brightness, 대결 카드와 같은 식). 텍스처는 같은 출처 중계·CORS 주소라 화소를 읽을 수 있다.
+ *  못 읽으면(교차 출처 오염 등) HERO_LIFT_FALLBACK */
+function measureLift(img: CanvasImageSource): number {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 36;
+    c.height = 48;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (g === null) return HERO_LIFT_FALLBACK;
+    g.drawImage(img, 0, 0, 36, 48);
+    return artBrightness(lumaStats(g.getImageData(0, 0, 36, 48).data));
+  } catch {
+    return HERO_LIFT_FALLBACK;
+  }
 }
 
 /** 가운데가 밝은 동그란 점 */

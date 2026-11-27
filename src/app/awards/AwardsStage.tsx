@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
+import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -21,6 +22,8 @@ export default function AwardsStage({
   paused,
   onReady,
   hero,
+  heroFrame,
+  onHeroImage,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -28,8 +31,12 @@ export default function AwardsStage({
   skipKey: number;
   paused: boolean;
   onReady: () => void;
-  /** 결과 화면: 내가 고른 우승작(트로피 옆에 포스터가 선다). 없으면 입장 장면 */
+  /** 결과 화면: 내가 고른 우승작(단 가운데 포스터, 링 꼭대기 트로피). 없으면 입장 장면 */
   hero?: AwardEntry;
+  /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 무대는 포스터를 이 자리에 맞춘다 */
+  heroFrame?: ResultFrame | null;
+  /** 우승작 그림을 못 읽었을 때 */
+  onHeroImage?: (ok: boolean) => void;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -41,8 +48,12 @@ export default function AwardsStage({
   const stageRef = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);
   const readyRef = useRef(onReady);
+  const heroImageRef = useRef(onHeroImage);
+  const frameRef = useRef(heroFrame);
   useEffect(() => {
     readyRef.current = onReady;
+    heroImageRef.current = onHeroImage;
+    frameRef.current = heroFrame;
   });
   // 첫 값만 쓴다(연출 방식이 중간에 바뀌어 장면을 다시 만들지 않게)
   const [introMode] = useState(intro);
@@ -60,6 +71,8 @@ export default function AwardsStage({
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           compact: window.matchMedia('(max-width: 640px)').matches,
           onReady: () => readyRef.current(),
+          onHeroImage: (ok) => heroImageRef.current?.(ok),
+          heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
         });
       })
@@ -78,6 +91,10 @@ export default function AwardsStage({
   useEffect(() => {
     stageRef.current?.setLaunch(launching);
   }, [launching]);
+
+  useEffect(() => {
+    if (heroFrame) stageRef.current?.setHeroFrame(heroFrame);
+  }, [heroFrame]);
 
   useEffect(() => {
     if (skipKey > 0) stageRef.current?.skipIntro();

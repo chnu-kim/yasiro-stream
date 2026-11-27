@@ -2067,23 +2067,84 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ─── 결과: 무대로 돌아온다 (2026-11-27 결정 A) ─── */
-/* 위: 부문 영문 줄 + "내가 고른 우승작"(작게). 아래: 우승작 이름(입장 제목과 같은 금박 명조) → 버튼이 나올 때 나머지 순위 한 줄 */
-.resultLabel {
-  font-family: 'Nanum Myeongjo', serif;
-  font-weight: 800;
-  font-size: clamp(18px, 1.8vw, 22px);
-  color: var(--gala-text);
-  letter-spacing: 0.02em;
+/* ─── 결과: 단 가운데 우승작 포스터 (3차 시안, 2차 리포트 3-3 C의 c안 + A 문법) ─── */
+/* 자리는 ResultScreen이 resultFrame으로 정해 변수로 준다(--kicker-bottom·--body-top·--poster-mid). 빛은 무대(3D)가 내고 여기서는 글자만.
+   금은 링·트로피(무대)만: 글자는 상아 단색, 라벨은 회색, 버튼은 상아 1px 테두리 */
+.resultKicker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--kicker-bottom, 24vh);
+  z-index: 3;
+  margin: 0;
+  padding-left: 0.3em; /* 자간이 오른쪽에만 붙어 가운데가 밀리는 것을 상쇄 */
+  transform: translateY(-100%);
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: var(--gala-dim);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.9s var(--ease-out);
 }
 
-.resultLabel:focus {
-  outline: none;
+.resultKicker span {
+  display: inline-block; /* 폭을 재서 링 크기를 정한다(ResultScreen) */
+}
+
+.resultKicker[data-show] {
+  opacity: 1;
+}
+
+.resultBody {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--body-top, 64vh);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px env(safe-area-inset-bottom);
+  text-align: center;
+}
+
+.resultBody:not([data-ready]) {
+  visibility: hidden;
+}
+
+/* 글자 뒤 그늘: 단 아래 반사·금선이 이름·목록 뒤를 지나지 않게(빛이 아니라 어둠만 더한다) */
+.resultBody::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -20px;
+  z-index: -1;
+  width: 100vw;
+  height: 100vh;
+  transform: translateX(-50%);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.66) 64px, rgba(0, 0, 0, 0.8));
+  pointer-events: none;
+}
+
+/* 그림 없는 우승작: 포스터 자리에 빛만 남고 이름은 그 빛 가운데(링 허리 아래)로 */
+.ceremony[data-noimage] .resultBody {
+  top: calc(var(--poster-mid, 44vh) + 16px);
 }
 
 .resultName {
-  max-width: min(22ch, 100%);
+  max-width: min(16em, 100%);
+  margin: 0;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: clamp(40px, min(3.4vw, 6.4vh), 54px);
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+  word-spacing: -0.06em;
+  color: var(--gala-text);
+  word-break: keep-all;
   text-wrap: balance;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
   opacity: 0;
   filter: blur(8px);
   transform: translateY(8px);
@@ -2093,36 +2154,213 @@
     transform 0.7s var(--ease-out);
 }
 
+.resultName[data-long] {
+  font-size: clamp(34px, min(2.8vw, 5.4vh), 44px);
+}
+
 .resultName[data-show] {
   opacity: 1;
   filter: none;
   transform: none;
 }
 
-.resultName[data-show] .titleFill {
-  animation: goldSweep 1.2s ease-in-out both;
+.resultMore {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.8s var(--ease-out),
+    transform 0.8s var(--ease-out);
 }
 
+.resultMore[data-show] {
+  opacity: 1;
+  transform: none;
+}
+
+/* 준우승·3위: 1px 선 목록. 라벨 칸 고정 폭(오른쪽 정렬) + 이름 왼쪽이라 줄이 지그재그로 흔들리지 않는다 */
 .resultRest {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-1) var(--space-5);
-  margin: 0 0 var(--space-2);
+  width: min(480px, 100%);
+  margin: 22px 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--fs-sm);
-  color: var(--gala-dim);
-  word-break: keep-all;
+  border-top: 1px solid rgba(233, 226, 210, 0.14);
+}
+
+.resultRest li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  column-gap: 16px;
+  align-items: baseline;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(233, 226, 210, 0.14);
+  text-align: left;
 }
 
 .resultRestLabel {
-  color: var(--gala-gold-hi);
-  margin-right: 2px;
+  font-size: 12px;
+  color: var(--gala-dim);
+  text-align: right;
+}
+
+.resultRestNames {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--gala-text);
+  word-break: keep-all;
+}
+
+.resultRestSep {
+  margin: 0 8px;
+  color: var(--gala-dim);
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.resultAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 148px;
+  min-height: var(--tap);
+  padding: 0 20px;
+  border: 1px solid rgba(233, 226, 210, 0.24);
+  border-radius: var(--radius-md);
+  background: rgba(7, 7, 10, 0.5);
+  color: var(--gala-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.resultAction:hover {
+  border-color: rgba(233, 226, 210, 0.5);
+  background: rgba(233, 226, 210, 0.06);
+}
+
+.resultAction:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* 제출 상태: 성공("집계에 반영됐어요.")은 잠깐 보였다 사라지고, 실패는 남아 다시 보내기를 둔다. aria-live(polite).
+   버튼 아래 바닥 여백(resultFrame bottom) 안에 떠 있어 글자 덩어리 높이(포스터 크기)를 바꾸지 않는다 */
+.resultMore {
+  position: relative;
 }
 
 .resultNote {
-  min-height: 1.4em;
-  font-size: var(--fs-sm);
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 2px 0 0;
+  font-size: 12px;
   color: var(--gala-dim);
+}
+
+@keyframes noteFade {
+  to {
+    opacity: 0;
+  }
+}
+
+.resultNote[data-kind='done'] span {
+  animation: noteFade 0.6s ease 2.4s forwards;
+}
+
+.resultNote[data-kind='failed'] {
+  color: var(--gala-text);
+}
+
+.resultRetry {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--gala-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.resultRetry:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 결과 화면은 레터박스가 없어 연출 조작이 처음부터 nav 아래 오른쪽(모바일도. 아래 버튼과 겹치지 않게) */
+.ceremony[data-result] .stageControl,
+.ceremony[data-result][data-finished] .stageControl {
+  top: calc(var(--nav-h) + 12px);
+  bottom: auto;
+}
+
+/* 낮은 데스크톱(lib/awards/result SHORT_MAX와 같은 기준): 목록·버튼 사이를 줄여 포스터에 높이를 준다 */
+@media (min-width: 641px) and (max-height: 720px) {
+  .resultRest {
+    margin-top: 14px;
+  }
+
+  .resultRest li {
+    padding: 5px 4px;
+  }
+
+  .resultActions {
+    margin-top: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .resultKicker {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    padding-left: 0.2em;
+  }
+
+  .resultName {
+    font-size: 30px;
+    word-spacing: -0.1em;
+  }
+
+  .resultName[data-long] {
+    font-size: 25px;
+  }
+
+  .resultRest {
+    margin-top: 18px;
+  }
+
+  .resultRest li {
+    grid-template-columns: 60px 1fr;
+    column-gap: 14px;
+  }
+
+  .resultRestNames {
+    font-size: 14px;
+  }
+
+  .resultActions {
+    margin-top: 18px;
+  }
 }

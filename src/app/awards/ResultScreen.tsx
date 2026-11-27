@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import Link from 'next/link';
 import { FastForward, Pause, Play } from 'lucide-react';
-import Button from '@/components/Button';
 import { rankingsHref } from '@/lib/awards/entries';
-import { DIVISION_AWARD, placementLabel, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
+import { DIVISION_AWARD, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
+import { orbitItems } from '@/lib/awards/orbit';
+import { restRows, resultFrame, type ResultFrame } from '@/lib/awards/result';
 import { placements } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { canRetrySubmit, submitStatusText, type SubmitStatus } from '@/lib/awards/client';
@@ -11,15 +12,18 @@ import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
-// 결과 화면: 입장 때의 무대로 돌아온다(2026-11-27 결정 A). 흑백 포스터 벽 앞, 트로피 옆 단 위에 내가 고른 우승작 포스터가 서 있고
-// 빛이 들어오며 색이 돌아온다(물체는 서 있고 빛만 움직인다). 월드컵을 여러 판 하므로 짧게: 무대는 재방문과 같은 짧은 연출,
-// 이름(위, 입장 제목 자리)은 1.1초, 버튼은 1.7초. 아무 데나 누르거나 아무 키나 누르면 바로 끝 모습. 동작 줄이기면 처음부터 끝 모습.
-// 모두의 집계는 순위 페이지가 맡고, 여기서는 제출 상태를 한 줄로만 알린다.
+// 결과 화면(3차 시안, 2차 리포트 3-3 C의 c안 + A 부문상 문법): 입장 무대로 돌아와 단 가운데 우승작 포스터가 주인공이 된다.
+// 링이 포스터 위를 감싸 허리에서 끝나고 링 꼭대기에 작은 트로피가 앉는다. 영문 부문 라벨은 링 안 포스터 위, 이름은 포스터 바로 아래(상아 단색),
+// 그 아래 준우승·3위 1px 선 목록과 테두리 버튼. 배치는 lib/awards/result resultFrame 하나가 정하고 무대(카메라)와 글자가 같이 따른다.
+// 월드컵을 여러 판 하므로 짧게: 포스터 공개 0.2~1.1초, 이름 1.1초, 버튼 1.7초. 아무 데나 누르거나 아무 키나 누르면 바로 끝 모습.
+// 동작 줄이기면 처음부터 끝 모습. 모두의 집계는 순위 페이지가 맡고, 제출 상태는 버튼 아래 한 줄(성공은 잠깐, 실패는 남는다).
 const CUES: Record<StageIntro, { name: number; cta: number }> = {
   full: { name: 1.1, cta: 1.7 },
   short: { name: 1.1, cta: 1.7 },
   none: { name: 0, cta: 0 },
 };
+/** 이 글자 수를 넘는 이름은 한 단계 작게(두 줄이 되어도 덩어리가 무겁지 않게) */
+const LONG_NAME = 12;
 
 export default function ResultScreen({
   run,
@@ -41,6 +45,7 @@ export default function ResultScreen({
 }) {
   const [champion, ...rest] = placements(run)!;
   const winner = byId.get(champion.id)!;
+  const rows = restRows(rest);
 
   const [intro] = useState<StageIntro>(() => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'short'));
   const cues = CUES[intro];
@@ -77,15 +82,74 @@ export default function ResultScreen({
   }, [finished]);
   const [paused, setPaused] = useState(false);
 
+  // 그림 없는 우승작(또는 그림을 못 읽음): 포스터 자리에 빛만 남고 이름은 그 빛 가운데로
+  const [hasImage, setHasImage] = useState(() => orbitItems([winner], 1).length > 0);
+
+  // 배치: 무대 크기 + 글자 덩어리 높이 → 포스터 자리. 무대(카메라)와 글자가 같은 값을 쓴다
+  const sectionRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const kickerRef = useRef<HTMLSpanElement>(null);
+  const [frame, setFrame] = useState<ResultFrame | null>(null);
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const body = bodyRef.current;
+    const kicker = kickerRef.current;
+    if (section === null || body === null || kicker === null) return;
+    const measure = () => {
+      const r = section.getBoundingClientRect();
+      const navH = parseFloat(getComputedStyle(section).getPropertyValue('--nav-h')) || 64;
+      const next = resultFrame({
+        width: r.width,
+        height: r.height,
+        navH: Math.max(0, navH - Math.max(0, r.top + window.scrollY)),
+        bodyH: body.offsetHeight,
+        kickerW: kicker.offsetWidth,
+      });
+      setFrame((prev) => (prev !== null && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(section);
+    ro.observe(body);
+    ro.observe(kicker);
+    return () => ro.disconnect();
+  }, []);
+
+  const vars = (frame === null
+    ? {}
+    : {
+        '--poster-top': `${frame.posterTop}px`,
+        '--poster-mid': `${frame.posterTop + frame.posterH / 2}px`,
+        '--poster-w': `${frame.posterW}px`,
+        '--kicker-bottom': `${frame.kickerBottom}px`,
+        '--body-top': `${frame.bodyTop}px`,
+      }) as CSSProperties;
+
+  const note = finished && submit !== null ? submitStatusText(submit) : '';
+
   return (
     <section
+      ref={sectionRef}
       className={styles.ceremony}
       data-ceremony=""
+      data-result=""
       data-playing={!finished || undefined}
       data-finished={finished || undefined}
+      data-noimage={!hasImage || undefined}
       onPointerDown={finished ? undefined : skip}
+      style={vars}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={false} skipKey={skipKey} paused={paused} onReady={onReady} hero={winner} />
+      <AwardsStage
+        entries={nominees}
+        intro={intro}
+        launching={false}
+        skipKey={skipKey}
+        paused={paused}
+        onReady={onReady}
+        hero={winner}
+        heroFrame={frame}
+        onHeroImage={(ok) => setHasImage(ok)}
+      />
 
       <button
         type="button"
@@ -98,47 +162,56 @@ export default function ResultScreen({
         {finished ? paused ? <Play size={18} strokeWidth={1.8} aria-hidden="true" /> : <Pause size={18} strokeWidth={1.8} aria-hidden="true" /> : <FastForward size={18} strokeWidth={1.8} aria-hidden="true" />}
       </button>
 
-      {/* 위: 입장 화면 제목 자리에 우승작 이름(같은 금박 명조). 아래는 나머지 순위와 버튼만 */}
-      <header className={styles.ceremonyTop} data-show={elapsed >= 0 || undefined}>
-        <p className={styles.kicker}>{DIVISION_AWARD[run.division]}</p>
-        <h2 ref={headingRef} tabIndex={-1} className={styles.resultLabel}>
-          {RESULT_TITLE}
-        </h2>
-        <p className={`${styles.ceremonyTitle} ${styles.resultName}`} data-show={elapsed >= cues.name || undefined}>
-          <span className={styles.titleShade} aria-hidden="true">
-            {winner.name}
-          </span>
-          <span className={styles.titleFill}>{winner.name}</span>
+      <h2 ref={headingRef} tabIndex={-1} className={styles.srOnly}>
+        {RESULT_TITLE}
+      </h2>
+      {/* 링 안, 포스터 위: 영문 부문 라벨(Cinzel 12, 회색) */}
+      <p className={`${styles.kicker} ${styles.resultKicker}`} data-show={elapsed >= 0 || undefined}>
+        <span ref={kickerRef}>{DIVISION_AWARD[run.division]}</span>
+      </p>
+
+      {/* 포스터 아래에 붙는 글자 덩어리. 높이를 재서 포스터 크기를 정하므로 숨겨도 자리는 차지한다(opacity) */}
+      <div ref={bodyRef} className={styles.resultBody} data-ready={frame !== null || undefined}>
+        <p className={styles.resultName} data-show={elapsed >= cues.name || undefined} data-long={winner.name.length > LONG_NAME || undefined}>
+          {winner.name}
         </p>
-      </header>
-
-      <div className={styles.ceremonyBottom}>
-
-        <div className={styles.cta} data-show={finished || undefined} inert={!finished}>
-          {rest.length > 0 && (
+        <div className={styles.resultMore} data-show={finished || undefined} inert={!finished}>
+          {rows.length > 0 && (
             <ul className={styles.resultRest}>
-              {rest.map((pl) => (
-                <li key={pl.id}>
-                  <span className={styles.resultRestLabel}>{placementLabel(pl.rank)}</span> {byId.get(pl.id)!.name}
+              {rows.map((row) => (
+                <li key={row.label}>
+                  <span className={styles.resultRestLabel}>{row.label}</span>
+                  <span className={styles.resultRestNames}>
+                    {row.ids.map((id, i) => (
+                      <span key={id}>
+                        {i > 0 && (
+                          <span className={styles.resultRestSep} aria-hidden="true">
+                            ·
+                          </span>
+                        )}
+                        {byId.get(id)!.name}
+                      </span>
+                    ))}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-          <div className={styles.ctaRow}>
-            {submit !== null && canRetrySubmit(submit) && (
-              <Button variant="secondary" size="lg" onClick={onRetry}>
-                다시 보내기
-              </Button>
-            )}
-            <Button variant="primary" size="lg" className={styles.ctaButton} onClick={onRestart}>
+          <div className={styles.resultActions}>
+            <button type="button" className={styles.resultAction} onClick={onRestart}>
               다시 하기
-            </Button>
-            <Link href={rankingsHref(run.division)} className={styles.ctaSecondary}>
+            </button>
+            <Link href={rankingsHref(run.division)} className={styles.resultAction}>
               {RESULTS_LINK_LABEL}
             </Link>
           </div>
-          <p className={styles.resultNote} aria-live="polite">
-            {finished && submit !== null ? submitStatusText(submit) : ''}
+          <p className={styles.resultNote} aria-live="polite" data-kind={submit?.kind}>
+            <span key={note}>{note}</span>
+            {submit !== null && canRetrySubmit(submit) && (
+              <button type="button" className={styles.resultRetry} onClick={onRetry}>
+                다시 보내기
+              </button>
+            )}
           </p>
         </div>
       </div>
