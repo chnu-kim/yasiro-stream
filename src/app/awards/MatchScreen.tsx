@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import { CATEGORY_CARD, DIVISION_AWARD, matchAnnouncement, PAGE_TITLE, progressLabel } from '@/lib/awards/labels';
+import { CHOSEN_MS } from '@/lib/awards/hold';
 import { cardMedia } from '@/lib/awards/media';
 import { currentMatch, progress } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
@@ -54,10 +55,28 @@ export default function MatchScreen({
     setPlaying(null);
     if (id !== null) playRefs.current[id]?.focus();
   };
+  // 고른 순간: 고른 카드에 빛이 남고 다른 카드는 어두워진 채 CHOSEN_MS 머문 뒤 다음 판으로 넘어간다.
+  // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 머무는 동안 다른 입력은 받지 않는다
+  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string } | null>(null);
+  const chosen = chosenAt !== null && chosenAt.pickIndex === match.pickIndex ? chosenAt.id : null;
+  const chosenTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (chosenTimer.current !== null) window.clearTimeout(chosenTimer.current);
+    },
+    [],
+  );
   const pick = (id: string) => {
+    if (chosen !== null) return;
     setPlaying(null);
-    onPick(id, match.pickIndex);
+    const pickIndex = match.pickIndex;
+    setChosenAt({ pickIndex, id });
+    chosenTimer.current = window.setTimeout(() => {
+      chosenTimer.current = null;
+      onPick(id, pickIndex);
+    }, CHOSEN_MS);
   };
+  const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     setPlaying(null);
     onUndo();
@@ -84,19 +103,16 @@ export default function MatchScreen({
         </div>
       )}
       <header className={styles.matchHeader}>
-        <div className={styles.matchTop}>
-          <p className={styles.kicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
+        <p className={styles.kicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
+        {/* 라운드 아래 금선이 곧 전체 진행 막대다(따로 한 줄을 차지하지 않는다) */}
+        <div className={styles.roundBlock}>
+          <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
+            {label}
+          </h2>
+          <div className={styles.bar} aria-hidden="true">
+            <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
+          </div>
         </div>
-        <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
-          {label}
-        </h2>
-        <div className={styles.bar} aria-hidden="true">
-          <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
-        </div>
-        <p className={styles.overall}>
-          {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
-        </p>
-        <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
       </header>
       <p className={styles.srOnly} aria-live="polite">
         {matchAnnouncement(p, a.name, b.name)}
@@ -112,42 +128,52 @@ export default function MatchScreen({
         />
       )}
 
-      <div className={`${styles.versus} ${styles.versusIn}`}>
-        <span className={styles.spot} aria-hidden="true" />
-        <AwardCard
-          entry={a}
-          matchKey={match.pickIndex}
-          playing={active === a.id}
-          playRef={(el) => {
-            playRefs.current[a.id] = el;
-          }}
-          onPick={() => pick(a.id)}
-          onPlay={() => togglePlay(a.id)}
-        />
-        <span className={styles.vs} aria-hidden="true">
-          VS
-        </span>
-        <AwardCard
-          entry={b}
-          matchKey={match.pickIndex}
-          playing={active === b.id}
-          playRef={(el) => {
-            playRefs.current[b.id] = el;
-          }}
-          onPick={() => pick(b.id)}
-          onPlay={() => togglePlay(b.id)}
-        />
-      </div>
+      {/* 안내·진행 줄, 카드, 되돌리기·처음으로가 같은 폭(카드열)을 쓴다 */}
+      <div className={styles.matchBody}>
+        <div className={styles.matchMeta}>
+          <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
+          <p className={styles.overall}>
+            {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
+          </p>
+        </div>
+        <div className={`${styles.versus} ${styles.versusIn}`} data-chosen={chosen !== null || undefined}>
+          <span className={styles.spot} aria-hidden="true" />
+          <AwardCard
+            entry={a}
+            matchKey={match.pickIndex}
+            state={cardState(a.id)}
+            playing={active === a.id}
+            playRef={(el) => {
+              playRefs.current[a.id] = el;
+            }}
+            onPick={() => pick(a.id)}
+            onPlay={() => togglePlay(a.id)}
+          />
+          <span className={styles.vs} aria-hidden="true">
+            VS
+          </span>
+          <AwardCard
+            entry={b}
+            matchKey={match.pickIndex}
+            state={cardState(b.id)}
+            playing={active === b.id}
+            playRef={(el) => {
+              playRefs.current[b.id] = el;
+            }}
+            onPick={() => pick(b.id)}
+            onPlay={() => togglePlay(b.id)}
+          />
+        </div>
 
-      <div className={styles.tools}>
-        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0} onClick={undo}>
-          <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
-          되돌리기
-        </button>
-        <span className={styles.toolSep} aria-hidden="true" />
-        <button type="button" className={styles.toolBtn} onClick={restart}>
-          처음으로
-        </button>
+        <div className={styles.tools}>
+          <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} onClick={undo}>
+            <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
+            되돌리기
+          </button>
+          <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
+            처음으로
+          </button>
+        </div>
       </div>
     </div>
   );

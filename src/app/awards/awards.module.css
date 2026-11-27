@@ -158,27 +158,38 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   text-align: center;
 }
 
-.matchTop {
-  display: flex;
+/* 라운드 + 그 아래 금선(진행 막대). 선 폭은 라운드 글자 폭을 따른다 */
+.roundBlock {
+  display: inline-flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
+  align-items: stretch;
+  padding: 0 28px;
+}
+
+/* 카드열 바로 위 한 줄: 왼쪽 할 일 안내, 오른쪽 끝 누적 진행 */
+.matchMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
 }
 
 .overall {
-  font-size: var(--fs-sm);
+  font-size: 12px;
   color: var(--gala-dim);
+  margin-left: auto;
 }
 
 .round {
   font-family: 'Nanum Myeongjo', serif;
   font-weight: 800;
-  font-size: clamp(30px, 3.6vw, 44px);
-  line-height: 1.15;
+  font-size: 32px;
+  line-height: 1.2;
   letter-spacing: 0.02em;
   background: linear-gradient(100deg, #a8843e 0%, #d8b45e 35%, #f0dfac 50%, #d8b45e 65%, #a8843e 100%);
   -webkit-background-clip: text;
@@ -192,9 +203,8 @@
 }
 
 .bar {
-  width: min(320px, 70%);
   height: 1px;
-  margin-top: var(--space-2);
+  margin-top: 10px;
   background: var(--gala-line);
   overflow: hidden;
 }
@@ -206,42 +216,51 @@
 }
 
 .hint {
-  margin-top: var(--space-1);
-  font-size: var(--fs-sm);
-  color: var(--gala-dim);
+  font-size: 14px;
+  color: rgba(233, 226, 210, 0.8);
   word-break: keep-all;
+}
+
+/* 안내 줄·카드열·되돌리기 줄이 같은 폭을 쓴다. 데스크톱 한 화면(머리말 + 안내 + 카드 + 되돌리기)에 들어오게:
+   카드 높이(폭의 4/3)가 화면 높이를 넘지 않도록 폭을 높이에 맞춘다 */
+.matchBody {
+  --vs-gap: 36px;
+  max-width: min(720px, calc((100dvh - 390px) * 1.5 + var(--vs-gap)));
+  margin: var(--space-5) auto 0;
 }
 
 .versus {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-6);
-  /* 데스크톱 한 화면(머리말 + 카드 + 되돌리기)에 들어오게: 카드 높이가 화면 높이를 넘지 않도록 폭을 높이에 맞춘다 */
-  max-width: min(720px, calc((100dvh - 330px) * 1.5 + var(--space-6)));
-  margin: var(--space-5) auto 0;
+  gap: var(--vs-gap);
+  margin-top: 14px;
   position: relative;
+  /* VS 고리를 표지 세로 가운데에 두려고 카드열 폭(cqw)을 쓴다 */
+  container-type: inline-size;
 }
 
 /* VS: 얇은 이중 고리(무대 아치·헤일로 모티프). 굵은 원판·광채는 쓰지 않는다 */
 .vs {
   position: absolute;
   left: 50%;
-  top: 40%;
+  /* 표지(3:4) 세로 가운데 = 카드 폭 × 2/3 = (카드열 폭 − 간격) / 3 */
+  top: calc((100cqw - var(--vs-gap)) / 3);
   z-index: var(--z-raised);
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: 50px;
-  height: 50px;
+  /* 카드 사이 틈 안에 들어가는 크기(양옆 2px씩) */
+  width: calc(var(--vs-gap) - 4px);
+  height: calc(var(--vs-gap) - 4px);
   border-radius: 50%;
   background: var(--gala-bg);
-  border: 1px solid var(--gala-gold);
+  border: 1px solid rgba(200, 169, 107, 0.45);
   box-shadow:
-    0 0 0 4px var(--gala-bg),
-    0 0 0 5px var(--gala-line);
+    inset 0 0 0 3px var(--gala-bg),
+    inset 0 0 0 4px rgba(200, 169, 107, 0.22);
   font-family: 'Cinzel', serif;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 9px;
   letter-spacing: 0.08em;
   color: var(--gala-gold-hi);
   pointer-events: none;
@@ -412,10 +431,10 @@
 }
 
 .cardName {
-  font-size: var(--fs-lg);
+  font-size: 18px;
   font-weight: 600;
-  color: var(--gala-text);
-  line-height: 1.4;
+  color: rgba(233, 226, 210, 0.92);
+  line-height: 1.35;
   word-break: keep-all;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -426,19 +445,18 @@
 
 .cardDate {
   font-family: var(--font-num);
-  font-size: var(--fs-sm);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--gala-dim);
+  color: rgba(233, 226, 210, 0.62);
   margin-top: calc(var(--space-2) * -1);
 }
 
+/* 되돌리기는 카드열 왼쪽 끝, 처음으로는 오른쪽 끝(자리로 구별한다) */
 .tools {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  max-width: 760px;
-  margin: var(--space-6) auto 0;
+  justify-content: space-between;
+  margin-top: var(--space-3);
 }
 
 /* 되돌리기·처음으로: 위촉장의 취소와 같은 조용한 글자 버튼(밑줄 없이) */
@@ -448,10 +466,9 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap);
-  padding: 0 var(--space-4);
   border-radius: var(--radius-md);
-  font-size: var(--fs-sm);
-  color: var(--gala-dim);
+  font-size: 13px;
+  color: rgba(233, 226, 210, 0.78);
   cursor: pointer;
   transition: color var(--dur-fast) ease;
 }
@@ -461,19 +478,13 @@
 }
 
 .toolBtn:disabled {
-  opacity: 0.4;
+  color: rgba(233, 226, 210, 0.35);
   cursor: default;
 }
 
 .toolBtn:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-.toolSep {
-  width: 1px;
-  height: 14px;
-  background: var(--gala-line);
 }
 
 /* ─── 결과 ─── */
@@ -588,8 +599,16 @@
 
 /* ─── 모바일 ─── */
 @media (max-width: 640px) {
-  .versus {
-    gap: var(--space-3);
+  .matchBody {
+    --vs-gap: 28px;
+  }
+
+  .vs {
+    font-size: 8px;
+  }
+
+  .round {
+    font-size: 28px;
   }
 
   .play {
@@ -918,6 +937,53 @@
 .versus:has(.pick[data-holding]) .spot {
   opacity: 1;
   filter: brightness(1.5);
+}
+
+/* 고른 순간(CHOSEN_MS): 빛은 고른 카드에 남고, 다른 카드는 빛 밖으로 물러난다. 물체는 움직이지 않는다 */
+.versus[data-chosen] {
+  pointer-events: none;
+}
+
+.versus:has(> .card:first-of-type[data-state='chosen']) .spot {
+  opacity: 1;
+  transform: translateX(-82%);
+  filter: brightness(1.7);
+}
+
+.versus:has(> .card:last-of-type[data-state='chosen']) .spot {
+  opacity: 1;
+  transform: translateX(-18%);
+  filter: brightness(1.7);
+}
+
+.card[data-state='chosen'] .cardCover {
+  transform: none;
+  box-shadow:
+    0 0 0 2px var(--gala-gold-hi),
+    0 22px 48px rgba(0, 0, 0, 0.6),
+    0 0 56px rgba(237, 207, 131, 0.3);
+}
+
+.card[data-state='chosen'] .holdBar {
+  transform: scaleX(1);
+  transition: none;
+}
+
+.card[data-state='chosen'] .cardName {
+  color: var(--gala-gold-hi);
+}
+
+.card[data-state='passed'] {
+  opacity: 0.28;
+  filter: grayscale(0.85);
+  transition:
+    opacity 0.32s var(--ease-out),
+    filter 0.32s var(--ease-out);
+}
+
+.versus[data-chosen] .vs {
+  opacity: 0;
+  transition: opacity 0.2s;
 }
 
 /* 대결 화면에 처음 들어올 때 후보 둘이 무대 안쪽에서 앞으로 나온다 */

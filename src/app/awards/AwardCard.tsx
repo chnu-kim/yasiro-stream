@@ -18,6 +18,7 @@ import styles from './awards.module.css';
 export default function AwardCard({
   entry,
   matchKey,
+  state,
   playing,
   playRef,
   onPick,
@@ -25,6 +26,8 @@ export default function AwardCard({
 }: {
   entry: AwardEntry;
   matchKey: number;
+  /** 고른 순간(MatchScreen CHOSEN_MS 동안): 고른 카드 'chosen', 다른 카드 'passed' */
+  state?: 'chosen' | 'passed';
   playing: boolean;
   playRef: Ref<HTMLButtonElement>;
   onPick: () => void;
@@ -91,7 +94,7 @@ export default function AwardCard({
   };
 
   return (
-    <div className={styles.card}>
+    <div className={styles.card} data-state={state}>
       <button
         type="button"
         className={styles.pick}

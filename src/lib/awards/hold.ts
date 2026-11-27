@@ -4,6 +4,8 @@
 
 /** 꾹 누르는 시간. 판이 많아(512강 511판) 길게 잡지 않는다 */
 export const HOLD_MS = 600;
+/** 고른 뒤 다음 판으로 넘어가기 전 '고른 카드만 밝은' 모습으로 머무는 시간 */
+export const CHOSEN_MS = 700;
 /** 새 판이 뜬 뒤 입력을 받지 않는 시간 */
 export const ARM_MS = 400;
 
