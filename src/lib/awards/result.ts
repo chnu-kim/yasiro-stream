@@ -23,6 +23,8 @@ export interface ResultFrameInput {
 /** 현장 사진 우승작의 칸 모양(결과 3차 6-2의 1, 사용자 결정 대기). 기본은 지금 안(3:4 칸 + 가운데 액자) */
 export type PhotoCell = "frame" | "wide";
 export const PHOTO_CELL: PhotoCell = "frame";
+/** 'wide' 사진 칸 아래 꼬리말 줄 자리(꼬리말 16px + 띄움) */
+export const WIDE_CAPTION = 26;
 /** 'wide' 칸 폭 = 3:4 포스터 폭 × 이 값 */
 export const WIDE_PHOTO_SCALE = 1.4;
 /** 결과 링이 남기는 각도(위 반원 남짓, createStage가 그린다). 양 끝이 링 중심 높이보다 RING_END_DROP × 반지름만큼 아래에서 끝난다 */
@@ -128,7 +130,8 @@ function wideFrame(input: ResultFrameInput, aspect: number, c: Layout, compact: 
   const posterH = Math.round(w / aspect);
   const ringR = ringOf(w);
   const crown = c.topGap + c.trophyH * (1 - TROPHY_SINK);
-  const total = crown + ringR - posterH / 2 + posterH + c.posterToBody + input.bodyH + c.bottom;
+  // 칸 아래 꼬리말 줄(3:4 칸에서는 칸 안 액자 아래에 들어갔다)만큼 글자 덩어리를 내린다
+  const total = crown + ringR - posterH / 2 + posterH + WIDE_CAPTION + c.posterToBody + input.bodyH + c.bottom;
   const posterTop = Math.round(input.navH + Math.max(0, input.height - input.navH - total) / 2 + crown + ringR - posterH / 2);
   return {
     compact,
@@ -138,7 +141,7 @@ function wideFrame(input: ResultFrameInput, aspect: number, c: Layout, compact: 
     ringR,
     trophyH: c.trophyH,
     kickerBottom: posterTop - c.kickerToPoster,
-    bodyTop: posterTop + posterH + c.posterToBody,
+    bodyTop: posterTop + posterH + WIDE_CAPTION + c.posterToBody,
     stageH,
     artBottom: posterTop + posterH,
   };

@@ -13,6 +13,7 @@ import {
   RING_END_DROP,
   stackRestNames,
   TROPHY_SINK,
+  WIDE_CAPTION,
   WIDE_PHOTO_SCALE,
   type ResultFrameInput,
 } from "./result.ts";
@@ -180,7 +181,8 @@ describe("현장 사진 우승작", () => {
     expect(f.ringR - Math.hypot(f.posterW / 2, f.posterH / 2)).toBeGreaterThanOrEqual(16 - 0.5);
     expect(f.ringR - Math.hypot(190 / 2, f.posterH / 2 + 18 + 14)).toBeGreaterThanOrEqual(16 - 0.5);
     expect(f.kickerBottom).toBe(f.posterTop - 18);
-    expect(f.bodyTop).toBe(f.posterTop + f.posterH + 24);
+    // 칸 아래 꼬리말 줄 자리
+    expect(f.bodyTop).toBe(f.posterTop + f.posterH + WIDE_CAPTION + 24);
     expect(f.artBottom).toBe(f.posterTop + f.posterH);
     // 덩어리 세로 가운데
     const ringTop = f.posterTop + f.posterH / 2 - f.ringR;
