@@ -412,6 +412,17 @@
   pointer-events: none;
 }
 
+/* 어워즈 전체(대결·결과·순위 포함): 바탕·점선 없이 무대 위에 얹힌 nav. 입장 화면은 위 규칙으로 무대 위에 고정해 띄운다 */
+:global(:root:has([data-stage='gala'])) .nav::before {
+  background: linear-gradient(to bottom, rgba(7, 7, 10, 0.55), rgba(7, 7, 10, 0));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:global(:root:has([data-stage='gala'])) .nav::after {
+  display: none;
+}
+
 :global(:root:has([data-stage='gala'])) .logoText {
   font-family: 'Nanum Myeongjo', serif;
   font-weight: 800;

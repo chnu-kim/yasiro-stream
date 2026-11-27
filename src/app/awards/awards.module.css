@@ -153,29 +153,37 @@
 }
 
 /* ─── 대결 ─── */
+/* 입장 화면과 같은 언어(2026-11-27): 가운데 정렬, 영문 의전 줄(Cinzel) → 나눔명조 금박 라운드 → 1px 금선 진행 */
 .matchHeader {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
+  text-align: center;
 }
 
 .matchTop {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-2);
 }
 
 .overall {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--gala-dim);
 }
 
 .round {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--fs-2xl);
-  line-height: 1.1;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  background: linear-gradient(100deg, #a8843e 0%, #d8b45e 35%, #f0dfac 50%, #d8b45e 65%, #a8843e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 /* 화면 전환·첫 판까지 되돌리기 때 스크립트로만 포커스가 온다(tabIndex -1). .title과 같은 처리 */
@@ -184,21 +192,23 @@
 }
 
 .bar {
-  height: 4px;
-  background: var(--border);
-  border-radius: 2px;
+  width: min(320px, 70%);
+  height: 1px;
+  margin-top: var(--space-2);
+  background: var(--gala-line);
   overflow: hidden;
 }
 
 .barFill {
   height: 100%;
-  background: var(--brass);
+  background: var(--gala-gold-hi);
   transition: width var(--dur-base) var(--ease-out);
 }
 
 .hint {
-  font-size: var(--fs-base);
-  color: var(--text-dim);
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--gala-dim);
   word-break: keep-all;
 }
 
@@ -206,33 +216,33 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-6);
-  max-width: 760px;
-  margin: var(--space-6) auto 0;
+  /* 데스크톱 한 화면(머리말 + 카드 + 되돌리기)에 들어오게: 카드 높이가 화면 높이를 넘지 않도록 폭을 높이에 맞춘다 */
+  max-width: min(720px, calc((100dvh - 330px) * 1.5 + var(--space-6)));
+  margin: var(--space-5) auto 0;
   position: relative;
 }
 
-/* VS 메달: 금 이중 테두리 원판 */
+/* VS: 얇은 이중 고리(무대 아치·헤일로 모티프). 굵은 원판·광채는 쓰지 않는다 */
 .vs {
   position: absolute;
   left: 50%;
-  top: 38%;
+  top: 40%;
   z-index: var(--z-raised);
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   background: var(--gala-bg);
-  border: 2px solid var(--gala-gold);
+  border: 1px solid var(--gala-gold);
   box-shadow:
-    0 0 0 3px var(--gala-bg),
-    0 0 0 4px var(--gala-line-strong),
-    0 0 24px rgba(237, 207, 131, 0.25);
+    0 0 0 4px var(--gala-bg),
+    0 0 0 5px var(--gala-line);
   font-family: 'Cinzel', serif;
-  font-weight: 700;
-  font-size: var(--fs-sm);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.08em;
   color: var(--gala-gold-hi);
   pointer-events: none;
 }
@@ -269,17 +279,26 @@
   animation: fadeUp var(--dur-base) var(--ease-out) backwards;
 }
 
+/* 포스터: 가는 금선 테두리 하나. 가리키면 금선이 또렷해지고 살짝 떠오른다(광채는 약하게) */
 .cardCover {
   position: relative;
   display: block;
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 0 0 1px var(--gala-line),
+    0 18px 40px rgba(0, 0, 0, 0.55);
   transition:
     transform var(--dur-fast) ease,
-    filter var(--dur-fast) ease;
+    box-shadow var(--dur-fast) ease;
 }
 
-.pick:hover .cardCover {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 0 18px rgba(237, 207, 131, 0.32));
+.pick:hover .cardCover,
+.pick:focus-visible .cardCover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 1px var(--gala-gold),
+    0 22px 48px rgba(0, 0, 0, 0.6),
+    0 0 32px rgba(237, 207, 131, 0.12);
 }
 
 .pick[data-holding] .cardCover {
@@ -292,8 +311,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 8px;
-  background: var(--accent);
+  height: 3px;
+  background: var(--gala-gold-hi);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   transform: scaleX(0);
   transform-origin: left center;
@@ -395,6 +414,7 @@
 .cardName {
   font-size: var(--fs-lg);
   font-weight: 600;
+  color: var(--gala-text);
   line-height: 1.4;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -405,18 +425,55 @@
 }
 
 .cardDate {
+  font-family: var(--font-num);
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  color: var(--gala-dim);
   margin-top: calc(var(--space-2) * -1);
 }
 
 .tools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  justify-content: center;
+  gap: var(--space-2);
   max-width: 760px;
   margin: var(--space-6) auto 0;
+}
+
+/* 되돌리기·처음으로: 위촉장의 취소와 같은 조용한 글자 버튼(밑줄 없이) */
+.toolBtn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  color: var(--gala-dim);
+  cursor: pointer;
+  transition: color var(--dur-fast) ease;
+}
+
+.toolBtn:hover:not(:disabled) {
+  color: var(--gala-text);
+}
+
+.toolBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.toolBtn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.toolSep {
+  width: 1px;
+  height: 14px;
+  background: var(--gala-line);
 }
 
 /* ─── 결과 ─── */
@@ -827,21 +884,20 @@
 }
 
 /* ─── 대결: 스포트라이트 ─── */
-/* 무대 위 한 점에서 내려오는 빛. 후보에 마우스·포커스가 가면 그쪽으로 기울고, 꾹 누르면 더 밝아진다 */
+/* 위에서 떨어지는 부드러운 빛 웅덩이 하나(각진 원뿔은 2D 도형처럼 보였다, 2026-11-27). 후보를 가리키면 그 카드 뒤로 옮겨 가고, 꾹 누르면 더 밝아진다 */
 .spot {
   position: absolute;
-  left: -10%;
-  right: -10%;
-  top: -180px;
-  bottom: -24px;
+  left: 50%;
+  top: -120px;
+  bottom: -40px;
+  width: 62%;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgba(237, 207, 131, 0.3), rgba(237, 207, 131, 0.05) 85%, transparent);
-  filter: blur(10px);
-  opacity: 0.45;
-  clip-path: polygon(47% 0, 53% 0, 78% 100%, 22% 100%);
+  background: radial-gradient(ellipse 50% 60% at 50% 45%, rgba(237, 207, 131, 0.16), rgba(237, 207, 131, 0.05) 55%, transparent 75%);
+  opacity: 0.7;
+  transform: translateX(-50%);
   transition:
-    clip-path 0.5s var(--ease-out),
+    transform 0.6s var(--ease-out),
     opacity var(--dur-base);
 }
 
@@ -850,17 +906,18 @@
 }
 
 .versus:has(> .card:first-of-type .pick:is(:hover, :focus-visible, [data-holding])) .spot {
-  opacity: 0.85;
-  clip-path: polygon(47% 0, 53% 0, 52% 100%, 4% 100%);
+  opacity: 1;
+  transform: translateX(-82%);
 }
 
 .versus:has(> .card:last-of-type .pick:is(:hover, :focus-visible, [data-holding])) .spot {
-  opacity: 0.85;
-  clip-path: polygon(47% 0, 53% 0, 96% 100%, 48% 100%);
+  opacity: 1;
+  transform: translateX(-18%);
 }
 
 .versus:has(.pick[data-holding]) .spot {
   opacity: 1;
+  filter: brightness(1.5);
 }
 
 /* 대결 화면에 처음 들어올 때 후보 둘이 무대 안쪽에서 앞으로 나온다 */
@@ -1895,8 +1952,8 @@
 }
 
 .categoryTitle {
-  font-family: var(--font-display);
-  font-weight: 400;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
   font-size: clamp(30px, 4.4vw, 52px);
   line-height: 1.15;
   color: var(--gala-gold-hi);

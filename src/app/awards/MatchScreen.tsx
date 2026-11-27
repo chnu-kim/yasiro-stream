@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
-import Button from '@/components/Button';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import { CATEGORY_CARD, DIVISION_AWARD, matchAnnouncement, PAGE_TITLE, progressLabel } from '@/lib/awards/labels';
 import { cardMedia } from '@/lib/awards/media';
@@ -87,9 +86,6 @@ export default function MatchScreen({
       <header className={styles.matchHeader}>
         <div className={styles.matchTop}>
           <p className={styles.kicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
-          <p className={styles.overall}>
-            {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
-          </p>
         </div>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
           {label}
@@ -97,6 +93,9 @@ export default function MatchScreen({
         <div className={styles.bar} aria-hidden="true">
           <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
         </div>
+        <p className={styles.overall}>
+          {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
+        </p>
         <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
       </header>
       <p className={styles.srOnly} aria-live="polite">
@@ -141,12 +140,14 @@ export default function MatchScreen({
       </div>
 
       <div className={styles.tools}>
-        <Button variant="ghost" icon={<Undo2 size={16} strokeWidth={1.8} />} disabled={run.picks.length === 0} onClick={undo}>
+        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0} onClick={undo}>
+          <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기
-        </Button>
-        <Button variant="ghost" onClick={restart}>
+        </button>
+        <span className={styles.toolSep} aria-hidden="true" />
+        <button type="button" className={styles.toolBtn} onClick={restart}>
           처음으로
-        </Button>
+        </button>
       </div>
     </div>
   );

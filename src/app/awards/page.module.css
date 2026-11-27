@@ -14,38 +14,10 @@
     var(--gala-bg);
 }
 
-/* 양옆에서 비스듬히 비추는 스포트라이트 두 줄기. 장식이라 클릭을 막지 않는다 */
-.page::before,
-.page::after {
-  content: '';
-  position: absolute;
-  top: -80px;
-  z-index: -1;
-  width: 46%;
-  height: 760px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgba(237, 207, 131, 0.12), rgba(237, 207, 131, 0) 85%);
-  filter: blur(6px);
-}
-
-.page::before {
-  left: -6%;
-  clip-path: polygon(0 0, 34% 0, 100% 100%, 64% 100%);
-}
-
-.page::after {
-  right: -6%;
-  clip-path: polygon(66% 0, 100% 0, 36% 100%, 0 100%);
-}
+/* 양옆 비스듬한 빛줄기 두 개는 뺐다(2026-11-27): 납작한 회색 V자 도형으로 읽혀 입장 화면의 3D 무대 빛과 어긋났다 */
 
 @media (max-width: 640px) {
   .page {
     padding-top: var(--space-6);
-  }
-
-  .page::before,
-  .page::after {
-    height: 520px;
-    width: 70%;
   }
 }
