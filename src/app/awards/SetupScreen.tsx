@@ -27,7 +27,7 @@ import styles from './awards.module.css';
 // "심사 시작하기"를 누르면 심사위원 위촉장 모달(<dialog>)에서 부문·대진·3·4위전을 고르고 "시작하기"로 출발한다(2026-11-27 사용자 요청).
 // 두 번째 방문부터는 짧은 연출(SEEN_KEY), 동작 줄이기면 완성된 장면. 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
 // 2026-11-27 사용자 결정), 재방문은 아무 곳이나 누르거나 아무 키나 눌러도 건너뛴다.
-// 시작하면 카메라가 고리 안으로 날아들고(launching) 화면이 암전된 뒤 대결 화면이 열린다(대진 요청은 AwardsApp이 함께 보낸다).
+// 시작하면 무대 불이 내려가고(launching) 출발 막(LaunchVeil, AwardsApp)이 덮은 뒤 대결 화면이 열린다(대진 요청은 AwardsApp이 함께 보낸다).
 const SEEN_KEY = 'yasiro-awards-intro-seen';
 
 /** 연출 방식별 자막·버튼 시각(초, 무대 시계 출발 기준). 무대 시간표(stage/createStage STAGE_TIMELINES)와 맞물린다:
@@ -51,6 +51,7 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  onLaunchPoint,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +68,8 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 출발: 트로피 머리 화면 좌표(AwardsStage → LaunchVeil) */
+  onLaunchPoint?: (p: { x: number; y: number } | null) => void;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -165,7 +168,7 @@ export default function SetupScreen({
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} onLaunchPoint={onLaunchPoint} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -228,9 +231,6 @@ export default function SetupScreen({
       {/* 영화 같은 화면: 비네트·필름 그레인, 연출 중에는 위아래 레터박스(버튼이 나오면 걷힌다) */}
       <div className={styles.vignette} aria-hidden="true" />
       <div className={styles.letterbox} aria-hidden="true" />
-
-      {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
-      <div className={styles.curtain} aria-hidden="true" />
 
       <dialog
         ref={dialogRef}
@@ -330,8 +330,21 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                closeSettings();
+                // 위촉장은 입장 제목·버튼과 같은 0.18초에 흐려진 뒤 닫힌다(바로 닫으면 밝은 무대가 한 프레임에 드러났다). 동작 줄이기는 바로
+                const dialog = dialogRef.current;
+                // 흐림은 출발 첫 렌더(막·무대 감광)가 지난 두 프레임 뒤에 시작한다(그 렌더가 길면 흐림이 한 번에 건너뛰었다)
                 onStart();
+                if (dialog !== null && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                      dialog.dataset.closing = '';
+                      window.setTimeout(() => {
+                        dialog.close();
+                        delete dialog.dataset.closing;
+                      }, 180);
+                    }),
+                  );
+                } else closeSettings();
               }}
             >
               {CONFIRM_START_LABEL}

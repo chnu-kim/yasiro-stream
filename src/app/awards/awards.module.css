@@ -1497,42 +1497,11 @@
   outline-offset: 3px;
 }
 
-/* 심사 시작: 카메라가 날아드는 끝에 암전. 요청이 실패하면 다시 걷힌다 */
-.curtain {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--gala-bg);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
-}
-
-.ceremony[data-launch] .curtain {
-  opacity: 1;
-  transition: opacity 0.55s ease 0.9s;
-}
-
+/* 심사 시작: 제목·버튼은 위촉장이 닫히는 것과 같은 0.18초에 흐려진다. 검은 막은 LaunchVeil(출발 B안)이 맡는다 */
 .ceremony[data-launch] .ceremonyTop,
 .ceremony[data-launch] .ceremonyBottom {
   opacity: 0;
-  transition: opacity 0.5s ease;
-}
-
-/* 대결 화면은 암전에서 밝아지며 열린다 */
-@keyframes fadeFromBlack {
-  to {
-    opacity: 0;
-  }
-}
-
-.fromBlack {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--gala-bg);
-  pointer-events: none;
-  animation: fadeFromBlack 0.8s ease 0.1s both;
+  transition: opacity 0.18s ease;
 }
 
 /* ─── 심사위원 위촉장(모달) ─── */
@@ -1978,59 +1947,6 @@
 .stageControl:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-/* ─── 대결 화면 첫 판 앞 부문 카드(입장 3D와 2D 대결을 잇는 막간) ─── */
-@keyframes categoryInOut {
-  0% {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  20%,
-  78% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-.categoryCard {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-overlay) + 1);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  background: var(--gala-bg);
-  text-align: center;
-  animation: categoryInOut 1.6s ease both;
-}
-
-.categoryRing {
-  position: absolute;
-  width: min(420px, 80vw);
-  height: auto;
-  fill: none;
-  stroke: var(--gala-gold);
-  stroke-width: 1;
-  opacity: 0.55;
-}
-
-.categoryRing circle:first-child {
-  stroke-width: 1.6;
-}
-
-.categoryTitle {
-  font-family: 'Nanum Myeongjo', serif;
-  font-weight: 800;
-  font-size: clamp(30px, 4.4vw, 52px);
-  line-height: 1.15;
-  color: var(--gala-gold-hi);
-  word-break: keep-all;
 }
 
 @media (max-width: 640px) {
@@ -2494,4 +2410,365 @@
   .resultActions {
     margin-top: 18px;
   }
+}
+
+/* ─── 출발 연출 B안(LaunchVeil, 시간은 lib/awards/launch.ts에서 변수로 내려온다) ───
+   어둠 → 금 점 → 링 → 부문 이름 → 후보 원 → 두 장이 카드 자리로, 링은 VS 링으로. 금은 링·점(선)에만, 글자는 상아 */
+.launch {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-overlay) + 1);
+  pointer-events: auto;
+}
+
+@keyframes launchVeilIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes launchVeilOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.launchVeil {
+  position: absolute;
+  inset: 0;
+  background: var(--gala-bg);
+  animation: launchVeilIn var(--veil-dur) ease-in-out var(--veil-at) backwards;
+}
+
+.launch[data-phase='fly'] .launchVeil {
+  animation: launchVeilOut var(--veil-out-dur) ease-in-out var(--veil-out-at) forwards;
+}
+
+.launch[data-phase='fail'] .launchVeil {
+  animation: launchVeilOut 0.45s ease-in-out forwards;
+}
+
+/* 금 점: 트로피 머리 자리에서 떠올라 링 자리로 내려온 뒤 링으로 벌어지며 녹는다 */
+@keyframes launchDotIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes launchDotGo {
+  to {
+    left: var(--cx);
+    top: var(--cy);
+  }
+}
+
+@keyframes launchDotOut {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2);
+  }
+}
+
+.launchDot {
+  position: absolute;
+  left: var(--ox);
+  top: var(--oy);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gala-gold-hi);
+  box-shadow: 0 0 10px 3px rgba(224, 200, 142, 0.35);
+  opacity: 0.7;
+  transform: translate(-50%, -50%);
+  animation:
+    launchDotIn var(--dot-dur) ease var(--dot-at) backwards,
+    launchDotGo var(--dot-go) ease-in-out var(--mount-at) forwards,
+    launchDotOut 0.25s ease var(--ring-at) forwards;
+}
+
+/* 링 하나: 점에서 벌어져(크기) 머물다가 VS 링 자리·크기로 줄어든다. 선 굵기가 1px로 남게 transform 대신 크기를 바꾼다 */
+@keyframes launchRingOpen {
+  from {
+    width: 4px;
+    height: 4px;
+    opacity: 0;
+  }
+}
+
+@keyframes launchRingClose {
+  to {
+    left: var(--cx);
+    top: var(--cy);
+    width: var(--vs-d);
+    height: var(--vs-d);
+    opacity: var(--vs-o);
+    border-color: rgba(224, 200, 142, 0.85);
+  }
+}
+
+.launchRing {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  width: var(--rd);
+  height: var(--rd);
+  border-radius: 50%;
+  border: 1px solid rgba(200, 169, 107, 0.55);
+  transform: translate(-50%, -50%);
+  transition:
+    left 0.3s ease-in-out,
+    top 0.3s ease-in-out;
+  animation: launchRingOpen var(--ring-dur) var(--ease-out) var(--ring-at) backwards;
+}
+
+.launch[data-phase='fly'] .launchRing {
+  animation: launchRingClose var(--fly) ease-in-out forwards;
+}
+
+/* 닫히는 링 안에 VS 링과 같은 빛이 고인다(착지 때 .vs로 바뀌어도 속이 갑자기 차지 않게) */
+@keyframes launchRingFill {
+  to {
+    opacity: 1;
+  }
+}
+
+.launchRing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 228, 196, 0.34), rgba(236, 222, 186, 0.12) 50%, rgba(236, 222, 186, 0.04) 70%);
+  opacity: 0;
+}
+
+.launch[data-phase='fly'] .launchRing::after {
+  animation: launchRingFill var(--fly) ease-in forwards;
+}
+
+/* 위촉장이 닫힐 때 0.18초에 흐려진다(SetupScreen) */
+@keyframes judgeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes judgeBackdropOut {
+  to {
+    background: rgba(8, 6, 4, 0);
+    backdrop-filter: blur(0);
+  }
+}
+
+.judgeDialog[data-closing] {
+  animation: judgeOut 0.18s ease forwards;
+}
+
+.judgeDialog[data-closing]::backdrop {
+  animation: judgeBackdropOut 0.18s ease forwards;
+}
+
+.launch[data-phase='fail'] .launchRing,
+.launch[data-phase='fail'] .launchName,
+.launch[data-phase='fail'] .launchOrbit,
+.launch[data-phase='fail'] .launchNote,
+.launch[data-phase='fail'] .launchDot {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* 링 위를 도는 점: 기다림(느리게, 끝없이)과 공전(한 바퀴) */
+@keyframes launchSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(var(--a0));
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(calc(var(--a0) + 360deg));
+  }
+}
+
+@keyframes launchOrbitOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.launchOrbit {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  width: var(--rd);
+  height: var(--rd);
+  transform: translate(-50%, -50%) rotate(var(--a0));
+  animation:
+    launchSpin var(--lap) linear forwards,
+    launchOrbitOut 0.15s ease var(--lap) forwards;
+}
+
+.launchOrbit[data-wait] {
+  --a0: 0deg;
+  opacity: 0.5;
+  animation: launchSpin var(--wait-lap) linear infinite;
+}
+
+.launchOrbitDot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--gala-gold-hi);
+  box-shadow: 0 0 8px 2px rgba(224, 200, 142, 0.3);
+  transform: translate(-50%, -50%);
+}
+
+/* 부문 이름(상아, 링 안). 후보가 놓이기 전에 빠진다 */
+@keyframes launchNameIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px));
+  }
+}
+
+.launchName {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: calc(var(--rd) - 48px);
+  margin: 0;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.2s ease;
+  animation: launchNameIn var(--name-dur) var(--ease-out) var(--name-at) backwards;
+}
+
+.launch:is([data-phase='lap'], [data-phase='fly']) .launchName {
+  opacity: 0;
+}
+
+.launchEyebrow {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 3px;
+  margin-right: -3px;
+  text-transform: uppercase;
+  color: var(--gala-dim);
+}
+
+.launchTitle {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--gala-text);
+  word-break: keep-all;
+}
+
+@keyframes launchNoteIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.launchNote {
+  position: absolute;
+  left: var(--cx);
+  top: calc(var(--cy) + var(--rd) / 2 + 40px);
+  margin: 0;
+  font-size: 13px;
+  color: var(--gala-dim);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: launchNoteIn 0.4s ease backwards;
+}
+
+/* 후보 칸: 카드 그림 칸과 같은 크기의 판을 작게 줄여 놓는다(날 때 크기만 1로 돌리면 진짜 카드와 겹친다) */
+@keyframes launchSlotIn {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) scale(calc(var(--k) * 0.6));
+  }
+}
+
+.launchSlot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  opacity: 0;
+  filter: saturate(0.7) brightness(0.65);
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) scale(var(--k));
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--fly) ease-in-out,
+    opacity var(--retire) ease,
+    filter var(--fly) ease;
+  will-change: transform;
+}
+
+.launch:is([data-phase='lap'], [data-phase='fly']) .launchSlot {
+  opacity: 0.85;
+  animation: launchSlotIn var(--slot-dur) var(--ease-out) var(--d) backwards;
+}
+
+.launchSlot > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.launch[data-phase='fly'] .launchSlot:not([data-first]) {
+  opacity: 0;
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) scale(calc(var(--k) * 0.9));
+}
+
+.launch[data-phase='fly'] .launchSlot[data-first] {
+  opacity: 1;
+  filter: none;
+}
+
+@media (max-width: 640px) {
+  .launchTitle {
+    font-size: 19px;
+  }
+
+  .launchName {
+    gap: 6px;
+    width: calc(var(--rd) - 24px);
+  }
+
+  .launchEyebrow {
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+}
+
+/* 출발로 들어온 첫 판: 막 아래에서 기다리는 동안 그림·글자·VS 링을 숨긴다. 날던 두 장이 착지하면 그림·링은 바로, 글자는 0.25초에 뜬다 */
+.match[data-arrival] :is(.matchHeader, .cardName, .cardDate, .tools, .play) {
+  transition: opacity 0.25s ease;
+}
+
+.match:is([data-arrival='pending'], [data-arrival='flying']) :is(.matchHeader, .cardName, .cardDate, .tools, .play, .vs, .glow) {
+  opacity: 0;
+}
+
+.match:is([data-arrival='pending'], [data-arrival='flying']) .cardCover > :not(.holdBar) {
+  visibility: hidden;
+}
+
+.match[data-arrival] .vs {
+  transition: none;
+}
+
+.match[data-arrival='landed'] .glow {
+  transition: opacity 0.3s ease 0.25s;
+}
+
+.cardInnerStill {
+  animation: none;
 }

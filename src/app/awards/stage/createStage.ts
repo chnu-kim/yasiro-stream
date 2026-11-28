@@ -55,6 +55,8 @@ export interface StageOptions {
 export interface Stage {
   /** 심사 시작: 카메라가 헤일로 안으로 날아든다. false면 제자리로 */
   setLaunch(on: boolean): void;
+  /** 트로피 머리의 화면 좌표(px, 뷰포트 기준). 출발 막의 금 점이 여기서 떠오른다. 못 재면 null */
+  launchPoint(): { x: number; y: number } | null;
   skipIntro(): void;
   /** 대기 움직임 멈춤(WCAG 2.2.2). 멈추면 지금 장면 한 장만 남는다 */
   setPaused(on: boolean): void;
@@ -152,8 +154,13 @@ const STAGE_ASSETS = '/stage/v2'; // 11-27: 기둥 모서리를 둥글린 트로
 /** 심사위원석(카메라가 머무는 자리, 사용자 승인 구도) */
 const CAM_JUDGE = new THREE.Vector3(0, 5.0, 19.8); // 11-26: 21.5에서 당김
 const LOOK_JUDGE = new THREE.Vector3(0, 4.85, 0);
-const CAM_LAUNCH = new THREE.Vector3(0, 6.1, 2.4);
-const LOOK_LAUNCH = new THREE.Vector3(0, 6.3, -4);
+/** 출발(B안): 카메라가 시선 쪽으로 다가가는 비율·길이(초). 검은 막(DOM LaunchVeil)이 곧 덮으므로 돌진하지 않는다 */
+const LAUNCH_APPROACH = 0.04;
+const LAUNCH_APPROACH_S = 0.8;
+/** 출발 감광 시간 상수(초). 약 0.5초에 95%. 빛줄기·벽·링·금가루를 먼저 내려 트로피 머리 빛만 남긴다 */
+const LAUNCH_DIM_TAU = 0.16;
+/** 트로피 머리 높이(모델 높이 대비) */
+const TROPHY_HEAD = 0.86;
 /** 세로 시야(다가가며 줌까지 겹치면 확대가 두 번으로 느껴져 바꾸지 않는다) */
 const FOV_WIDE = 34;
 
@@ -628,6 +635,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 상태 ──
   let launch = false;
   let launchAt = -1;
+  /** 출발 감광 0(평소) ~ 1(머리 빛만). 실패로 되돌아갈 때도 같은 곡선으로 돌아온다 */
+  let launchFade = 0;
   let paused = false;
   let frame = 0;
   let visible = true;
@@ -748,7 +757,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
       // 결과 장면은 공개 뒤 벽을 HERO_WALL_DIM배로(벽 포스터 제목이 읽혀 오래 보면 피곤했다, 결과 3차 심사 1의 6)
       const dim = 1 - (1 - HERO_WALL_DIM) * still;
-      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
+      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath) * (1 - launchFade);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
@@ -824,15 +833,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     applyHero(t);
 
     // 링(결정 3): 왼쪽 끝부터 RING_DRAW초에 걸쳐 그어진다
-    haloMat.color.copy(haloOn).multiplyScalar(BRIGHTNESS.halo * 0.85 * ramp(t, tl.impact, 0.12));
+    const keep = 1 - launchFade; // 출발: 링·금가루·안개·빛줄기·벽을 먼저 내린다
+    renderer.toneMappingExposure = BRIGHTNESS.exposure * (1 - 0.35 * launchFade);
+    haloMat.color.copy(haloOn).multiplyScalar(BRIGHTNESS.halo * 0.85 * ramp(t, tl.impact, 0.12) * keep);
     ringReveal.value = easeInOutCubic((t - tl.impact) / ringDraw);
     // 결과 장면은 이름이 링 밖(포스터 아래)이라 꼭대기를 흐리지 않는다
     ringTitle.value = heroMode ? 0 : easeInOutCubic((t - tl.title + 0.3) / 0.8);
     const titleDuck = 1 - 0.4 * easeInOutCubic((t - tl.title) / 0.8);
-    dustMat.opacity = 0.55 * ramp(t, tl.open, 1.5) * titleDuck * (heroMode ? 0.5 : 1);
+    dustMat.opacity = 0.55 * ramp(t, tl.open, 1.5) * titleDuck * (heroMode ? 0.5 : 1) * keep;
     for (const m of hazeMats) {
       (m.uniforms.time as { value: number }).value = t;
-      (m.uniforms.level as { value: number }).value = BRIGHTNESS.hazeAlpha * ramp(t, tl.open, 1.5);
+      (m.uniforms.level as { value: number }).value = BRIGHTNESS.hazeAlpha * ramp(t, tl.open, 1.5) * keep;
     }
 
     // 서치라이트: 처음부터 트로피로 모인 채 가운데부터 0.12초 간격, 워시·역광 빔은 0.4초 뒤, 위 빔은 위 조명을 따른다.
@@ -859,7 +870,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         b.aim.set(Math.sign(b.seed) * (10 + Math.sin(t * 0.25) * 1.5), 7, 22);
       }
       aimBeam(b.mesh, b.origin, b.aim, tmp, b.widen);
-      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind);
+      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind) * keep;
       (b.mat.uniforms.time as { value: number }).value = t;
     }
   }
@@ -913,9 +924,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     camPos.z = -bx * Math.sin(yaw) + bz * Math.cos(yaw);
     camPos.y += pointer.y * 0.25 * (settled ? 1 : 0.4) * parallax;
     if (launch) {
-      const k = easeInOutCubic((t - launchAt) / 1.35);
-      camPos.lerp(CAM_LAUNCH, k);
-      lookPos.lerp(LOOK_LAUNCH, k);
+      const k = 1 - Math.pow(1 - Math.min(1, Math.max(0, (t - launchAt) / LAUNCH_APPROACH_S)), 3);
+      camPos.lerp(lookPos, LAUNCH_APPROACH * k);
     }
     // 감쇠: 연출 중에는 짧은 시간 상수(0.18초)로, 대기 중에는 느리게 따라간다. 첫 프레임·정지 화면(dt 1)은 바로 자리 잡는다
     const tau = t < timeline.call + 2.2 || launch ? 0.18 : 0.4;
@@ -933,6 +943,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   function step(now: number) {
     const dt = Math.min(clock.getDelta(), 0.05);
+    launchFade += ((launch ? 1 : 0) - launchFade) * (1 - Math.exp(-dt / LAUNCH_DIM_TAU));
     const t = (now - start) / 1000;
     lastT = t;
 
@@ -1161,6 +1172,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         start = performance.now() - lastT * 1000;
         resume();
       }
+    },
+    launchPoint() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      const p = trophy.localToWorld(new THREE.Vector3(0, trophySize.h * TROPHY_HEAD, 0)).project(camera);
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || p.z > 1) return null;
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
     },
     skipIntro() {
       if (timeline === STAGE_TIMELINES.none || intro === 'none') return;

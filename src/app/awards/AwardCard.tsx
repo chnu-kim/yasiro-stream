@@ -18,6 +18,8 @@ import styles from './awards.module.css';
 export default function AwardCard({
   entry,
   matchKey,
+  still,
+  armKey,
   state,
   playing,
   playRef,
@@ -26,6 +28,10 @@ export default function AwardCard({
 }: {
   entry: AwardEntry;
   matchKey: number;
+  /** 출발 연출로 들어온 판: 등장 애니메이션(cardIn) 없이 */
+  still?: boolean;
+  /** 바뀌면 누르기 시계(ARM_MS)를 다시 맞춘다(출발 연출의 날기 시작) */
+  armKey?: string;
   /** 고른 순간(MatchScreen CHOSEN_MS 동안): 고른 카드 'chosen', 다른 카드 'passed' */
   state?: 'chosen' | 'passed';
   playing: boolean;
@@ -58,7 +64,7 @@ export default function AwardCard({
       timer.current = null;
       setHolding(false);
     };
-  }, [matchKey]);
+  }, [matchKey, armKey]);
 
   const start = () => {
     pressed.current = true;
@@ -110,8 +116,8 @@ export default function AwardCard({
         onClick={onClick}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <span key={matchKey} className={styles.cardInner}>
-          <span className={styles.cardCover} aria-hidden="true">
+        <span key={matchKey} className={still ? `${styles.cardInner} ${styles.cardInnerStill}` : styles.cardInner}>
+          <span className={styles.cardCover} data-cover="" aria-hidden="true">
             <AwardArt entry={entry} />
             <span className={styles.holdBar} />
           </span>

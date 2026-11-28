@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
-  CATEGORY_CARD,
   DIVISION_AWARD,
   matchAnnouncement,
   matchMeter,
@@ -30,6 +29,7 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  arrival,
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -37,6 +37,8 @@ export default function MatchScreen({
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
+  /** 출발 연출(LaunchVeil)로 들어온 첫 판: 막 아래에서 기다림(pending) → 날던 두 장이 오는 중(flying) → 착지(landed). 없으면 평소 */
+  arrival?: 'pending' | 'flying' | 'landed';
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
@@ -45,14 +47,8 @@ export default function MatchScreen({
   const label = progressLabel(p);
   const meter = matchMeter(p.done, p.total);
 
-  // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
-  useEffect(() => {
-    if (!card) return;
-    const t = window.setTimeout(() => setCard(false), 1600);
-    return () => window.clearTimeout(t);
-  }, [card]);
-  const [cardEyebrow, cardTitle] = CATEGORY_CARD[run.division];
+  // 출발 연출로 들어온 판: 그 판은 등장 애니메이션(versusIn·cardIn) 없이 날아온 그림이 곧 등장이다. 마운트 때 한 번 정한다
+  const [launchPick] = useState(() => (arrival === undefined ? null : match.pickIndex));
 
   // 재생 중인 카드. 판(pickIndex)이 바뀌면 active가 null이 되어 플레이어가 언마운트된다(재생 정지)
   const [playing, setPlaying] = useState<{ pickIndex: number; id: string } | null>(null);
@@ -127,19 +123,8 @@ export default function MatchScreen({
   };
 
   return (
-    <div className={styles.match} data-screen="match" data-hide-footer="">
+    <div className={styles.match} data-screen="match" data-hide-footer="" data-arrival={arrival}>
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
-      {card && (
-        <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
-          <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
-            <circle cx="100" cy="100" r="92" />
-            <circle cx="100" cy="100" r="80" />
-          </svg>
-          <p className={styles.kicker}>{cardEyebrow}</p>
-          <p className={styles.categoryTitle}>{cardTitle}</p>
-        </div>
-      )}
       <header className={styles.matchHeader}>
         <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
@@ -155,13 +140,15 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        className={launchPick === null ? `${styles.versus} ${styles.versusIn}` : styles.versus}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >
         <AwardCard
           entry={a}
           matchKey={match.pickIndex}
+          still={match.pickIndex === launchPick}
+          armKey={arrival}
           state={cardState(a.id)}
           playing={active === a.id}
           playRef={(el) => {
@@ -173,6 +160,8 @@ export default function MatchScreen({
         <AwardCard
           entry={b}
           matchKey={match.pickIndex}
+          still={match.pickIndex === launchPick}
+          armKey={arrival}
           state={cardState(b.id)}
           playing={active === b.id}
           playRef={(el) => {
@@ -183,7 +172,7 @@ export default function MatchScreen({
         />
         {/* 판마다 새로 붙여 가운데에서 시작한다(고른 쪽으로 기운 채 다음 판이 뜨지 않게) */}
         <span key={match.pickIndex} className={styles.glow} aria-hidden="true" />
-        <span className={styles.vs} aria-hidden="true" />
+        <span className={styles.vs} data-vs="" aria-hidden="true" />
         {activeEntry !== null && activeClip?.kind === 'clip' && (
           <HighlightPlayer
             key={activeEntry.id}

@@ -25,7 +25,10 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  onLaunchPoint,
 }: {
+  /** 출발: 트로피 머리의 화면 좌표(LaunchVeil의 금 점이 여기서 뜬다). 무대가 없으면 null */
+  onLaunchPoint?: (p: { x: number; y: number } | null) => void;
   entries: readonly AwardEntry[];
   intro: StageIntro;
   launching: boolean;
@@ -95,8 +98,13 @@ export default function AwardsStage({
     };
   }, [items, introMode, heroItem]);
 
+  const launchPointRef = useRef(onLaunchPoint);
+  useEffect(() => {
+    launchPointRef.current = onLaunchPoint;
+  });
   useEffect(() => {
     stageRef.current?.setLaunch(launching);
+    if (launching) launchPointRef.current?.(stageRef.current?.launchPoint() ?? null);
   }, [launching]);
 
   useEffect(() => {
