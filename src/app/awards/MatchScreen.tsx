@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
-  CATEGORY_CARD,
   DIVISION_AWARD,
   matchAnnouncement,
   matchMeter,
@@ -12,6 +11,7 @@ import {
   RESTART_CONFIRM,
 } from '@/lib/awards/labels';
 import { CHOSEN_MS } from '@/lib/awards/hold';
+import { cssDelay, LAUNCH_PLANS, type LaunchKind } from '@/lib/awards/launch';
 import { cardMedia, preloadUrl } from '@/lib/awards/media';
 import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, progress } from '@/lib/awards/tournament';
@@ -27,6 +27,7 @@ export default function MatchScreen({
   run,
   byId,
   headingRef,
+  entering,
   onPick,
   onUndo,
   onRestart,
@@ -34,6 +35,8 @@ export default function MatchScreen({
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
   headingRef: Ref<HTMLHeadingElement>;
+  /** 출발 연출 중(무대 위에 붙어 있음): 2D 링이 조여지는 동안 카드·머리말·도구가 차례로 떠오르고 그때까지 inert. 시각은 출발 기준 초 */
+  entering: { kind: LaunchKind; t0: number; squeezeAt: number } | null;
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
@@ -45,14 +48,20 @@ export default function MatchScreen({
   const label = progressLabel(p);
   const meter = matchMeter(p.done, p.total);
 
-  // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
-  useEffect(() => {
-    if (!card) return;
-    const t = window.setTimeout(() => setCard(false), 1600);
-    return () => window.clearTimeout(t);
-  }, [card]);
-  const [cardEyebrow, cardTitle] = CATEGORY_CARD[run.division];
+  // 출발 연출의 등장 지연: 붙은 순간(= 이 값이 처음 정해진 커밋)을 기준으로 조임 시작 + 계획 값. 부문 이름은 2D 링 안에 이미 나왔다
+  const [enterStyle] = useState<CSSProperties | undefined>(() => {
+    if (entering === null) return undefined;
+    const plan = LAUNCH_PLANS[entering.kind];
+    const now = (performance.now() - entering.t0) / 1000;
+    const sq = entering.squeezeAt;
+    return {
+      '--enter-cards': cssDelay(sq + plan.cardsAfter, now),
+      '--enter-cards-dur': `${plan.cardsDur}s`,
+      '--enter-head': cssDelay(sq + plan.headAfter, now),
+      '--enter-tools': cssDelay(sq + plan.toolsAfter, now),
+      '--enter-vs': cssDelay(sq + plan.handOffAfter - 0.05, now),
+    } as CSSProperties;
+  });
 
   // 재생 중인 카드. 판(pickIndex)이 바뀌면 active가 null이 되어 플레이어가 언마운트된다(재생 정지)
   const [playing, setPlaying] = useState<{ pickIndex: number; id: string } | null>(null);
@@ -127,19 +136,15 @@ export default function MatchScreen({
   };
 
   return (
-    <div className={styles.match} data-screen="match" data-hide-footer="">
+    <div
+      className={styles.match}
+      data-screen="match"
+      data-hide-footer=""
+      data-entering={(entering !== null && enterStyle !== undefined) || undefined}
+      style={entering === null ? undefined : enterStyle}
+      inert={entering !== null}
+    >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
-      {card && (
-        <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
-          <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
-            <circle cx="100" cy="100" r="92" />
-            <circle cx="100" cy="100" r="80" />
-          </svg>
-          <p className={styles.kicker}>{cardEyebrow}</p>
-          <p className={styles.categoryTitle}>{cardTitle}</p>
-        </div>
-      )}
       <header className={styles.matchHeader}>
         <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
@@ -155,7 +160,7 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        className={styles.versus}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >
@@ -183,7 +188,9 @@ export default function MatchScreen({
         />
         {/* 판마다 새로 붙여 가운데에서 시작한다(고른 쪽으로 기운 채 다음 판이 뜨지 않게) */}
         <span key={match.pickIndex} className={styles.glow} aria-hidden="true" />
-        <span className={styles.vs} aria-hidden="true" />
+        <span className={styles.vs} data-launch-anchor="vs" aria-hidden="true" />
+        {/* 출발 링이 조여 드는 자리(VS 링 가운데). 모바일은 VS가 없어 이 점(두 카드 사이)으로 조인다 */}
+        <span className={styles.vsAnchor} data-launch-anchor="gap" aria-hidden="true" />
         {activeEntry !== null && activeClip?.kind === 'clip' && (
           <HighlightPlayer
             key={activeEntry.id}

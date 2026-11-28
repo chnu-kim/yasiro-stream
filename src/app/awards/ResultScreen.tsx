@@ -167,7 +167,7 @@ export default function ResultScreen({
       <AwardsStage
         entries={nominees}
         intro={intro}
-        launching={false}
+        launch={null}
         skipKey={skipKey}
         paused={paused}
         onReady={onReady}

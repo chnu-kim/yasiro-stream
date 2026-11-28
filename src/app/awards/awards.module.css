@@ -1018,19 +1018,6 @@
   transform: translate3d(-50%, -50%, 0);
 }
 
-/* 대결 화면에 처음 들어올 때 후보 둘이 무대 안쪽에서 앞으로 나온다 */
-@keyframes nomineesIn {
-  from {
-    opacity: 0;
-    transform: translateY(-24px) scale(0.86);
-    filter: blur(6px);
-  }
-}
-
-.versusIn {
-  animation: nomineesIn var(--dur-slow) var(--ease-out) both;
-}
-
 /* ─── 결과: 봉투 ─── */
 .envelopeWrap {
   display: flex;
@@ -1497,42 +1484,308 @@
   outline-offset: 3px;
 }
 
-/* 심사 시작: 카메라가 날아드는 끝에 암전. 요청이 실패하면 다시 걷힌다 */
-.curtain {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--gala-bg);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
-}
-
-.ceremony[data-launch] .curtain {
-  opacity: 1;
-  transition: opacity 0.55s ease 0.9s;
-}
-
+/* ─── 심사 시작(출발 A안, 시각은 lib/awards/launch) ───
+   위촉장이 열린 동안·출발 중에는 입장 글자·버튼을 숨긴다(닫히며 한 프레임 다시 보이지 않게) */
+.ceremony[data-dialog] .ceremonyTop,
+.ceremony[data-dialog] .ceremonyBottom,
 .ceremony[data-launch] .ceremonyTop,
 .ceremony[data-launch] .ceremonyBottom {
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.25s ease;
 }
 
-/* 대결 화면은 암전에서 밝아지며 열린다 */
-@keyframes fadeFromBlack {
+/* 대결 화면이 위에 붙으면 무대를 화면에 고정해(흐름에서 빼) 대결 화면 자리가 무대가 내려가도 움직이지 않게 한다 */
+.ceremony[data-leaving] {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: auto;
+  margin: 0;
+}
+
+/* 링이 VS 자리에 닿을 즈음 무대(이미 거의 검정)를 걷는다 */
+.ceremony[data-leaving] .stageCanvas,
+.ceremony[data-leaving] .stageFallback {
+  animation: launchFadeOut var(--stage-out-dur, 0.5s) ease var(--stage-out, 0s) both;
+}
+
+@keyframes launchFadeOut {
   to {
     opacity: 0;
   }
 }
 
-.fromBlack {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--gala-bg);
+@keyframes launchFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes launchCardsIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* 위촉장은 흐려지며 0.98배로 닫힌다(뒤 흐림도 같이 걷힌다) */
+@keyframes judgeOut {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes backdropOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.judgeDialog[data-closing] {
+  animation: judgeOut 0.25s ease both;
   pointer-events: none;
-  animation: fadeFromBlack 0.8s ease 0.1s both;
+}
+
+.judgeDialog[data-closing]::backdrop {
+  animation: backdropOut 0.25s ease both;
+}
+
+/* 출발 중 대결 화면: 무대 위에 투명하게 붙고, 조임에 맞춰 카드 → 머리말 → VS → 도구 순으로 떠오른다 */
+.match[data-entering] {
+  z-index: 1;
+}
+
+.match[data-entering] .versus > .card {
+  animation: launchCardsIn var(--enter-cards-dur, 0.5s) var(--ease-out) var(--enter-cards, 0s) both;
+}
+
+.match[data-entering] .matchHeader {
+  animation: launchFade 0.4s ease var(--enter-head, 0s) both;
+}
+
+.match[data-entering] .tools {
+  animation: launchFade 0.3s ease var(--enter-tools, 0s) both;
+}
+
+.match[data-entering] .vs,
+.match[data-entering] .glow {
+  animation: launchFade 0.15s linear var(--enter-vs, 0s) both;
+}
+
+/* VS 링 가운데 점(출발 링이 조여 드는 자리). 크기 없음, 모바일에서도 있다 */
+.vsAnchor {
+  position: absolute;
+  left: 50%;
+  top: var(--ring-y);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* 2D 링: 무대 3D 아치를 정면에서 이어받는다. 가운데 기준(left/top = 중심) */
+.launchRing {
+  position: fixed;
+  z-index: calc(var(--z-overlay) + 1);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition:
+    left var(--squeeze) cubic-bezier(0.65, 0, 0.35, 1) var(--squeeze-delay),
+    top var(--squeeze) cubic-bezier(0.65, 0, 0.35, 1) var(--squeeze-delay),
+    width var(--squeeze) cubic-bezier(0.65, 0, 0.35, 1) var(--squeeze-delay),
+    height var(--squeeze) cubic-bezier(0.65, 0, 0.35, 1) var(--squeeze-delay);
+}
+
+.launchCircle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: rgba(224, 200, 142, 0.85);
+  stroke-width: 1.6px;
+  filter: drop-shadow(0 0 6px rgba(224, 200, 142, 0.28));
+  /* 0도 = 아래. 아래 틈(130도, 3D 아치 230도의 나머지)이 양쪽에서 닫힌다 */
+  transform: rotate(90deg);
+  opacity: 0;
+  animation: launchRingIn 0.25s ease var(--ring-in) forwards;
+}
+
+.launchCircle circle {
+  vector-effect: non-scaling-stroke;
+  animation: launchClose var(--ring-close) cubic-bezier(0.4, 0, 0.2, 1) var(--ring-in) both;
+}
+
+@keyframes launchRingIn {
+  to {
+    opacity: 1;
+  }
+}
+
+/* 아래 틈 닫기: 앞 65 + 뒤 65 = 130도 빈칸에서 0으로 */
+@keyframes launchClose {
+  from {
+    stroke-dasharray: 0 65 230 65;
+  }
+  to {
+    stroke-dasharray: 0 0 360 0;
+  }
+}
+
+/* 빛 한 점: 링 위를 한 바퀴 훑고(첫 바퀴), 대진을 기다리는 동안 천천히 계속 돈다. 밝기 상한 낮게 */
+.launchSweep {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation:
+    launchFade 0.2s ease var(--sweep-at) reverse both,
+    launchSweepFirst var(--sweep) cubic-bezier(0.45, 0, 0.25, 1) var(--sweep-at) both,
+    launchSweepLoop 2.4s linear calc(var(--sweep-at) + var(--sweep)) infinite;
+}
+
+.launchSweep > span {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(250, 236, 200, 0.9), rgba(236, 210, 150, 0.25) 45%, transparent 70%);
+  transform: translate(-50%, 50%);
+}
+
+@keyframes launchSweepFirst {
+  from {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes launchSweepLoop {
+  from {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(360deg);
+  }
+}
+
+.launchSweep[data-short] {
+  display: none;
+}
+
+/* 트로피 머리 빛 한 점(링 가운데). 조임 끝에 대결 .glow(136px)와 같은 크기·밝기가 된다 */
+.launchGlow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 222, 186, 0.26), rgba(224, 200, 142, 0.08) 45%, transparent 70%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+/* 조임이 시작되면 가운데 빛이 켜져 링과 함께 VS 자리로 간다(트로피 머리 빛은 무대와 함께 흐려진다) */
+.launchRing[data-squeeze] .launchGlow {
+  animation: launchRingIn 0.5s ease var(--squeeze-delay) forwards;
+}
+
+/* 부문 이름: 링 안 아래쪽(중심에서 0.32R 아래), 상아 단색. 영문 줄은 회색 작은 Cinzel */
+.launchTitle {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 86vw;
+  text-align: center;
+  transform: translate(-50%, 0);
+  opacity: 0;
+  animation: launchRingIn 0.3s ease var(--title-in) forwards;
+}
+
+.launchEyebrow {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.16em;
+  margin-right: -0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.launchName {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: clamp(22px, 2.6vw, 32px);
+  line-height: 1.2;
+  color: var(--gala-text);
+  word-break: keep-all;
+}
+
+/* 대기 문구: 조임을 1.2초 넘게 기다리면 링 아래 바깥에 */
+.launchWait {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 18px);
+  width: max-content;
+  font-size: 13px;
+  line-height: 19px;
+  color: rgba(233, 226, 210, 0.6);
+  transform: translateX(-50%);
+  opacity: 0;
+  animation: launchRingIn 0.3s ease var(--wait-in) forwards;
+}
+
+/* 조임: 글자·훑기·대기 문구는 감싼 층(.launchFade)이 0.25초에 흐려지고(안쪽 등장 애니메이션은 그대로),
+   링이 VS 자리에 닿으면 DOM 링에 넘기고 흐려진다 */
+.launchFade {
+  position: absolute;
+  inset: 0;
+}
+
+.launchRing[data-squeeze] .launchFade {
+  animation: launchFadeOut 0.25s ease var(--squeeze-delay) both;
+}
+
+.launchRing[data-squeeze] {
+  animation: launchFadeOut 0.15s linear calc(var(--squeeze-delay) + var(--hand-off)) both;
+}
+
+.launchRing[data-squeeze] .launchCircle {
+  stroke-width: 1px;
+  transition: stroke-width var(--squeeze) ease var(--squeeze-delay);
+}
+
+/* 모바일: VS 링이 없어 두 카드 사이 점으로 조여 들며 사라진다(가운데 빛도 켜지지 않는다) */
+.launchRing[data-point] .launchGlow {
+  animation: none;
+}
+
+.launchRing[data-point] {
+  animation: launchFadeOut 0.3s ease calc(var(--squeeze-delay) + var(--squeeze) - 0.3s) both;
+}
+
+/* 실패: 링이 흐려지며 사라지고 무대는 심사위원석으로 돌아간다 */
+.launchRing[data-failed] {
+  animation: launchFadeOut 0.3s ease both;
 }
 
 /* ─── 심사위원 위촉장(모달) ─── */
@@ -1978,59 +2231,6 @@
 .stageControl:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-/* ─── 대결 화면 첫 판 앞 부문 카드(입장 3D와 2D 대결을 잇는 막간) ─── */
-@keyframes categoryInOut {
-  0% {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  20%,
-  78% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-.categoryCard {
-  position: fixed;
-  inset: 0;
-  z-index: calc(var(--z-overlay) + 1);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  background: var(--gala-bg);
-  text-align: center;
-  animation: categoryInOut 1.6s ease both;
-}
-
-.categoryRing {
-  position: absolute;
-  width: min(420px, 80vw);
-  height: auto;
-  fill: none;
-  stroke: var(--gala-gold);
-  stroke-width: 1;
-  opacity: 0.55;
-}
-
-.categoryRing circle:first-child {
-  stroke-width: 1.6;
-}
-
-.categoryTitle {
-  font-family: 'Nanum Myeongjo', serif;
-  font-weight: 800;
-  font-size: clamp(30px, 4.4vw, 52px);
-  line-height: 1.15;
-  color: var(--gala-gold-hi);
-  word-break: keep-all;
 }
 
 @media (max-width: 640px) {

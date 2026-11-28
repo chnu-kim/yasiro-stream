@@ -6,6 +6,7 @@ import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
+import type { LaunchKind } from '@/lib/awards/launch';
 import type { Stage, StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -18,7 +19,8 @@ const MAX = 200; // 벽 띠가 흐르며 올해 한 게임(그림 있는 후보 
 export default function AwardsStage({
   entries,
   intro,
-  launching,
+  launch,
+  launchT0,
   skipKey,
   paused,
   onReady,
@@ -28,7 +30,10 @@ export default function AwardsStage({
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
-  launching: boolean;
+  /** 출발 연출 종류(lib/awards/launch). null = 출발 전·실패해 되돌아감 */
+  launch: LaunchKind | null;
+  /** 출발 시각(performance.now, ms). 무대는 이만큼 지난 시점부터 시간표를 탄다 */
+  launchT0?: number;
   skipKey: number;
   paused: boolean;
   onReady: () => void;
@@ -96,8 +101,8 @@ export default function AwardsStage({
   }, [items, introMode, heroItem]);
 
   useEffect(() => {
-    stageRef.current?.setLaunch(launching);
-  }, [launching]);
+    stageRef.current?.setLaunch(launch, launchT0 === undefined ? 0 : (performance.now() - launchT0) / 1000);
+  }, [launch, launchT0]);
 
   useEffect(() => {
     if (heroFrame) stageRef.current?.setHeroFrame(heroFrame);
@@ -121,7 +126,7 @@ export default function AwardsStage({
   if (failed) {
     return (
       <div className={styles.stageFallback} aria-hidden="true">
-        <NomineeOrbit entries={entries} launching={launching} />
+        <NomineeOrbit entries={entries} launching={launch !== null} />
       </div>
     );
   }

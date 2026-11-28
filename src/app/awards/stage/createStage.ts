@@ -23,6 +23,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { coverCrop, PHOTO_ASPECT, photoWindow } from '@/lib/awards/orbit';
 import { artBrightness, CARD_TARGETS, COMPACT_HERO_TARGETS, lumaStats, type BrightnessTargets } from '@/lib/awards/brightness';
 import { RESULT_ARC_SPAN, resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
+import { cameraProgress, easeInOutCubic as easeLaunch, frontDistance, frontRingPx, LAUNCH_PLANS, RETURN_DUR, stageLights, type LaunchKind, type StageLights } from '@/lib/awards/launch';
 
 export interface StageItem {
   id: string;
@@ -53,8 +54,9 @@ export interface StageOptions {
 }
 
 export interface Stage {
-  /** 심사 시작: 카메라가 헤일로 안으로 날아든다. false면 제자리로 */
-  setLaunch(on: boolean): void;
+  /** 심사 시작(출발 A안, lib/awards/launch): 빛줄기가 꺼지고 카메라가 링을 정면으로 마주한 뒤 불이 내려간다.
+   *  아치는 2D 링(LaunchRing)이 이어받는다. null이면 RETURN_DUR초에 심사위원석·평소 불로 돌아간다 */
+  setLaunch(kind: LaunchKind | null, elapsed?: number): void;
   skipIntro(): void;
   /** 대기 움직임 멈춤(WCAG 2.2.2). 멈추면 지금 장면 한 장만 남는다 */
   setPaused(on: boolean): void;
@@ -152,8 +154,6 @@ const STAGE_ASSETS = '/stage/v2'; // 11-27: 기둥 모서리를 둥글린 트로
 /** 심사위원석(카메라가 머무는 자리, 사용자 승인 구도) */
 const CAM_JUDGE = new THREE.Vector3(0, 5.0, 19.8); // 11-26: 21.5에서 당김
 const LOOK_JUDGE = new THREE.Vector3(0, 4.85, 0);
-const CAM_LAUNCH = new THREE.Vector3(0, 6.1, 2.4);
-const LOOK_LAUNCH = new THREE.Vector3(0, 6.3, -4);
 /** 세로 시야(다가가며 줌까지 겹치면 확대가 두 번으로 느껴져 바꾸지 않는다) */
 const FOV_WIDE = 34;
 
@@ -500,7 +500,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     scene.add(rim, rim.target);
     return rim;
   });
-  scene.add(new THREE.HemisphereLight(0xffd9a6, 0x120c08, BRIGHTNESS.ambient));
+  const ambient = new THREE.HemisphereLight(0xffd9a6, 0x120c08, BRIGHTNESS.ambient);
+  scene.add(ambient);
   const fill = new THREE.PointLight(0xffd9a0, 0, 30, 2);
   fill.position.set(0, 5, 13);
   scene.add(back, back.target, key, key.target, fill);
@@ -628,6 +629,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 상태 ──
   let launch = false;
   let launchAt = -1;
+  let launchKind: LaunchKind = 'full';
+  /** 실패해 되돌아가기 시작한 시각(무대 시계). null = 되돌아가는 중 아님 */
+  let backAt: number | null = null;
+  /** 출발·복귀 중 불 배율(평소 null) */
+  let launchL: StageLights | null = null;
+  const launchFromPos = new THREE.Vector3();
+  const launchFromLook = new THREE.Vector3();
+  const frontPos = new THREE.Vector3();
   let paused = false;
   let frame = 0;
   let visible = true;
@@ -748,7 +757,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
       // 결과 장면은 공개 뒤 벽을 HERO_WALL_DIM배로(벽 포스터 제목이 읽혀 오래 보면 피곤했다, 결과 3차 심사 1의 6)
       const dim = 1 - (1 - HERO_WALL_DIM) * still;
-      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
+      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath) * (launchL?.wall ?? 1);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
@@ -859,9 +868,29 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         b.aim.set(Math.sign(b.seed) * (10 + Math.sin(t * 0.25) * 1.5), 7, 22);
       }
       aimBeam(b.mesh, b.origin, b.aim, tmp, b.widen);
-      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind);
+      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind) * (launchL?.beam ?? 1);
       (b.mat.uniforms.time as { value: number }).value = t;
     }
+  }
+
+  /** 출발 중 불을 내린다: 몸(키·보조·림·역광·환경·단 금선·실내광)과 아치. 머리는 핀 하나로 한 점만 남긴다 */
+  function applyLaunchLights() {
+    const L = launchL;
+    ambient.intensity = BRIGHTNESS.ambient * (L?.body ?? 1);
+    if (L === null) return;
+    key.intensity *= L.body;
+    fill.intensity *= L.body;
+    back.intensity *= L.body;
+    rims[0].intensity *= L.body;
+    rims[1].intensity *= L.body;
+    tipLight.intensity *= L.body;
+    poolSpot.intensity *= L.body;
+    pinSpot.intensity = Math.max(pinSpot.intensity * L.body, BRIGHTNESS.poolSpot * 0.32 * (1 - L.body));
+    edgeMat.color.multiplyScalar(L.body);
+    scene.environmentIntensity *= L.body;
+    haloMat.color.multiplyScalar(L.halo);
+    dustMat.opacity *= L.wall;
+    for (const m of hazeMats) (m.uniforms.level as { value: number }).value *= L.wall;
   }
 
   function updateConfetti(dt: number, t: number) {
@@ -912,17 +941,33 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     camPos.x = bx * Math.cos(yaw) + bz * Math.sin(yaw) + pointer.x * (0.25 + 0.45 * idle) * parallax;
     camPos.z = -bx * Math.sin(yaw) + bz * Math.cos(yaw);
     camPos.y += pointer.y * 0.25 * (settled ? 1 : 0.4) * parallax;
-    if (launch) {
-      const k = easeInOutCubic((t - launchAt) / 1.35);
-      camPos.lerp(CAM_LAUNCH, k);
-      lookPos.lerp(LOOK_LAUNCH, k);
-    }
     // 감쇠: 연출 중에는 짧은 시간 상수(0.18초)로, 대기 중에는 느리게 따라간다. 첫 프레임·정지 화면(dt 1)은 바로 자리 잡는다
-    const tau = t < timeline.call + 2.2 || launch ? 0.18 : 0.4;
+    const tau = t < timeline.call + 2.2 ? 0.18 : 0.4;
     const follow = heroMode || !smoothReady || dt >= 1 ? 1 : 1 - Math.exp(-dt / tau);
     smoothReady = true;
-    smoothPos.lerp(camPos, follow);
-    smoothLook.lerp(lookPos, follow);
+    if (launch || backAt !== null) {
+      // 출발: 링 축 위, 링이 화면 높이 70%(폭 77%)로 보이는 거리. 감쇠·시차 없이 시간표 곡선 하나로(lib/awards/launch)
+      const plan = LAUNCH_PLANS[launchKind];
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      const dist = frontDistance(4.5, fov, h, frontRingPx(w, h));
+      // 선 뒤에도 아주 느리게 밀린다(화면이 얼어붙지 않게, 3초에 1%). 아치가 2D 링으로 바뀐 뒤라 링 크기와 어긋나지 않는다
+      const drift = 1 - 0.01 * easeLaunch((t - launchAt - plan.ringIn - plan.ringSwap) / 3);
+      frontPos.set(ringCenter.x, ringCenter.y, ringCenter.z + dist * drift);
+      if (launch) {
+        const k = cameraProgress(plan, t - launchAt);
+        smoothPos.lerpVectors(launchFromPos, frontPos, k);
+        smoothLook.lerpVectors(launchFromLook, ringCenter, k);
+      } else {
+        const k = easeLaunch((t - (backAt as number)) / RETURN_DUR);
+        smoothPos.lerpVectors(launchFromPos, camPos, k);
+        smoothLook.lerpVectors(launchFromLook, lookPos, k);
+        if (k >= 1) backAt = null;
+      }
+    } else {
+      smoothPos.lerp(camPos, follow);
+      smoothLook.lerp(lookPos, follow);
+    }
     camera.position.copy(smoothPos);
     camera.lookAt(smoothLook);
     if (Math.abs(camera.fov - fov) > 0.01) {
@@ -943,14 +988,19 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const hovered = hit ? (hit.object.userData.tileIndex as number) : -1;
 
     applyHeroFrame();
+    const plan = LAUNCH_PLANS[launchKind];
+    launchL = launch ? stageLights(plan, t - launchAt) : backAt !== null ? stageLights(plan, t - launchAt, backAt - launchAt) : null;
     applyLights(t);
+    applyLaunchLights();
     layoutWall(dt, hovered, t);
     updateConfetti(dt, t);
     placeCamera(t, dt);
 
     // 연출 중에는 돌지 않고(빛이 움직인다) 버튼 뒤 0에서 천천히 붙는다
     // 좌우 약 ±20°(11-27: ±10°에서 늘림. 무광 금 위로 하이라이트가 흐르고 비틀린 기둥 옆면이 보인다)
-    trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t);
+    // 출발 중에는 정면으로 돌아와 선다(정면 실루엣이 흔들리면 링과 다툰다)
+    const face = launch ? 1 - cameraProgress(plan, t - launchAt) : 1;
+    trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t) * face;
 
     // 금가루: 정지 구간에는 멈춘다
     const holdStill = t > timeline.hold && t < timeline.impact ? 0.05 : 1;
@@ -1153,8 +1203,19 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   if (pending === 0) void begin();
 
   return {
-    setLaunch(on) {
-      if (on && !launch) launchAt = lastT;
+    setLaunch(kind, elapsed = 0) {
+      const on = kind !== null;
+      if (on && !launch) {
+        launchAt = lastT - elapsed;
+        launchKind = kind;
+        backAt = null;
+        launchFromPos.copy(smoothPos);
+        launchFromLook.copy(smoothLook);
+      } else if (!on && launch) {
+        backAt = lastT;
+        launchFromPos.copy(smoothPos);
+        launchFromLook.copy(smoothLook);
+      }
       launch = on;
       if (on && paused) {
         paused = false;

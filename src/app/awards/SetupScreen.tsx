@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { FastForward, Pause, Play } from 'lucide-react';
 import Link from 'next/link';
 import { DIVISIONS, DIVISION_LABEL, divisionAvailable, rankingsHref } from '@/lib/awards/entries';
@@ -18,6 +18,7 @@ import {
 } from '@/lib/awards/labels';
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
+import { LAUNCH_PLANS, type LaunchKind } from '@/lib/awards/launch';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
@@ -27,7 +28,8 @@ import styles from './awards.module.css';
 // "심사 시작하기"를 누르면 심사위원 위촉장 모달(<dialog>)에서 부문·대진·3·4위전을 고르고 "시작하기"로 출발한다(2026-11-27 사용자 요청).
 // 두 번째 방문부터는 짧은 연출(SEEN_KEY), 동작 줄이기면 완성된 장면. 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
 // 2026-11-27 사용자 결정), 재방문은 아무 곳이나 누르거나 아무 키나 눌러도 건너뛴다.
-// 시작하면 카메라가 고리 안으로 날아들고(launching) 화면이 암전된 뒤 대결 화면이 열린다(대진 요청은 AwardsApp이 함께 보낸다).
+// 시작하면 위촉장이 흐려지며 닫히고 출발 연출(lib/awards/launch, 링 정면 → 불이 내려감 → 2D 링이 이어받음)이 돈다.
+// 대진이 오면 AwardsApp이 대결 화면을 이 화면 위에 붙이고(leaving: 무대를 화면에 고정), 링이 조여진 뒤 이 화면을 내린다.
 const SEEN_KEY = 'yasiro-awards-intro-seen';
 
 /** 연출 방식별 자막·버튼 시각(초, 무대 시계 출발 기준). 무대 시간표(stage/createStage STAGE_TIMELINES)와 맞물린다:
@@ -49,6 +51,9 @@ export default function SetupScreen({
   onSize,
   onThird,
   drawing,
+  launch,
+  launchT0,
+  leaving,
   drawError,
   onStart,
 }: {
@@ -62,11 +67,17 @@ export default function SetupScreen({
   onDivision: (d: Division) => void;
   onSize: (c: SizeChoice) => void;
   onThird: (on: boolean) => void;
-  /** 대진을 뽑는 요청이 진행 중(= 무대 출발 연출 중) */
+  /** 대진을 뽑는 요청이 진행 중 */
   drawing: boolean;
+  /** 출발 연출 종류. null = 출발 전(동작 줄이기·실패 포함) */
+  launch: LaunchKind | null;
+  launchT0?: number;
+  /** 대결 화면이 위에 붙었다(무대를 화면에 고정하고 이 지연 뒤 흐려 내린다). null = 아님 */
+  leaving: string | null;
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
-  onStart: () => void;
+  /** 출발. at = '시작하기'를 누른 시각(performance.now). 위촉장이 다 닫힌 뒤 부른다 */
+  onStart: (at: number) => void;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -148,24 +159,45 @@ export default function SetupScreen({
   const captionIndex = cues.captions.reduce((acc, at, i) => (at >= 0 && elapsed >= at ? i : acc), -1);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // 위촉장이 열려 있는 동안 입장 글자·버튼을 숨겨 둔다(닫히며 출발할 때 한 프레임 다시 보였다가 흐려지지 않게)
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
   const openSettings = () => {
+    setDialogOpen(true);
     dialogRef.current?.showModal();
     // 처음 초점은 주 행동(시작하기)에. 기본값이면 첫 라디오에 초점 테두리가 생겨 선택된 것처럼 보였다
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
   };
   const closeSettings = () => dialogRef.current?.close();
+  // 출발: 위촉장은 흐려지며 닫힌다(dialogOut). 동작 줄이기면 바로
+  const closeAndStart = () => {
+    const at = performance.now();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      closeSettings();
+      return onStart(at);
+    }
+    setClosing(true);
+    window.setTimeout(() => {
+      closeSettings();
+      setClosing(false);
+      onStart(at);
+    }, LAUNCH_PLANS.full.dialogOut * 1000);
+  };
 
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
-      data-ceremony=""
+      data-launch={launch !== null || undefined}
+      data-leaving={leaving !== null || undefined}
+      style={leaving === null ? undefined : ({ '--stage-out': leaving, '--stage-out-dur': `${LAUNCH_PLANS.full.stageOutDur}s` } as CSSProperties)}
+      data-dialog={dialogOpen || closing || undefined}
+      data-ceremony={leaving === null ? '' : undefined}
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launch={launch} launchT0={launchT0} skipKey={skipKey} paused={paused} onReady={onReady} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -229,12 +261,11 @@ export default function SetupScreen({
       <div className={styles.vignette} aria-hidden="true" />
       <div className={styles.letterbox} aria-hidden="true" />
 
-      {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
-      <div className={styles.curtain} aria-hidden="true" />
-
       <dialog
         ref={dialogRef}
         className={styles.judgeDialog}
+        data-closing={closing || undefined}
+        onClose={() => setDialogOpen(false)}
         aria-labelledby="judge-title"
         onClick={(e) => {
           if (e.target === e.currentTarget) closeSettings();
@@ -329,10 +360,7 @@ export default function SetupScreen({
               className={styles.ctaButton}
               disabled={!canStart}
               data-autofocus=""
-              onClick={() => {
-                closeSettings();
-                onStart();
-              }}
+              onClick={closeAndStart}
             >
               {CONFIRM_START_LABEL}
             </button>
