@@ -1497,7 +1497,8 @@
   outline-offset: 3px;
 }
 
-/* 출발 연출 C안: 설정 화면이 화면 전체를 덮는 막으로 남고(아래에 대결 화면이 먼저 붙는다), 두 칸이 카드 자리에 맞으면 걷힌다 */
+/* 출발 연출 C안: 설정 화면이 화면 전체를 덮는 막으로 남고(아래에 대결 화면이 먼저 붙는다), 카메라가 두 칸 앞에 멈추면
+   막(3D 무대)이 대결 화면 뒤로 내려간다. 그 순간 3D 두 칸이 같은 자리의 DOM 카드로 바뀌고, 무대는 뒤에 어둡게 남았다가(빛 웅덩이) 천천히 물러난다 */
 .ceremony[data-overlay] {
   position: fixed;
   inset: 0;
@@ -1505,10 +1506,28 @@
   height: auto;
   min-height: 0;
   margin: 0;
+}
+
+.ceremony[data-handoff] {
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ceremony[data-fade] {
+  opacity: 0;
+  transition: opacity var(--launch-fade, 1.2s) ease;
+}
+
+/* 대결 화면 글자(제목·안내·이름·날짜·도구·사진 꼬리말)는 정지 뒤에 올라온다. 그림 칸은 3D 두 칸과 픽셀이 맞아 그대로 바뀐다 */
+:global(:root:has(section[data-launch]:not([data-handoff]))) :is(.matchHeader, .hint, .cardName, .cardDate, .tools, .artCap, .artTitle, .play) {
+  opacity: 0;
+}
+
+:global(:root:has(section[data-handoff])) :is(.matchHeader, .hint, .cardName, .cardDate, .tools, .artCap, .artTitle, .play) {
   transition: opacity 0.8s ease;
 }
 
-/* 출발: 대결 화면이 다 올라온 뒤 VS 링이 마지막 한 비트로 켜진다(막이 걷히는 0.8초 + 0.2초 뒤) */
+/* 대결 화면 글자가 다 올라온 뒤 VS 링이 마지막 한 비트로 켜진다 */
 :global(:root:has(section[data-launch]:not([data-handoff]))) .vs {
   opacity: 0;
 }
@@ -1517,9 +1536,8 @@
   transition: opacity 0.45s ease 0.95s;
 }
 
-.ceremony[data-handoff] {
-  opacity: 0;
-  pointer-events: none;
+.ceremony[data-handoff] .stageControl {
+  visibility: hidden;
 }
 
 /* 출발 중에는 레터박스가 다시 닫히고(상영), 두 칸 앞에 서면 걷힌다 */
@@ -1548,10 +1566,13 @@
   opacity: 1;
 }
 
+/* 클릭한 그 프레임에 입장 글자(제목·자막·버튼)를 내린다. 페이드하면 매크로 금 곡면 위에 글자가 겹쳐 남았다(v2 1.0초) */
 .ceremony[data-launch] .ceremonyTop,
-.ceremony[data-launch] .ceremonyBottom {
+.ceremony[data-launch] .ceremonyBottom,
+.ceremony[data-launch] .preparing {
+  visibility: hidden;
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: none;
 }
 
 /* 대결 화면은 암전에서 밝아지며 열린다 */

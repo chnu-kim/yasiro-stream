@@ -1,7 +1,7 @@
-// 출발 연출 C안(카메라 여행, 2026-11-29 시안 v2). '시작하기' 뒤 3D 무대 안의 카메라·조명·재질만으로 첫 판까지 간다.
-// ① 객석 조명이 내려간다 → ② 트로피 표면 매크로(어둠에서 테 → 반사선 1 → 반사선 2 → 실루엣, 1초에 하나씩)
-// → ③ 한 번에 물러나며 옆으로 흘러 벽으로(넓은 화면에서 멈추지 않는다) → ④ 두 칸에 조명이 모이고 카메라가 카드 자리에서 멈춘다
-// → ⑤ 멈추기 0.3초 전부터 대결 화면(DOM)이 0.8초에 걸쳐 올라오고, VS 링이 마지막 한 비트.
+// 출발 연출 C안(카메라 여행, 2026-11-29 시안 v3). '시작하기' 뒤 3D 무대 안의 카메라·조명·재질만으로 첫 판까지 간다.
+// ① 클릭한 프레임에 글자를 모두 내리고 객석 조명이 내려간다 → ② 트로피 표면 매크로(곡면이 화면을 채우고 테 → 반사선 1 → 반사선 2 → 역광)
+// → ③ 한 번에 물러나 트로피 전체 → 제자리에서 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
+// → ④ 정지 0.6초 전 두 칸 둘레 빛 웅덩이만 남고, 정지 → ⑤ 3D 두 칸이 DOM 카드로 바뀌고 글자가 올라온다(무대는 뒤에 어둡게 남았다가 물러난다).
 // 시간표·시계·배치 계산만 여기(순수). 무대(createStage)와 화면(AwardsApp·SetupScreen)이 같은 값을 쓴다.
 
 export type LaunchKind = 'full' | 'short';
@@ -12,56 +12,76 @@ export const LAUNCH_SEEN_KEY = 'yasiro-awards-launch-seen';
 export interface LaunchTimeline {
   /** 객석 조명이 내려가는 동안 장면은 그대로. 이 시각에 매크로로 컷(짧은 판은 매크로 없음: -1) */
   macroAt: number;
-  /** 매크로 비트: 테 → 반사선 1 → 반사선 2 → 실루엣이 켜지는 시각(짧은 판은 없음) */
+  /** 매크로 비트: 테 → 반사선 1 → 반사선 2 → 역광이 켜지는 시각(짧은 판은 없음). 컷 뒤 0.6초는 밝기가 내려가기만 한다 */
   beats: readonly number[];
   /** 물러나기 시작(여기서부터 도착까지 카메라는 한 줄로 움직인다). 대진 응답이 아직이면 시계가 여기서 기다린다 */
   pullAt: number;
-  /** 두 칸에 조명이 모이기 시작(나머지 벽은 0.25로 물러난다) */
+  /** 무대 조명이 오르기 시작(트로피 전체가 화면에 들어온 뒤. 머리가 화면을 채운 채 밝아지지 않게) */
+  lightsAt: number;
+  /** 벽·두 칸 스포트라이트가 오르기 시작(트로피가 화면을 떠나기 전에 먼저) */
   gatherAt: number;
   /** 초점이 트로피에서 포스터로 넘어가는 구간 */
   focusAt: number;
   focusEnd: number;
-  /** 대결 화면(DOM)이 올라오기 시작. 카메라 정지 0.3초 전 */
-  handoffAt: number;
+  /** 두 칸 둘레 빛 웅덩이만 남고 나머지 벽이 어둠으로 물러난다(정지 0.6초 전) */
+  poolAt: number;
   /** 카메라 정지(두 칸이 카드 자리에 맞음) */
   arriveAt: number;
-  /** 막을 내린다(DOM 0.8초 + VS 링 한 비트 뒤) */
+  /** 정지 뒤: 3D 두 칸이 DOM 카드로 바뀌고 Nav·제목·이름이 올라온다(무대는 대결 화면 뒤에 어둡게 남는다) */
+  handoffAt: number;
+  /** 대결 화면 뒤에 남은 무대가 천천히 물러난다 */
+  fadeAt: number;
+  /** 막을 내린다 */
   endAt: number;
   /** 건너뛰기 버튼이 보이는 시각 */
   skipAt: number;
 }
 
-/** 대결 화면이 올라오는 시간(CSS와 같은 값) */
+/** 대결 화면 글자가 올라오는 시간(CSS와 같은 값) */
 export const HANDOFF_FADE = 0.8;
+/** 뒤에 남은 무대가 물러나는 시간(CSS와 같은 값) */
+export const STAGE_FADE = 1.2;
 
 export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
-  // 약 12초. 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(1초마다 새 빛) → 물러남·벽 6.4(트로피 → 링 → 벽 → 두 칸, 모양이 계속 바뀐다)
+  // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
   full: {
     macroAt: 0.7,
-    beats: [0.9, 1.9, 2.9, 3.9],
+    beats: [1.3, 2.1, 2.9, 3.7],
     pullAt: 4.4,
-    gatherAt: 8.2,
-    focusAt: 8.4,
-    focusEnd: 9.4,
-    handoffAt: 10.5,
-    arriveAt: 10.8,
-    endAt: 12.0,
+    lightsAt: 6.3,
+    gatherAt: 6.6,
+    focusAt: 7.4,
+    focusEnd: 8.8,
+    poolAt: 10.8,
+    arriveAt: 11.4,
+    handoffAt: 11.5,
+    fadeAt: 13.2,
+    endAt: 14.4,
     skipAt: 2,
   },
-  // 재방문 약 2.9초: 매크로 없이 지금 자리에서 트로피 오른쪽으로 크게 돌아 두 칸으로
+  // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
   short: {
     macroAt: -1,
     beats: [],
     pullAt: 0,
-    gatherAt: 0.4,
+    lightsAt: 0,
+    gatherAt: 0.2,
     focusAt: 0,
     focusEnd: 0,
-    handoffAt: 1.5,
-    arriveAt: 1.8,
-    endAt: 2.9,
+    poolAt: 1.5,
+    arriveAt: 2.1,
+    handoffAt: 2.15,
+    fadeAt: 2.25,
+    endAt: 3.0,
     skipAt: 2,
   },
 };
+
+/** 대결 화면 뒤에 남은 무대가 물러나는 시간(초). CSS --launch-fade */
+export function launchFade(kind: LaunchKind): number {
+  const tl = LAUNCH_TIMELINES[kind];
+  return Math.round((tl.endAt - tl.fadeAt) * 100) / 100;
+}
 
 export function launchKind(seen: boolean): LaunchKind {
   return seen ? 'short' : 'full';
@@ -78,10 +98,11 @@ export function launchClock(raw: number, pairAt: number | null, tl: LaunchTimeli
   return Math.max(hold, raw - (pairAt - hold));
 }
 
-export type LaunchPhase = 'cover' | 'macro' | 'travel' | 'handoff' | 'done';
+export type LaunchPhase = 'cover' | 'macro' | 'travel' | 'handoff' | 'fade' | 'done';
 
 export function launchPhase(t: number, tl: LaunchTimeline): LaunchPhase {
   if (t >= tl.endAt) return 'done';
+  if (t >= tl.fadeAt) return 'fade';
   if (t >= tl.handoffAt) return 'handoff';
   if (t >= tl.pullAt) return 'travel';
   if (tl.macroAt >= 0 && t >= tl.macroAt) return 'macro';
@@ -109,6 +130,84 @@ export function glide(x: number): number {
 export function beatLevel(t: number, tl: LaunchTimeline, k: number): number {
   const at = tl.beats[k];
   return at === undefined ? 0 : smootherstep(span(t, at, at + 0.5));
+}
+
+/**
+ * 두 칸 둘레 빛 웅덩이: 스포트라이트 바깥 빛이 이웃 칸에 번져 거리(칸 단위)에 따라 떨어진다.
+ * floor = 멀리 있는 칸이 남기는 몫(어둠 속에서도 색은 그대로, 빛만 낮다), sigma = 번지는 폭(칸)
+ */
+export function poolFalloff(dx: number, dy: number, sigma: number, floor: number): number {
+  const k = Math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma));
+  return floor + (1 - floor) * k;
+}
+
+/** 벽 칸에 그릴 게임: 첫 판 두 게임(banned)이면 stride칸씩 건너 다른 게임으로(같은 그림이 벽에 또 나오지 않게) */
+export function avoidItems(item: number, banned: readonly number[], n: number, stride = 5): number {
+  if (item < 0 || n <= banned.length || !banned.includes(item)) return item;
+  for (let j = 1; j < n; j++) {
+    const c = (item + stride * j) % n;
+    if (!banned.includes(c)) return c;
+    if (c === item) break; // stride가 n과 서로소가 아니면 한 바퀴가 짧다
+  }
+  let k = (item + 1) % n;
+  while (banned.includes(k)) k = (k + 1) % n;
+  return k;
+}
+
+/**
+ * 시각 → 경로 매개변수(0~1). knots는 (시각, 매개변수) 쌍(둘 다 늘어나는 순). 사이를 단조 3차 에르미트(Fritsch–Carlson)로 잇는다:
+ * 속도가 끊기지 않고, 양 끝은 속도 0(출발·정지가 부드럽다), 중간 매듭에서 멈추지 않는다.
+ * 매듭으로 "어느 시각에 경로의 어느 점"을 정한다(넓은 화면 뒤 고개를 돌리는 동안 카메라가 거의 서 있게).
+ */
+export function knotProgress(t: number, knots: readonly (readonly [number, number])[]): number {
+  const n = knots.length;
+  if (n === 0) return 0;
+  if (t <= knots[0][0]) return knots[0][1];
+  if (t >= knots[n - 1][0]) return knots[n - 1][1];
+  const d: number[] = [];
+  for (let k = 0; k < n - 1; k++) d.push((knots[k + 1][1] - knots[k][1]) / (knots[k + 1][0] - knots[k][0]));
+  const m: number[] = knots.map((_, k) => (k === 0 || k === n - 1 ? 0 : d[k - 1] * d[k] <= 0 ? 0 : (d[k - 1] + d[k]) / 2));
+  for (let k = 0; k < n - 1; k++) {
+    if (d[k] === 0) {
+      m[k] = 0;
+      m[k + 1] = 0;
+      continue;
+    }
+    const a = m[k] / d[k];
+    const b = m[k + 1] / d[k];
+    const r = a * a + b * b;
+    if (r > 9) {
+      const s = 3 / Math.sqrt(r);
+      m[k] = s * a * d[k];
+      m[k + 1] = s * b * d[k];
+    }
+  }
+  let k = 0;
+  while (t > knots[k + 1][0]) k++;
+  const h = knots[k + 1][0] - knots[k][0];
+  const x = (t - knots[k][0]) / h;
+  const x2 = x * x;
+  const x3 = x2 * x;
+  return (
+    (2 * x3 - 3 * x2 + 1) * knots[k][1] + (x3 - 2 * x2 + x) * h * m[k] + (-2 * x3 + 3 * x2) * knots[k + 1][1] + (x3 - x2) * h * m[k + 1]
+  );
+}
+
+/** 카메라 경로 매듭(6점 경로의 각 점에 닿는 시각). 첫 방문: 매크로 끝 → 물러남 → 트로피 전체(넓은 화면) → 제자리에서 고개 돌림 → 벽 앞 → 두 칸 */
+export function travelKnots(tl: LaunchTimeline, kind: LaunchKind): [number, number][] {
+  const a = tl.pullAt;
+  const z = tl.arriveAt;
+  if (kind === 'full') {
+    return [
+      [a, 0],
+      [a + 1.2, 0.2],
+      [a + 2.3, 0.4],
+      [a + 4.0, 0.6],
+      [a + 4.0 + (z - a - 4.0) * 0.45, 0.8],
+      [z, 1],
+    ];
+  }
+  return [0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => [a + (z - a) * u, u] as [number, number]);
 }
 
 /** 3차 베지어 한 축 */

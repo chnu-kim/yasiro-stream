@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { FastForward, Pause, Play } from 'lucide-react';
 import Link from 'next/link';
 import { DIVISIONS, DIVISION_LABEL, divisionAvailable, rankingsHref } from '@/lib/awards/entries';
@@ -20,7 +20,7 @@ import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
-import type { LaunchPhase } from '@/lib/awards/launch';
+import { launchFade, type LaunchPhase } from '@/lib/awards/launch';
 import type { LaunchState } from './AwardsApp';
 import styles from './awards.module.css';
 
@@ -160,7 +160,10 @@ export default function SetupScreen({
   const captionIndex = cues.captions.reduce((acc, at, i) => (at >= 0 && elapsed >= at ? i : acc), -1);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  /** 위촉장을 열 때마다 올린다: 무대가 출발에만 쓰는 셰이더를 미리 굽는다 */
+  const [warmKey, setWarmKey] = useState(0);
   const openSettings = () => {
+    setWarmKey((k) => k + 1);
     dialogRef.current?.showModal();
     // 처음 초점은 주 행동(시작하기)에. 기본값이면 첫 라디오에 초점 테두리가 생겨 선택된 것처럼 보였다
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
@@ -172,8 +175,11 @@ export default function SetupScreen({
       className={styles.ceremony}
       data-launch={launch !== null || undefined}
       data-overlay={launch !== null || undefined}
-      data-arrived={launch?.phase === 'handoff' ? '' : undefined}
-      data-handoff={launch?.phase === 'handoff' || undefined}
+      data-arrived={launch?.phase === 'handoff' || launch?.phase === 'fade' ? '' : undefined}
+      data-handoff={launch?.phase === 'handoff' || launch?.phase === 'fade' || undefined}
+      data-fade={launch?.phase === 'fade' || undefined}
+      data-hide-footer={launch !== null ? '' : undefined}
+      style={launch === null ? undefined : ({ ['--launch-fade' as string]: `${launchFade(launch.kind)}s` } as CSSProperties)}
       data-ceremony={covering ? undefined : ""}
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
@@ -185,6 +191,7 @@ export default function SetupScreen({
         intro={intro}
         launch={launch === null ? null : { kind: launch.kind, pair: launch.pair }}
         onLaunchPhase={onLaunchPhase}
+        warmKey={warmKey}
         skipKey={skipKey}
         paused={paused}
         onReady={onReady}
@@ -222,6 +229,10 @@ export default function SetupScreen({
       <div className={styles.ceremonyBottom}>
         {/* 자막은 보이는 연출용(aria-hidden). 스크린리더에는 세 줄을 한 번에 읽힌다 */}
         <p className={styles.srOnly}>{lines.map(([a, b]) => a + b).join(' ')}</p>
+        {/* 대진을 뽑는 동안: 화면에는 쓰지 않고(출발 연출 위에 글자가 남았다, v2 1.0초) 화면 낭독기에만 */}
+        <p className={styles.srOnly} role="status">
+          {drawing ? DRAW_LOADING_TEXT : ''}
+        </p>
         <p className={styles.caption} aria-hidden="true">
           {captionIndex >= 0 && (
             <span key={captionIndex} className={styles.captionLine} data-stay={captionIndex === lines.length - 1 || undefined}>
@@ -234,7 +245,7 @@ export default function SetupScreen({
         <div className={styles.cta} data-show={finished || undefined} inert={!finished}>
           <div className={styles.ctaRow}>
             <button type="button" className={styles.ctaButton} disabled={drawing || !DIVISIONS.some((d) => divisionAvailable(counts[d]))} onClick={openSettings}>
-              {drawing ? DRAW_LOADING_TEXT : START_LABEL}
+              {START_LABEL}
             </button>
             <Link href={rankingsHref(division)} className={styles.ctaSecondary}>
               {RESULTS_LINK_LABEL}

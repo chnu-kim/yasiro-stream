@@ -21,6 +21,7 @@ export default function AwardsStage({
   intro,
   launch,
   onLaunchPhase,
+  warmKey = 0,
   skipKey,
   paused,
   onReady,
@@ -34,6 +35,8 @@ export default function AwardsStage({
   launch: { kind: LaunchKind; pair: readonly [AwardEntry, AwardEntry] | null } | null;
   /** 출발 단계 알림(무대 시계 기준). 무대가 없으면 바로 'done' */
   onLaunchPhase?: (phase: LaunchPhase) => void;
+  /** 위촉장을 열 때 올린다(출발 셰이더 미리 굽기) */
+  warmKey?: number;
   skipKey: number;
   paused: boolean;
   onReady: () => void;
@@ -104,6 +107,9 @@ export default function AwardsStage({
   useEffect(() => {
     phaseRef.current = onLaunchPhase;
   });
+  useEffect(() => {
+    if (warmKey > 0) stageRef.current?.prewarmLaunch();
+  }, [warmKey]);
   const launchKind = launch?.kind ?? null;
   useEffect(() => {
     if (launchKind === null) return;

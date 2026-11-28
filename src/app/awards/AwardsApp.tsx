@@ -123,6 +123,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
       writeFlag(LAUNCH_SEEN_KEY);
       setLaunch(null);
     } else setLaunch((l) => (l === null || l.phase === phase ? l : { ...l, phase }));
+    // 'handoff'부터 대결 화면이 무대 위에 올라온다(무대는 뒤에 어둡게 남았다가 'fade'에 물러난다)
   };
   // 건너뛰기: 대진이 이미 왔으면 바로 첫 판, 아직이면 오는 대로
   const skipLaunch = () => {

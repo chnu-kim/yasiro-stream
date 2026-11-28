@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  avoidItems,
   beatLevel,
   bezier,
   cardPlacement,
   glide,
+  knotProgress,
+  launchFade,
+  travelKnots,
   HANDOFF_FADE,
   LAUNCH_TIMELINES,
   launchClock,
@@ -12,7 +16,9 @@ import {
   pairCenter,
   pairColumn,
   pairLayout,
+  poolFalloff,
   smootherstep,
+  STAGE_FADE,
   span,
 } from './launch';
 
@@ -25,33 +31,50 @@ describe('시간표', () => {
     expect(full.endAt).toBeLessThanOrEqual(16);
     expect(short.endAt).toBeLessThanOrEqual(3);
   });
-  it('매크로는 4초 이하, 그 안에서 1초마다 새 빛', () => {
+  it('매크로는 4초 이하, 컷 뒤 0.6초는 새 빛 없이 내려가기만, 그 뒤 1초 안쪽마다 새 빛', () => {
     expect(full.pullAt - full.macroAt).toBeLessThanOrEqual(4);
     expect(full.beats).toHaveLength(4);
+    expect(full.beats[0] - full.macroAt).toBeGreaterThanOrEqual(0.6);
     full.beats.forEach((b, i) => {
       expect(b).toBeGreaterThanOrEqual(full.macroAt);
-      expect(b).toBeLessThan(full.pullAt);
-      if (i > 0) expect(b - full.beats[i - 1]).toBeCloseTo(1);
+      expect(b + 0.5).toBeLessThanOrEqual(full.pullAt);
+      if (i > 0) {
+        expect(b - full.beats[i - 1]).toBeGreaterThanOrEqual(0.7);
+        expect(b - full.beats[i - 1]).toBeLessThanOrEqual(1);
+      }
     });
   });
-  it('순서: 매크로 → 물러남 → 모임 → 초점 → 대결 화면 → 정지 → 끝', () => {
+  it('순서: 매크로 → 물러남 → 조명 → 모임 → 초점 → 웅덩이 → 정지 → 대결 화면 → 물러남 → 끝', () => {
     for (const tl of [full, short]) {
       expect(Math.max(tl.macroAt, 0)).toBeLessThanOrEqual(tl.pullAt);
-      expect(tl.pullAt).toBeLessThan(tl.gatherAt);
+      expect(tl.pullAt).toBeLessThanOrEqual(tl.lightsAt);
+      expect(tl.lightsAt).toBeLessThan(tl.gatherAt);
       expect(tl.focusAt).toBeLessThanOrEqual(tl.focusEnd);
-      expect(tl.gatherAt).toBeLessThan(tl.handoffAt);
-      expect(tl.handoffAt).toBeLessThan(tl.arriveAt);
-      expect(tl.arriveAt).toBeLessThan(tl.endAt);
+      expect(tl.gatherAt).toBeLessThan(tl.poolAt);
+      expect(tl.poolAt).toBeLessThan(tl.arriveAt);
+      expect(tl.arriveAt).toBeLessThan(tl.handoffAt);
+      expect(tl.handoffAt).toBeLessThan(tl.fadeAt);
+      expect(tl.fadeAt).toBeLessThan(tl.endAt);
     }
   });
-  it('대결 화면은 정지 0.3초 전부터, 막은 DOM이 다 올라오고 VS 링 비트 뒤에 내린다', () => {
-    for (const tl of [full, short]) {
-      expect(tl.arriveAt - tl.handoffAt).toBeCloseTo(0.3);
-      expect(tl.endAt - tl.handoffAt).toBeGreaterThan(HANDOFF_FADE + 0.3);
-    }
+  it('웅덩이는 정지 0.6초 전, 글자는 정지 뒤에, 무대는 글자가 다 오른 뒤 천천히 물러난다', () => {
+    expect(full.arriveAt - full.poolAt).toBeCloseTo(0.6);
+    expect(full.fadeAt - full.handoffAt).toBeGreaterThanOrEqual(HANDOFF_FADE);
+    for (const tl of [full, short]) expect(tl.endAt - tl.fadeAt).toBeLessThanOrEqual(STAGE_FADE + 0.01);
+  });
+  it('벽·스포트라이트는 7초 전에 오르기 시작한다(트로피가 빠지기 전)', () => {
+    expect(full.gatherAt).toBeLessThan(7);
+    expect(full.lightsAt).toBeGreaterThanOrEqual(6);
   });
   it('건너뛰기는 2초 뒤', () => {
     expect(full.skipAt).toBe(2);
+  });
+});
+
+describe('launchFade', () => {
+  it('막을 내리기까지 무대가 물러나는 시간', () => {
+    expect(launchFade('full')).toBeCloseTo(1.2);
+    expect(launchFade('short')).toBeCloseTo(0.75);
   });
 });
 
@@ -82,12 +105,14 @@ describe('launchPhase', () => {
     expect(launchPhase(0.2, full)).toBe('cover');
     expect(launchPhase(1, full)).toBe('macro');
     expect(launchPhase(5, full)).toBe('travel');
-    expect(launchPhase(10.6, full)).toBe('handoff');
-    expect(launchPhase(12.1, full)).toBe('done');
+    expect(launchPhase(11.2, full)).toBe('travel');
+    expect(launchPhase(12, full)).toBe('handoff');
+    expect(launchPhase(13.5, full)).toBe('fade');
+    expect(launchPhase(14.5, full)).toBe('done');
   });
   it('짧은 판은 매크로 없이 바로 이동', () => {
     expect(launchPhase(0, short)).toBe('travel');
-    expect(launchPhase(1.6, short)).toBe('handoff');
+    expect(launchPhase(2.2, short)).toBe('handoff');
   });
 });
 
@@ -160,6 +185,76 @@ describe('pairLayout · pairCenter', () => {
   });
   it('두 칸을 둘러싼 사각형', () => {
     expect(pairCenter(a, b)).toEqual({ left: 100, top: 200, width: 700, height: 400 });
+  });
+});
+
+describe('knotProgress · travelKnots', () => {
+  const k: [number, number][] = [
+    [0, 0],
+    [1, 0.5],
+    [3, 0.6],
+    [4, 1],
+  ];
+  it('매듭을 지나고 양 끝 밖은 잘린다', () => {
+    expect(knotProgress(-1, k)).toBe(0);
+    expect(knotProgress(1, k)).toBeCloseTo(0.5);
+    expect(knotProgress(3, k)).toBeCloseTo(0.6);
+    expect(knotProgress(9, k)).toBe(1);
+    expect(knotProgress(0, [])).toBe(0);
+  });
+  it('단조: 되돌아가지 않고, 중간 매듭에서 서지 않는다', () => {
+    let prev = -1;
+    for (let t = 0; t <= 4; t += 0.01) {
+      const u = knotProgress(t, k);
+      expect(u).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = u;
+    }
+    expect(knotProgress(1.01, k) - knotProgress(0.99, k)).toBeGreaterThan(0);
+  });
+  it('끝은 속도 0', () => {
+    expect((knotProgress(4, k) - knotProgress(3.99, k)) / 0.01).toBeLessThan(0.05);
+  });
+  it('평평한 구간·급한 구간(기울기 제한)', () => {
+    expect(knotProgress(1.5, [[0, 0], [1, 0.5], [2, 0.5], [3, 1]])).toBeCloseTo(0.5);
+    const steep: [number, number][] = [[0, 0], [1, 0.01], [1.1, 0.99], [2, 1]];
+    let prev = -1;
+    for (let t = 0; t <= 2; t += 0.01) {
+      const u = knotProgress(t, steep);
+      expect(u).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = u;
+    }
+  });
+  it('첫 방문: 넓은 화면(0.4)은 6.5~7초, 고개 돌림(0.4→0.6)은 1.5초 이상', () => {
+    const f = travelKnots(LAUNCH_TIMELINES.full, 'full');
+    expect(f).toHaveLength(6);
+    expect(f[2][0]).toBeGreaterThanOrEqual(6.5);
+    expect(f[2][0]).toBeLessThanOrEqual(7);
+    expect(f[3][0] - f[2][0]).toBeGreaterThanOrEqual(1.5);
+    expect(f[5]).toEqual([LAUNCH_TIMELINES.full.arriveAt, 1]);
+    const s = travelKnots(LAUNCH_TIMELINES.short, 'short');
+    expect(s[0]).toEqual([0, 0]);
+    expect(s[5][0]).toBeCloseTo(LAUNCH_TIMELINES.short.arriveAt);
+  });
+});
+
+describe('poolFalloff', () => {
+  it('가운데 1, 멀수록 floor로', () => {
+    expect(poolFalloff(0, 0, 1.5, 0.2)).toBe(1);
+    expect(poolFalloff(1, 0, 1.5, 0.2)).toBeGreaterThan(poolFalloff(2, 1, 1.5, 0.2));
+    expect(poolFalloff(30, 0, 1.5, 0.2)).toBeCloseTo(0.2);
+  });
+});
+
+describe('avoidItems', () => {
+  it('첫 판 두 게임이면 건너뛴다', () => {
+    expect(avoidItems(3, [3, 9], 10)).toBe(8);
+    expect(avoidItems(3, [3, 8], 10)).toBe(4);
+    expect(avoidItems(3, [3, 8, 4], 10)).toBe(5);
+    expect(avoidItems(2, [3, 8], 10)).toBe(2);
+  });
+  it('빈 칸·후보가 모자라면 그대로', () => {
+    expect(avoidItems(-1, [3], 10)).toBe(-1);
+    expect(avoidItems(1, [0, 1], 2)).toBe(1);
   });
 });
 
