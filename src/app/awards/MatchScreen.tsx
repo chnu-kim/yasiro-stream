@@ -30,6 +30,7 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  launched,
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -37,6 +38,8 @@ export default function MatchScreen({
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
+  /** 출발 연출로 들어온 첫 판: 무대 막 아래에 먼저 붙어 있다가 두 칸이 카드 자리에 맞으면 드러난다. 부문 카드·암전·등장 애니메이션 없음 */
+  launched?: boolean;
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
@@ -46,7 +49,8 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  const [card, setCard] = useState(() => run.picks.length === 0 && !launched);
+  const [quiet] = useState(() => launched === true);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -129,7 +133,7 @@ export default function MatchScreen({
   return (
     <div className={styles.match} data-screen="match" data-hide-footer="">
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {!quiet && <div className={styles.fromBlack} aria-hidden="true" />}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -155,7 +159,7 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        className={quiet ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >

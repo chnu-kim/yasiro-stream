@@ -20,6 +20,8 @@ import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
+import type { LaunchPhase } from '@/lib/awards/launch';
+import type { LaunchState } from './AwardsApp';
 import styles from './awards.module.css';
 
 // 입장 화면: 시상식장에 들어와 심사위원으로 위촉되는 흐름. 화면 전체가 3D 무대(AwardsStage)이고,
@@ -27,7 +29,7 @@ import styles from './awards.module.css';
 // "심사 시작하기"를 누르면 심사위원 위촉장 모달(<dialog>)에서 부문·대진·3·4위전을 고르고 "시작하기"로 출발한다(2026-11-27 사용자 요청).
 // 두 번째 방문부터는 짧은 연출(SEEN_KEY), 동작 줄이기면 완성된 장면. 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
 // 2026-11-27 사용자 결정), 재방문은 아무 곳이나 누르거나 아무 키나 눌러도 건너뛴다.
-// 시작하면 카메라가 고리 안으로 날아들고(launching) 화면이 암전된 뒤 대결 화면이 열린다(대진 요청은 AwardsApp이 함께 보낸다).
+// 시작하면 이 화면이 막으로 남아(data-overlay) 무대 카메라가 첫 판 두 칸까지 가고, 대결 화면(아래에 먼저 붙음)으로 넘긴다(출발 연출 C안, AwardsApp).
 const SEEN_KEY = 'yasiro-awards-intro-seen';
 
 /** 연출 방식별 자막·버튼 시각(초, 무대 시계 출발 기준). 무대 시간표(stage/createStage STAGE_TIMELINES)와 맞물린다:
@@ -51,6 +53,10 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  launch,
+  onLaunchPhase,
+  onSkipLaunch,
+  covering,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +73,12 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 출발 연출 중이면 그 상태 */
+  launch: LaunchState | null;
+  onLaunchPhase: (phase: LaunchPhase) => void;
+  onSkipLaunch: () => void;
+  /** 출발 중 대결 화면이 이미 아래에 붙었다: nav를 띄우는 data-ceremony를 떼어 대결 화면이 평소 배치(카드 자리)로 놓이게 한다 */
+  covering?: boolean;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -158,14 +170,25 @@ export default function SetupScreen({
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
-      data-ceremony=""
+      data-launch={launch !== null || undefined}
+      data-overlay={launch !== null || undefined}
+      data-arrived={launch !== null && (launch.phase === 'still' || launch.phase === 'handoff') ? '' : undefined}
+      data-handoff={launch?.phase === 'handoff' || undefined}
+      data-ceremony={covering ? undefined : ""}
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage
+        entries={nominees}
+        intro={intro}
+        launch={launch === null ? null : { kind: launch.kind, pair: launch.pair }}
+        onLaunchPhase={onLaunchPhase}
+        skipKey={skipKey}
+        paused={paused}
+        onReady={onReady}
+      />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -177,12 +200,12 @@ export default function SetupScreen({
       <button
         type="button"
         className={styles.stageControl}
-        aria-label={finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
-        title={finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
+        aria-label={launch !== null ? '출발 연출 건너뛰기' : finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
+        title={launch !== null ? '출발 연출 건너뛰기' : finished ? (paused ? '움직임 재생' : '움직임 멈춤') : '연출 건너뛰기'}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => (finished ? setPaused((p) => !p) : skip())}
+        onClick={() => (launch !== null ? onSkipLaunch() : finished ? setPaused((p) => !p) : skip())}
       >
-        {finished ? paused ? <Play size={18} strokeWidth={1.8} aria-hidden="true" /> : <Pause size={18} strokeWidth={1.8} aria-hidden="true" /> : <FastForward size={18} strokeWidth={1.8} aria-hidden="true" />}
+        {launch !== null ? <FastForward size={18} strokeWidth={1.8} aria-hidden="true" /> : finished ? paused ? <Play size={18} strokeWidth={1.8} aria-hidden="true" /> : <Pause size={18} strokeWidth={1.8} aria-hidden="true" /> : <FastForward size={18} strokeWidth={1.8} aria-hidden="true" />}
       </button>
 
       <header className={styles.ceremonyTop} data-show={elapsed >= cues.title || undefined}>
@@ -229,8 +252,6 @@ export default function SetupScreen({
       <div className={styles.vignette} aria-hidden="true" />
       <div className={styles.letterbox} aria-hidden="true" />
 
-      {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
-      <div className={styles.curtain} aria-hidden="true" />
 
       <dialog
         ref={dialogRef}

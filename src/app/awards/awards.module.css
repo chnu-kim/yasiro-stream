@@ -1497,20 +1497,46 @@
   outline-offset: 3px;
 }
 
-/* 심사 시작: 카메라가 날아드는 끝에 암전. 요청이 실패하면 다시 걷힌다 */
-.curtain {
+/* 출발 연출 C안: 설정 화면이 화면 전체를 덮는 막으로 남고(아래에 대결 화면이 먼저 붙는다), 두 칸이 카드 자리에 맞으면 걷힌다 */
+.ceremony[data-overlay] {
   position: fixed;
   inset: 0;
-  z-index: var(--z-overlay);
-  background: var(--gala-bg);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
+  z-index: calc(var(--z-overlay) + 2);
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  transition: opacity 0.6s ease;
 }
 
-.ceremony[data-launch] .curtain {
+.ceremony[data-handoff] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 출발 중에는 레터박스가 다시 닫히고(상영), 두 칸 앞에 서면 걷힌다 */
+.ceremony[data-launch] .letterbox::before,
+.ceremony[data-launch] .letterbox::after {
+  transform: none;
+}
+
+.ceremony[data-launch][data-arrived] .letterbox::before {
+  transform: translateY(-100%);
+}
+
+.ceremony[data-launch][data-arrived] .letterbox::after {
+  transform: translateY(100%);
+}
+
+/* 출발 건너뛰기: 2초 뒤 작게 */
+.ceremony[data-launch] .stageControl {
+  top: calc(9vh + 12px);
+  opacity: 0.5;
+  animation: skipLate 0.6s ease 2s backwards;
+}
+
+.ceremony[data-launch] .stageControl:hover,
+.ceremony[data-launch] .stageControl:focus-visible {
   opacity: 1;
-  transition: opacity 0.55s ease 0.9s;
 }
 
 .ceremony[data-launch] .ceremonyTop,

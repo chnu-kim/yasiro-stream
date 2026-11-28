@@ -6,7 +6,8 @@ import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
-import type { Stage, StageIntro } from './stage/createStage';
+import type { LaunchKind, LaunchPhase } from '@/lib/awards/launch';
+import type { Stage, StageIntro, StageItem } from './stage/createStage';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -18,7 +19,8 @@ const MAX = 200; // 벽 띠가 흐르며 올해 한 게임(그림 있는 후보 
 export default function AwardsStage({
   entries,
   intro,
-  launching,
+  launch,
+  onLaunchPhase,
   skipKey,
   paused,
   onReady,
@@ -28,7 +30,10 @@ export default function AwardsStage({
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
-  launching: boolean;
+  /** 출발 연출(C안): 시작하면 kind, 대진 응답이 오면 첫 판 두 게임. 없으면 null */
+  launch: { kind: LaunchKind; pair: readonly [AwardEntry, AwardEntry] | null } | null;
+  /** 출발 단계 알림(무대 시계 기준). 무대가 없으면 바로 'done' */
+  onLaunchPhase?: (phase: LaunchPhase) => void;
   skipKey: number;
   paused: boolean;
   onReady: () => void;
@@ -95,9 +100,44 @@ export default function AwardsStage({
     };
   }, [items, introMode, heroItem]);
 
+  const phaseRef = useRef(onLaunchPhase);
   useEffect(() => {
-    stageRef.current?.setLaunch(launching);
-  }, [launching]);
+    phaseRef.current = onLaunchPhase;
+  });
+  const launchKind = launch?.kind ?? null;
+  useEffect(() => {
+    if (launchKind === null) return;
+    const stage = stageRef.current;
+    if (stage === null) {
+      phaseRef.current?.('done');
+      return;
+    }
+    stage.startLaunch(launchKind, {
+      onPhase: (p) => phaseRef.current?.(p),
+      // 대결 화면 두 카드의 그림 자리(캔버스 기준). 대결 화면은 무대 막 아래에 먼저 붙어 있다
+      cards: () => {
+        const canvas = canvasRef.current;
+        const els = document.querySelectorAll<HTMLElement>('[data-launch-card]');
+        if (canvas === null || els.length < 2) return null;
+        const c = canvas.getBoundingClientRect();
+        const rect = (el: HTMLElement) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height };
+        };
+        return { a: rect(els[0]), b: rect(els[1]) };
+      },
+    });
+    return () => stageRef.current?.stopLaunch();
+  }, [launchKind]);
+  const pair = launch?.pair ?? null;
+  useEffect(() => {
+    if (pair === null) return;
+    const item = (e: AwardEntry): StageItem | null => {
+      const it = orbitItems([e], 1)[0];
+      return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(e).kind === 'photo' };
+    };
+    stageRef.current?.setLaunchPair(item(pair[0]), item(pair[1]));
+  }, [pair]);
 
   useEffect(() => {
     if (heroFrame) stageRef.current?.setHeroFrame(heroFrame);
@@ -121,7 +161,7 @@ export default function AwardsStage({
   if (failed) {
     return (
       <div className={styles.stageFallback} aria-hidden="true">
-        <NomineeOrbit entries={entries} launching={launching} />
+        <NomineeOrbit entries={entries} launching={launch !== null} />
       </div>
     );
   }
