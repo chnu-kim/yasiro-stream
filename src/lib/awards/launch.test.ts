@@ -13,6 +13,8 @@ import {
   launchClock,
   launchKind,
   launchPhase,
+  macroLevels,
+  MACRO_LIGHT,
   pairCenter,
   pairColumn,
   pairLayout,
@@ -143,6 +145,30 @@ describe('곡선', () => {
     expect(beatLevel(full.beats[0] + 0.25, full, 0)).toBeCloseTo(0.5);
     expect(beatLevel(9, full, 0)).toBe(1);
     expect(beatLevel(9, short, 0)).toBe(0);
+  });
+  it('macroLevels: 컷 순간은 거의 어둠, 비트마다 오르기만, 다 켜지면 예산 끝값', () => {
+    const at0 = macroLevels(full.macroAt, full);
+    expect(at0).toEqual({ rim: 0, line1: 0, line2: 0, sheen: 0, env: MACRO_LIGHT.envBase, back: 0 });
+    let prev = at0;
+    for (let t = full.macroAt; t <= full.pullAt; t += 0.05) {
+      const cur = macroLevels(t, full);
+      for (const k of Object.keys(cur) as (keyof typeof cur)[]) expect(cur[k]).toBeGreaterThanOrEqual(prev[k] - 1e-12);
+      prev = cur;
+    }
+    const end = macroLevels(full.pullAt, full);
+    expect(end.rim).toBe(1);
+    expect(end.line1).toBeCloseTo(0.8);
+    expect(end.line2).toBeCloseTo(0.7);
+    expect(end.sheen).toBeCloseTo(MACRO_LIGHT.sheen);
+    expect(end.env).toBeCloseTo(MACRO_LIGHT.envBase + MACRO_LIGHT.envSteps.reduce((a, b) => a + b, 0));
+    expect(end.back).toBeCloseTo(MACRO_LIGHT.back);
+    // 반사선 하나가 켜지는 동안 다음 반사선은 아직 꺼져 있다(한 비트에 빛 하나)
+    const mid = macroLevels(full.beats[1] + 0.25, full);
+    expect(mid.line1).toBeGreaterThan(0);
+    expect(mid.line2).toBe(0);
+  });
+  it('macroLevels: 짧은 판(비트 없음)은 바탕 환경만', () => {
+    expect(macroLevels(5, short)).toEqual({ rim: 0, line1: 0, line2: 0, sheen: 0, env: MACRO_LIGHT.envBase, back: 0 });
   });
   it('bezier 양 끝과 가운데', () => {
     expect(bezier(0, 1, 2, 3, 0)).toBe(0);

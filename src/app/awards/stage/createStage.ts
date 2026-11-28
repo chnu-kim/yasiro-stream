@@ -21,12 +21,13 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import {
   avoidItems,
-  beatLevel,
   cardPlacement,
   knotProgress,
   LAUNCH_TIMELINES,
   launchClock,
   launchPhase,
+  macroLevels,
+  MACRO_LIGHT,
   pairColumn,
   pairLayout,
   poolFalloff,
@@ -721,9 +722,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   /** 첫 판 자리: 벽 가운데에서 오른쪽으로(rad). 도착 화면 오른쪽에 세트 끝이 걸리지 않고, 가는 길이 링 바깥으로 지난다 */
   const PAIR_ANGLE = 0.36;
   const ROW1_Y = 2.2 + 3.05;
-  // 매크로 띠 조명 3줄(실제 광원. 금속에 가는 반사선). 처음부터 0으로 넣어 둔다(광원 수가 바뀌면 재질을 다시 컴파일한다)
+  // 매크로 띠 조명 3줄(실제 광원. 금속에 가는 반사선, 길게 놓아 끝이 화면에 안 보이게) + 넓고 어두운 조명판 1(곡면 전체의 낮은 결).
+  // 처음부터 0으로 넣어 둔다(광원 수가 바뀌면 재질을 다시 컴파일한다)
   RectAreaLightUniformsLib.init();
-  const strips = [0, 1, 2].map(() => {
+  const strips = [0, 1, 2, 3].map(() => {
     const r = new THREE.RectAreaLight(0xfff1dc, 0, 0.05, 1.4);
     r.position.set(0, -60, 0);
     scene.add(r);
@@ -904,8 +906,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const lLook = new THREE.Vector3();
   const afRay = new THREE.Raycaster();
   const afCenter = new THREE.Vector2(0, 0);
-  /** 매크로 띠 조명 세기(좁고 세게: 작은 면적의 밝은 반사선, 화면 평균은 낮게) */
-  const MACRO_STRIP = 80;
+  /** 매크로 심도(BokehPass aperture). 물러남이 이 값에서 이어 받는다 */
+  const MACRO_APERTURE = 0.006;
+  /** 매크로 동안 머리 거칠기(매끈하게: 반사선이 가늘게 선다). 0.2로 거칠게 하면 반사가 뿌연 얼룩이 됐다(v4 시험) */
+  const MACRO_ROUGH = 0.09;
   const mTmp = new THREE.Matrix4();
   const v2Tmp = new THREE.Vector2();
 
@@ -940,6 +944,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     return { p, n, t, head: c, r: Math.max(0.2, p.distanceTo(c)), roll: portrait ? 0.62 : 0.14 };
   }
 
+  /** 매크로 카메라 높이(머리 반지름 배)와 경계 아래로 내려다보는 각. v3(0.16·7°)는 데스크톱에서 곡면이 화면 55%였다 */
+  const MACRO_HEIGHT = 0.13;
+  const MACRO_DIP_DEG = { wide: 20, portrait: 10 };
   const mAxis = new THREE.Vector3();
   const mV = new THREE.Vector3();
   const mT = new THREE.Vector3();
@@ -950,7 +957,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
    *  (화면 가운데 시선이 표면과 약 20°로 만난다). 머리 둘레를 아주 느리게 돌아 반사선이 화면을 1초에 1/4폭쯤 흐른다 */
   function macroPoseAt(m: Macro, u0: number, out: THREE.Vector3, look: THREE.Vector3) {
     const u = Math.min(Math.max(u0, 0), 9);
-    const h = m.r * 0.16;
+    const h = m.r * MACRO_HEIGHT;
     // 머리 둘레 회전축: 표면 점에서 위쪽(법선에 수직인 성분)
     mAxis.copy(UP).addScaledVector(m.n, -m.n.dot(UP)).normalize();
     const phi = -0.16 + u * 0.085;
@@ -969,7 +976,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     mT.crossVectors(UP, mN).normalize();
     out.copy(mHit).addScaledVector(mN, h).addScaledVector(mAxis, -u * m.r * 0.012);
     const dip = Math.acos(m.r / (m.r + h));
-    const beta = dip + THREE.MathUtils.degToRad(7);
+    const beta = dip + THREE.MathUtils.degToRad(fovScale > 1 ? MACRO_DIP_DEG.portrait : MACRO_DIP_DEG.wide);
     look.copy(out).addScaledVector(mT, Math.cos(beta)).addScaledVector(mN, -Math.sin(beta));
   }
   /** 매크로 카메라 자세(굴림 포함)를 카메라에 바로 놓는다 */
@@ -983,7 +990,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   /** 띠 조명 하나를 그 시각 카메라에서 화면 한 점(ndc)에 반사선이 서도록 놓는다(표면 법선으로 시선을 반사한 쪽).
    *  ndc[1] > 1이면 x = ndc[0] 세로줄을 위에서 내려오며 처음 닿는 곳(곡면 경계, 테) */
-  function placeStrip(l: Launch, k: number, u: number, ndc: [number, number], dist: number) {
+  function placeStrip(l: Launch, k: number, u: number, ndc: [number, number], dist: number, size: [number, number] = [0.03, 24]) {
     const m = l.macro!;
     setMacroCamera(m, u);
     const s = strips[k];
@@ -1007,8 +1014,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 긴 변은 화면 세로(카메라 위 방향)에 맞춘다: 반사선이 옆으로 흐르며 세로줄로 선다
     s.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     s.lookAt(hit.point);
-    s.width = 0.05 * m.r;
-    s.height = 3.2 * m.r;
+    s.width = size[0] * m.r;
+    s.height = size[1] * m.r;
   }
 
   /** 두 칸 자리·도착 자리: 대결 카드 rect(px)에서 벽 안 두 칸 배치와 카메라 자세를 푼다(lib/awards/launch pairLayout·cardPlacement) */
@@ -1135,7 +1142,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const full = l.kind === 'full';
 
     // 빛줄기·안개·금가루는 객석 조명과 함께 내려간다(빛은 금속 표면의 반사와 실제 조명이 맡는다)
-    const away = phase === 'cover' ? 1 - span(lt, 0, tl.macroAt) : 0;
+    // 매크로 컷 전에 다 꺼진다(v3는 컷 직후에도 빛줄기 잔상이 남아 보였다)
+    const away = phase === 'cover' ? 1 - smoother(span(lt, 0, tl.macroAt * 0.7)) : 0;
     for (const b of beams) (b.mat.uniforms.strength as { value: number }).value *= away;
     dustMat.opacity *= away;
     for (const m of hazeMats) (m.uniforms.level as { value: number }).value *= away;
@@ -1180,21 +1188,24 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         // 비트별 반사선 자리(그 비트 시각의 카메라에서 본 화면 위치): 테(곡면 경계) → 반사선 1 → 반사선 2
         const lift = portrait ? 0.15 : 0;
         placeStrip(l, 2, tl.beats[0] - tl.macroAt + 0.3, [0.1 + lift, 2], 2.2);
-        placeStrip(l, 0, tl.beats[1] - tl.macroAt + 0.3, [-0.42, 0.05 + lift], 1.4);
-        placeStrip(l, 1, tl.beats[2] - tl.macroAt + 0.3, [0.36, -0.42 + lift], 1.6);
+        placeStrip(l, 0, tl.beats[1] - tl.macroAt + 0.3, [0.05, 0.25 + lift], 2.0);
+        placeStrip(l, 1, tl.beats[2] - tl.macroAt + 0.3, [-0.12, -0.35 + lift], 2.0);
+        // 넓고 어두운 조명판 하나: 곡면 전체에 낮은 금빛 결(형태가 읽히게). 반사선보다 훨씬 약하다
+        placeStrip(l, 3, tl.beats[0] - tl.macroAt, [-0.45, -0.1 + lift], 5, [4, 10]);
       }
       const m = l.macro;
-      const b0 = beatLevel(l.raw, tl, 0);
-      const b1 = beatLevel(l.raw, tl, 1);
-      const b2 = beatLevel(l.raw, tl, 2);
-      const b3 = beatLevel(l.raw, tl, 3);
+      // 빛 예산은 lib/awards/launch macroLevels(어두운 광택 금: 깊은 그늘 + 가는 반사선, 오르기만)
+      const mk = macroLevels(l.raw, tl);
       const out = phase === 'macro' ? 0 : smoother(span(lt, tl.pullAt, tl.pullAt + 1.4));
-      const SL = MACRO_STRIP;
-      strips[2].intensity = SL * 0.8 * b0 * (1 - out);
-      strips[0].intensity = SL * b1 * (1 - out);
-      strips[1].intensity = SL * 0.9 * b2 * (1 - out);
+      const SL = MACRO_LIGHT.strip;
+      // 반사선은 위 조명이 다 오를 때까지 천천히 물러난다(물러나는 첫 순간 화면이 한 번 꺼졌다 켜지지 않게)
+      const keep = 1 - smoother(span(lt, tl.pullAt, tl.pullAt + 2.0));
+      strips[2].intensity = SL * mk.rim * keep;
+      strips[0].intensity = SL * mk.line1 * keep;
+      strips[1].intensity = SL * mk.line2 * keep;
+      strips[3].intensity = SL * mk.sheen * keep;
       goldKkul.roughness = 0.08 + 0.42 * out;
-      if (headMat) headMat.mat.roughness = 0.08 + (headMat.rough - 0.08) * out;
+      if (headMat) headMat.mat.roughness = MACRO_ROUGH + (headMat.rough - MACRO_ROUGH) * out;
       goldKkul.clearcoat = 0.0001 + 0.6 * (1 - out);
       grain.value = 0.035 * (1 - out);
       tipLight.intensity = 0;
@@ -1206,22 +1217,22 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         afRay.setFromCamera(afCenter, camera);
         const hit = afRay.intersectObjects(headMeshes, false)[0];
         focus = hit ? hit.distance : lPos.distanceTo(m.p);
-        aperture = 0.028;
-        maxblur = 0.006;
+        // 심도는 얕게만: 흐림이 가는 반사선을 넓은 빛 얼룩으로 번지게 했다(v3 2.5~5초 왼쪽 절반이 하얗게)
+        aperture = MACRO_APERTURE;
+        maxblur = 0.004;
         // 어둠에서 윤곽 먼저: 위 조명은 끄고, 넷째 비트에 머리 뒤 역광만
         lightK = 0;
         // 환경 반사(어두운 방 + 길쭉한 조명판)가 비트마다 한 단씩: 곡면 전체에 금빛 결이 차오른다(내려가지 않는다)
-        envK = 0.08 + 0.14 * b0 + 0.16 * b1 + 0.16 * b2 + 0.12 * b3;
-        ringK = 0.15;
+        envK = mk.env;
+        ringK = 0.04;
       }
       if (l.macroEnd === null && phase !== 'macro') l.macroEnd = { pos: lPos.clone(), look: lLook.clone() };
     }
     if (phase === 'macro') {
-      const b3 = beatLevel(l.raw, tl, 3);
       for (const s of [key, poolSpot, pinSpot, fill, ...rims]) s.intensity = 0;
       back.intensity = 0;
       tipLight.position.copy(l.macro!.head).addScaledVector(l.macro!.n, -1.6).addScaledVector(UP, 0.9);
-      tipLight.intensity = 0.7 * b3;
+      tipLight.intensity = macroLevels(l.raw, tl).back;
       edgeMat.color.multiplyScalar(0);
     } else {
       const A = l.arrive!;
@@ -1233,16 +1244,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       // 무대 조명은 트로피 전체가 화면에 들어온 뒤(lightsAt)에 천천히 오른다(머리가 화면을 채운 채 밝아지지 않게)
       const up = full ? smoother(span(lt, tl.lightsAt, tl.lightsAt + 2.2)) : 1;
       if (full) {
-        lightK = 0.03 + 0.22 * up;
+        // 매크로(위 조명 0)에서 이어 받는다: 물러나는 첫 순간 위 조명 반사가 한꺼번에 켜져 번쩍였다(v3 5.0초)
+        lightK = 0.03 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.4)) + 0.22 * up;
         envK = 0.08 + 0.3 * up;
-        tipLight.intensity = 0.7 * (1 - smoother(span(lt, tl.pullAt, tl.lightsAt + 1)));
+        tipLight.intensity = MACRO_LIGHT.back * (1 - smoother(span(lt, tl.pullAt, tl.lightsAt + 1)));
         // 초점: 트로피를 따라가다가 고개를 벽으로 돌리며 포스터로(가까운 트로피·링은 흐린 전경이 된다). 도착 때 심도 0
         const head = l.macro?.head ?? trophyFocus;
         const dHead = lPos.distanceTo(head);
         const dSlot = lPos.distanceTo(A.slot);
         const f = smoother(span(lt, tl.focusAt, tl.focusEnd));
         focus = dHead * (1 - f) + dSlot * f;
-        aperture = 0.028 * (1 - smoother(span(lt, tl.pullAt, tl.pullAt + 1.6))) + 0.004 * (1 - smoother(span(lt, tl.focusEnd + 0.8, tl.poolAt)));
+        aperture = MACRO_APERTURE * (1 - smoother(span(lt, tl.pullAt, tl.pullAt + 1.6))) + 0.004 * (1 - smoother(span(lt, tl.focusEnd + 0.8, tl.poolAt)));
         maxblur = 0.006 + 0.004 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.6));
       } else {
         lightK = 0.5;
@@ -1250,7 +1262,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         grain.value = 0;
       }
       // 링: 트로피와 함께 화면을 나가는 동안 무대 조명과 함께 물러난다(혼자 남아 선으로 읽히지 않게)
-      ringK = full ? (0.15 + 0.45 * up) * (1 - 0.7 * smoother(span(lt, tl.lightsAt + 0.6, tl.focusEnd))) : 1 - 0.7 * smoother(span(lt, 0, 1.0));
+      ringK = full ? (0.04 + 0.56 * up) * (1 - 0.7 * smoother(span(lt, tl.lightsAt + 0.6, tl.focusEnd))) : 1 - 0.7 * smoother(span(lt, 0, 1.0));
       // 모바일: 무대 앞 바닥에 둥근 빛 웅덩이가 화면 아래를 크게 차지했다 → 위 조명을 낮춘다
       if (portrait) poolSpot.intensity *= 0.3;
       // 두 칸에 조명이 모이면 트로피 쪽 조명은 물러난다(화면 밖)

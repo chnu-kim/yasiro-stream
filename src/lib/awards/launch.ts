@@ -133,6 +133,43 @@ export function beatLevel(t: number, tl: LaunchTimeline, k: number): number {
 }
 
 /**
+ * 매크로 빛 예산(v4). 어두운 광택 금: 깊은 그늘 위에 가는 반사선만. 띠 조명 세기는 strip(실제 광원 세기)에 곱하는 몫,
+ * env는 반사 환경 배율. 비트마다 한 단씩 오르기만 한다(켜진 빛은 꺼지지 않는다).
+ * v3는 띠 80·환경 0.66까지 올라 화면 왼쪽 절반이 하얗게 탔다(t10 0.93). 반사선은 작은 면적만 밝게, 화면 평균은 낮게
+ */
+export const MACRO_LIGHT = {
+  /** 띠 조명 세기(RectAreaLight intensity) */
+  strip: 0.32,
+  /** 반사 환경: 컷 순간 거의 0(어둠에서 시작) + 비트마다 더하는 값 */
+  envBase: 0.005,
+  envSteps: [0.008, 0.01, 0.01, 0.018] as readonly number[],
+  /** 넓은 조명판 몫(띠 세기에 곱한다) */
+  sheen: 0.09,
+  /** 넷째 비트 역광(점광원 세기) */
+  back: 0.35,
+} as const;
+
+export interface MacroLevels {
+  /** 띠 조명 셋: 테(곡면 경계) · 반사선 1 · 반사선 2. 0~1 */
+  rim: number;
+  line1: number;
+  line2: number;
+  /** 넓은 조명판(곡면 전체의 낮은 결) 0~1 */
+  sheen: number;
+  /** 반사 환경 배율 */
+  env: number;
+  /** 역광 세기 */
+  back: number;
+}
+
+/** 매크로 시각 t(무대 경과, 초)의 빛. 비트 0 테 → 1 반사선 1 → 2 반사선 2 → 3 역광. 모든 값이 t에 대해 줄지 않는다 */
+export function macroLevels(t: number, tl: LaunchTimeline): MacroLevels {
+  const b = [0, 1, 2, 3].map((k) => beatLevel(t, tl, k));
+  const env = MACRO_LIGHT.envSteps.reduce((sum, w, k) => sum + w * b[k], MACRO_LIGHT.envBase);
+  return { rim: b[0], line1: 0.8 * b[1], line2: 0.7 * b[2], sheen: MACRO_LIGHT.sheen * (0.3 * b[0] + 0.2 * b[1] + 0.2 * b[2] + 0.3 * b[3]), env, back: MACRO_LIGHT.back * b[3] };
+}
+
+/**
  * 두 칸 둘레 빛 웅덩이: 스포트라이트 바깥 빛이 이웃 칸에 번져 거리(칸 단위)에 따라 떨어진다.
  * floor = 멀리 있는 칸이 남기는 몫(어둠 속에서도 색은 그대로, 빛만 낮다), sigma = 번지는 폭(칸)
  */
