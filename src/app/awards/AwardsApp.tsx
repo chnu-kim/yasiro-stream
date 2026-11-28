@@ -81,6 +81,18 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   });
   const [arrival, setArrival] = useState<Arrival | undefined>(() => (launch === null ? undefined : 'pending'));
   const launched = useRef(false);
+  /** 출발 막이 다 덮였는가(위촉장은 이때 닫는다) */
+  const [covered, setCovered] = useState(false);
+  const coveredRef = useRef(false);
+  /** 마운트 때가 됐지만 막이 아직 덮이지 않아 미룬 대결 화면 붙이기(위촉장이 든 설정 화면이 막보다 먼저 사라지지 않게) */
+  const pendingGo = useRef<(() => void) | null>(null);
+  const onCovered = () => {
+    coveredRef.current = true;
+    setCovered(true);
+    const go = pendingGo.current;
+    pendingGo.current = null;
+    go?.();
+  };
 
   const start = async () => {
     if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
@@ -91,6 +103,9 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     const plan = launchPlan(launchMode(launched.current, false));
     if (motion) {
       launched.current = true;
+      coveredRef.current = false;
+      pendingGo.current = null;
+      setCovered(false);
       setLaunch({ plan, t0, origin: null, drawAt: null, ringIds: [], first: null, failed: false });
     }
     const res = await awardsApi.draw(division, sizeChoice, thirdRequested);
@@ -113,7 +128,10 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     setLaunch((l) => (l === null ? l : { ...l, drawAt, ringIds, first }));
     setArrival('pending');
     // 대결 화면은 막이 다 덮인 뒤에 붙인다(무대 언마운트·마운트 멈춤이 막 아래 정적 구간에 숨는다)
-    window.setTimeout(go, Math.max(0, plan.mountAt - drawAt));
+    window.setTimeout(() => {
+      if (coveredRef.current) go();
+      else pendingGo.current = go;
+    }, Math.max(0, plan.mountAt - drawAt));
   };
   const onLaunchPoint = (p: { x: number; y: number } | null) => setLaunch((l) => (l === null ? l : { ...l, origin: p }));
   const onFly = () => setArrival('flying');
@@ -133,6 +151,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         onFly={onFly}
         onLand={onLand}
         onGone={() => setLaunch(null)}
+        onCovered={onCovered}
       />
     );
 
@@ -188,6 +207,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
           drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
           onStart={start}
           onLaunchPoint={onLaunchPoint}
+          launchCovered={covered}
   />
         {veil}
       </>

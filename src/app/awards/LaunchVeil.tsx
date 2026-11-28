@@ -16,6 +16,7 @@ import {
 } from '@/lib/awards/launch';
 import type { AwardEntry, Division } from '@/lib/awards/types';
 import { preloadUrl } from '@/lib/awards/media';
+import { measureBrightness } from './artBrightness';
 import AwardArt from './AwardArt';
 import styles from './awards.module.css';
 
@@ -70,6 +71,7 @@ export default function LaunchVeil({
   onFly,
   onLand,
   onGone,
+  onCovered,
 }: {
   launch: LaunchState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -80,10 +82,16 @@ export default function LaunchVeil({
   onLand: () => void;
   /** 실패 뒤 막이 다 걷힘 */
   onGone: () => void;
+  /** 막이 다 덮임(위촉장은 이때 닫는다. 그 전에 닫으면 밝은 무대가 비친다) */
+  onCovered?: () => void;
 }) {
   const { plan, t0, origin, drawAt, failed, ringIds, first } = launch;
   const [step, setStep] = useState<Exclude<Phase, 'fail'>>('intro');
-  const phase: Phase = failed ? 'fail' : step;
+  // 막이 다 덮이기 전에는 실패해도 걷지 않는다(덮이다 말고 걷히면 번쩍인다). 막 opacity는 오르기만 하다가 덮인 뒤에 내려간다
+  const [covered, setCovered] = useState(plan.veilDur === 0);
+  const phase: Phase = failed && covered ? 'fail' : step;
+  /** 후보 칸을 숨긴 채 붙여 미리 그려 둘 때가 됐는가(plan.prepAt) */
+  const [prep, setPrep] = useState(plan.prepAt <= 0);
   const [geo] = useState(() => ringGeometry(window.innerWidth, window.innerHeight));
   const [target, setTarget] = useState<Target | null>(null);
   const [startSlot, setStartSlot] = useState(0);
@@ -91,10 +99,24 @@ export default function LaunchVeil({
   const waitAt = useRef<number | null>(null);
   /** 첫 판 두 장 그림 decode가 끝난 때(t0 기준 ms) */
   const decodedAt = useRef<number | null>(null);
-  const cb = useRef({ onFly, onLand, onGone });
+  const cb = useRef({ onFly, onLand, onGone, onCovered });
   useEffect(() => {
-    cb.current = { onFly, onLand, onGone };
+    cb.current = { onFly, onLand, onGone, onCovered };
   });
+  useEffect(() => {
+    if (covered) {
+      cb.current.onCovered?.();
+      return;
+    }
+    // animationend를 놓쳐도(탭 숨김 등) 위촉장이 남지 않게
+    const t = window.setTimeout(() => setCovered(true), Math.max(0, plan.veilAt + plan.veilDur + 400 - (performance.now() - t0)));
+    return () => window.clearTimeout(t);
+  }, [covered, plan, t0]);
+  useEffect(() => {
+    if (prep) return;
+    const t = window.setTimeout(() => setPrep(true), Math.max(0, plan.prepAt - (performance.now() - t0)));
+    return () => window.clearTimeout(t);
+  }, [prep, plan, t0]);
 
   // 대진을 알면 첫 판 두 장을 먼저, 나머지 칸 그림을 뒤이어 decode한다(같은 주소·referrerPolicy라 카드 <img>가 메모리 캐시를 쓴다).
   // 착지까지 참조를 들고 있는다
@@ -119,6 +141,12 @@ export default function LaunchVeil({
       if (live) decodedAt.current = performance.now() - t0;
     });
     for (const id of ringIds) if (id !== firstA && id !== firstB) void decode(id);
+    // 칸·카드의 밝기 상한도 미리 잰다(공전 중에 재면 칸마다 다시 그려지고 filter가 바뀐다)
+    for (const id of ringIds) {
+      const entry = byId.get(id);
+      const url = entry === undefined ? null : preloadUrl(entry);
+      if (url !== null) void measureBrightness(url);
+    }
     return () => {
       live = false;
       imgs.length = 0;
@@ -185,10 +213,10 @@ export default function LaunchVeil({
   }, [ready, drawAt, plan, t0, slots]);
 
   useEffect(() => {
-    if (!failed) return;
+    if (phase !== 'fail') return;
     const t = window.setTimeout(() => cb.current.onGone(), 450);
     return () => window.clearTimeout(t);
-  }, [failed]);
+  }, [phase]);
 
   const center = target?.c ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   const from = origin ?? center;
@@ -210,7 +238,8 @@ export default function LaunchVeil({
     '--dot-at': ms(plan.dotAt),
     '--dot-dur': ms(plan.dotDur),
     '--mount-at': ms(plan.mountAt),
-    '--dot-go': ms(plan.ringAt - plan.mountAt),
+    '--dot-go-at': ms(plan.dotGoAt),
+    '--dot-go': ms(plan.ringAt - plan.dotGoAt),
     '--ring-at': ms(plan.ringAt),
     '--ring-dur': ms(plan.ringDur),
     '--name-at': ms(plan.nameAt),
@@ -236,12 +265,27 @@ export default function LaunchVeil({
       '--y': `${r ? r.top + r.height / 2 : center.y + p.y}px`,
       '--k': r ? 1 : k,
       '--d': ms(n > 0 ? slotDelay(i, n, startSlot, plan.lap) : 0),
+      // 카드 안 크기 변수(사진 꼬리말 자리 등)를 진짜 카드와 같게
+      '--cw': target === null ? undefined : `${target.a.width}px`,
+      '--ch': target === null ? undefined : `${target.a.height}px`,
     } as CSSProperties;
   };
 
   return (
-    <div className={styles.launch} data-phase={phase} data-mode={plan.mode} style={rootStyle} aria-hidden="true">
-      <div className={styles.launchVeil} />
+    <div
+      className={styles.launch}
+      data-phase={phase}
+      data-mode={plan.mode}
+      data-vs-none={target !== null && target.vs === 0 ? '' : undefined}
+      style={rootStyle}
+      aria-hidden="true"
+    >
+      <div
+        className={styles.launchVeil}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setCovered(true);
+        }}
+      />
       {plan.dotAt >= 0 && <span className={styles.launchDot} />}
       <span className={styles.launchRing} />
       {phase === 'wait' && (
@@ -259,8 +303,9 @@ export default function LaunchVeil({
         <span className={styles.launchTitle}>{title}</span>
       </p>
       {note && <p className={styles.launchNote}>{DRAW_LOADING_TEXT}</p>}
-      {/* 칸은 자리를 재자마자(막 아래 정적 구간) 숨긴 채 붙여 둔다. 공전 때 그리면 16장 렌더가 공전을 멈췄다 */}
+      {/* 칸은 링·이름이 다 뜬 뒤(prepAt, 멈춘 화면) 거의 투명하게 붙여 그려 둔다. 공전 때 처음 그리면 16장 래스터가 공전을 멈췄다 */}
       {target !== null &&
+        prep &&
         (plan.lap > 0 ? ringIds : first === null ? [] : [first.a, first.b]).map((id, i) => {
           const entry = byId.get(id);
           if (entry === undefined) return null;

@@ -2455,17 +2455,17 @@
   }
 }
 
+/* 내려오기·녹기는 transform(합성 스레드)이라 대결 화면을 붙이는 렌더가 길어도 멈추지 않는다 */
 @keyframes launchDotGo {
   to {
-    left: var(--cx);
-    top: var(--cy);
+    transform: translate(calc(var(--cx) - var(--ox) - 50%), calc(var(--cy) - var(--oy) - 50%));
   }
 }
 
 @keyframes launchDotOut {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(2);
+    transform: translate(calc(var(--cx) - var(--ox) - 50%), calc(var(--cy) - var(--oy) - 50%)) scale(2);
   }
 }
 
@@ -2482,7 +2482,7 @@
   transform: translate(-50%, -50%);
   animation:
     launchDotIn var(--dot-dur) ease var(--dot-at) backwards,
-    launchDotGo var(--dot-go) ease-in-out var(--mount-at) forwards,
+    launchDotGo var(--dot-go) ease-in-out var(--dot-go-at) forwards,
     launchDotOut 0.25s ease var(--ring-at) forwards;
 }
 
@@ -2526,12 +2526,6 @@
 }
 
 /* 닫히는 링 안에 VS 링과 같은 빛이 고인다(착지 때 .vs로 바뀌어도 속이 갑자기 차지 않게) */
-@keyframes launchRingFill {
-  to {
-    opacity: 1;
-  }
-}
-
 .launchRing::after {
   content: '';
   position: absolute;
@@ -2541,8 +2535,42 @@
   opacity: 0;
 }
 
+/* 빛은 링이 VS 크기에 가까워진 끝 40%에만 고인다(큰 링 속이 먼저 차면 회색 원판으로 보였다, 심사 1-4) */
+@keyframes launchRingFill {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .launch[data-phase='fly'] .launchRing::after {
   animation: launchRingFill var(--fly) ease-in forwards;
+}
+
+/* VS 링이 없는 화면(모바일): 금 선 그대로 두 카드 사이 이음매로 줄어들며 사라진다. 속 빛은 없다(회색 원판으로 보였다, 심사 1-5) */
+@keyframes launchRingVanish {
+  70% {
+    opacity: 0.9;
+  }
+  to {
+    left: var(--cx);
+    top: var(--cy);
+    width: 6px;
+    height: 6px;
+    opacity: 0;
+    border-color: rgba(224, 200, 142, 0.9);
+  }
+}
+
+.launch[data-vs-none][data-phase='fly'] .launchRing {
+  animation: launchRingVanish var(--fly) ease-in-out forwards;
+}
+
+.launch[data-vs-none] .launchRing::after {
+  display: none;
 }
 
 /* 위촉장이 닫힐 때 0.18초에 흐려진다(SetupScreen) */
@@ -2552,19 +2580,13 @@
   }
 }
 
-@keyframes judgeBackdropOut {
-  to {
-    background: rgba(8, 6, 4, 0);
-    backdrop-filter: blur(0);
-  }
-}
-
 .judgeDialog[data-closing] {
   animation: judgeOut 0.18s ease forwards;
 }
 
-.judgeDialog[data-closing]::backdrop {
-  animation: judgeBackdropOut 0.18s ease forwards;
+/* 바탕(::backdrop)은 남긴다: 출발 막이 그 아래에서 다 덮인 뒤 위촉장이 닫힌다(SetupScreen launchCovered). 바탕을 먼저 걷으면 밝은 무대가 비쳤다 */
+.judgeDialog[data-closing] {
+  pointer-events: none;
 }
 
 .launch[data-phase='fail'] .launchRing,
@@ -2695,12 +2717,13 @@
   }
 }
 
+/* 붙을 때(prepAt)는 0.01: 0이면 그리지 않아 공전 시작에 16장 래스터가 몰렸다(심사 1-2). 검은 막 위 1%라 보이지 않는다 */
 .launchSlot {
   position: absolute;
   left: 0;
   top: 0;
   display: block;
-  opacity: 0;
+  opacity: 0.01;
   filter: saturate(0.7) brightness(0.65);
   transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) scale(var(--k));
   transform-origin: 50% 50%;
@@ -2759,6 +2782,12 @@
 
 .match:is([data-arrival='pending'], [data-arrival='flying']) .cardCover > :not(.holdBar) {
   visibility: hidden;
+}
+
+/* 그림 칸 틀(바탕·테두리·그림자)도 착지까지 숨긴다. 막이 걷히는 동안 빈 틀이 먼저 비쳤다(심사 1-4) */
+.match:is([data-arrival='pending'], [data-arrival='flying']) .cardCover {
+  background: transparent;
+  box-shadow: none;
 }
 
 .match[data-arrival] .vs {

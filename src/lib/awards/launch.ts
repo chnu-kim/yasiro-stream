@@ -20,7 +20,9 @@ export interface LaunchPlan {
   /** 금 점이 떠오름(-1 = 점 없음) / 길이 */
   dotAt: number;
   dotDur: number;
-  /** 대결 화면을 막 아래에 붙여도 되는 가장 이른 때(막이 다 덮인 뒤) */
+  /** 점이 링 자리로 내려가기 시작(ringAt에 도착) */
+  dotGoAt: number;
+  /** 대결 화면을 막 아래에 붙이는 때. 막이 다 덮인 직후(붙이는 렌더가 길어도 링이 열리기 전에 끝나게. 점은 transform이라 멈추지 않는다) */
   mountAt: number;
   /** 점이 링으로 열림 / 길이 */
   ringAt: number;
@@ -28,6 +30,8 @@ export interface LaunchPlan {
   /** 링 안 부문 이름 / 길이 */
   nameAt: number;
   nameDur: number;
+  /** 후보 칸을 숨긴 채 미리 붙여 그려 두는 때(링·이름이 다 뜬 뒤 ~ 관문 사이 정적 구간. 붙이는 렌더가 길어도 멈춘 화면이라 티가 안 난다) */
+  prepAt: number;
   /** 대진 관문: 이보다 일찍 공전을 시작하지 않는다 */
   gate: number;
   /** 관문에서 이만큼 넘게 기다리면 "대진을 뽑는 중…"을 보인다 */
@@ -84,11 +88,13 @@ export function launchPlan(mode: LaunchMode): LaunchPlan {
       veilDur: 0,
       dotAt: -1,
       dotDur: 0,
+      dotGoAt: 0,
       mountAt: 0,
       ringAt: 0,
       ringDur: 400,
       nameAt: 100,
       nameDur: 300,
+      prepAt: 0,
       gate: 800,
       lap: 0,
       gather: 0,
@@ -97,10 +103,12 @@ export function launchPlan(mode: LaunchMode): LaunchPlan {
     };
   }
   if (mode === "again") {
-    // 짧은 판: 정적 0.1, 링 열림 0.4, 이름 머묾 0.2, 공전 0.5, 모임 0.1. 순서는 같다
-    return { ...BASE, mode, veilAt: 100, veilDur: 400, dotAt: 350, dotDur: 150, mountAt: 500, ringAt: 600, ringDur: 400, nameAt: 900, nameDur: 300, gate: 1400, lap: 500, gather: 100 };
+    // 짧은 판: 순서는 같고 머묾만 짧다(링 열림 0.4, 이름 0.3, 공전 0.5, 모임 0.1)
+    return { ...BASE, mode, veilAt: 0, veilDur: 260, dotAt: 180, dotDur: 120, dotGoAt: 300, mountAt: 280, ringAt: 480, ringDur: 400, nameAt: 700, nameDur: 300, prepAt: 1000, gate: 1300, lap: 500, gather: 100 };
   }
-  return { ...BASE, mode, veilAt: 150, veilDur: 450, dotAt: 450, dotDur: 150, mountAt: 600, ringAt: 900, ringDur: 500, nameAt: 1250, nameDur: 400, gate: 2050, lap: 700, gather: 200 };
+  // 첫 출발(심사 1 반영): 막은 클릭 즉시 0.3초에 덮이고(위촉장은 막이 다 덮인 뒤 닫힌다), 금 점은 0.26초에 떠 0.38~0.6초에 내려온다.
+  // 클릭 뒤 0.5초 안에 첫 움직임. 링 0.6~1.1초, 이름 0.9~1.3초, 관문 1.8초 → 착지 약 3.25초(지금 3.2초보다 줄이지 않는다)
+  return { ...BASE, mode, veilAt: 0, veilDur: 300, dotAt: 260, dotDur: 120, dotGoAt: 380, mountAt: 320, ringAt: 600, ringDur: 500, nameAt: 900, nameDur: 400, prepAt: 1300, gate: 1800, lap: 700, gather: 200 };
 }
 
 /** 공전 시작 시각: 관문과 대진 도착 중 늦은 쪽 */

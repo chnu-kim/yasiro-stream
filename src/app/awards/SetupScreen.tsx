@@ -52,6 +52,7 @@ export default function SetupScreen({
   drawError,
   onStart,
   onLaunchPoint,
+  launchCovered,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -70,6 +71,8 @@ export default function SetupScreen({
   onStart: () => void;
   /** 출발: 트로피 머리 화면 좌표(AwardsStage → LaunchVeil) */
   onLaunchPoint?: (p: { x: number; y: number } | null) => void;
+  /** 출발 막이 다 덮였다: 흐려 둔 위촉장을 이제 닫는다 */
+  launchCovered?: boolean;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -157,6 +160,14 @@ export default function SetupScreen({
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
   };
   const closeSettings = () => dialogRef.current?.close();
+  // 출발: 막이 다 덮이면 흐려 둔 위촉장을 닫는다(그 사이 바탕 누르기·Esc로 먼저 닫히지 않게 아래에서 막는다)
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!launchCovered || dialog === null || dialog.dataset.closing === undefined) return;
+    dialog.close();
+    delete dialog.dataset.closing;
+  }, [launchCovered]);
+  const closing = () => dialogRef.current?.dataset.closing !== undefined;
 
   return (
     <section
@@ -237,7 +248,10 @@ export default function SetupScreen({
         className={styles.judgeDialog}
         aria-labelledby="judge-title"
         onClick={(e) => {
-          if (e.target === e.currentTarget) closeSettings();
+          if (e.target === e.currentTarget && !closing()) closeSettings();
+        }}
+        onCancel={(e) => {
+          if (closing()) e.preventDefault();
         }}
       >
         <div className={styles.judgeCard}>
@@ -330,21 +344,12 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                // 위촉장은 입장 제목·버튼과 같은 0.18초에 흐려진 뒤 닫힌다(바로 닫으면 밝은 무대가 한 프레임에 드러났다). 동작 줄이기는 바로
+                // 위촉장 글자는 0.18초에 흐려지고, 어두운 바탕(::backdrop)은 출발 막(LaunchVeil)이 다 덮을 때까지 남는다.
+                // 닫기는 launchCovered 때(아래 effect). 막이 덮이기 전에 닫으면 밝은 무대가 비쳤다(심사 1-1). 동작 줄이기는 바로
                 const dialog = dialogRef.current;
-                // 흐림은 출발 첫 렌더(막·무대 감광)가 지난 두 프레임 뒤에 시작한다(그 렌더가 길면 흐림이 한 번에 건너뛰었다)
+                if (dialog !== null && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) dialog.dataset.closing = '';
+                else closeSettings();
                 onStart();
-                if (dialog !== null && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                  requestAnimationFrame(() =>
-                    requestAnimationFrame(() => {
-                      dialog.dataset.closing = '';
-                      window.setTimeout(() => {
-                        dialog.close();
-                        delete dialog.dataset.closing;
-                      }, 180);
-                    }),
-                  );
-                } else closeSettings();
               }}
             >
               {CONFIRM_START_LABEL}

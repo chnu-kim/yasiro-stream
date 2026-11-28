@@ -24,15 +24,26 @@ describe("launchMode", () => {
 });
 
 describe("launchPlan", () => {
-  it("첫 출발: 막이 덮인 뒤 마운트, 점 → 링 → 이름 → 관문 순서, 착지 약 3.5초", () => {
+  it("첫 출발: 막은 클릭 즉시, 막이 덮인 뒤 마운트, 링이 열린 뒤 칸 준비, 점 → 링 → 이름 → 관문 순서, 착지 약 3.25초", () => {
     const p = launchPlan("first");
+    expect(p.veilAt).toBe(0);
     expect(p.veilAt + p.veilDur).toBeLessThanOrEqual(p.mountAt);
-    expect(p.dotAt + p.dotDur).toBeLessThanOrEqual(p.ringAt);
+    // 붙이는 렌더가 링 열림(크기 애니메이션) 전에 끝날 여유
+    expect(p.ringAt - p.mountAt).toBeGreaterThanOrEqual(250);
+    expect(p.ringAt + p.ringDur).toBeLessThanOrEqual(p.prepAt);
+    expect(p.nameAt + p.nameDur).toBeLessThanOrEqual(p.prepAt);
+    expect(p.gate - p.prepAt).toBeGreaterThanOrEqual(500);
+    expect(p.dotAt + p.dotDur).toBeLessThanOrEqual(p.dotGoAt);
+    // 클릭 뒤 0.5초 안에 첫 움직임(점이 내려오기 시작)
+    expect(p.dotGoAt).toBeLessThanOrEqual(500);
+    expect(p.dotGoAt).toBeLessThan(p.ringAt);
     expect(p.ringAt).toBeLessThan(p.nameAt);
     expect(p.nameAt + p.nameDur).toBeLessThanOrEqual(p.gate);
     const lap = lapStartAt(p, 300);
     const fly = flyStartAt(p, lap, 300, 500);
-    expect(landAt(p, fly)).toBe(3500);
+    expect(landAt(p, fly)).toBe(3250);
+    // 지금(약 3.2초)보다 줄이지 않는다
+    expect(landAt(p, fly)).toBeGreaterThanOrEqual(3200);
     // 막 걷힘은 착지 전에 끝난다
     expect(p.veilOutAt + p.veilOutDur).toBeLessThanOrEqual(p.fly);
   });
@@ -41,15 +52,20 @@ describe("launchPlan", () => {
     const a = launchPlan("again");
     const land = (p: typeof a) => landAt(p, flyStartAt(p, lapStartAt(p, 0), 0, 0));
     expect(land(a)).toBeLessThan(land(f));
-    expect(land(a)).toBe(2550);
-    expect(a.dotAt + a.dotDur).toBeLessThanOrEqual(a.ringAt);
+    expect(land(a)).toBe(2450);
+    expect(a.dotAt + a.dotDur).toBeLessThanOrEqual(a.dotGoAt);
+    expect(a.dotGoAt).toBeLessThan(a.ringAt);
     expect(a.veilAt + a.veilDur).toBeLessThanOrEqual(a.mountAt);
+    expect(a.mountAt).toBeLessThan(a.ringAt);
+    expect(a.ringAt + a.ringDur).toBeLessThanOrEqual(a.prepAt);
+    expect(a.prepAt).toBeLessThan(a.gate);
   });
   it("이어 하기: 처음부터 막, 점·공전 없음, 1.3초", () => {
     const r = launchPlan("resume");
     expect(r.veilDur).toBe(0);
     expect(r.dotAt).toBe(-1);
     expect(r.lap).toBe(0);
+    expect(r.prepAt).toBe(0);
     expect(landAt(r, flyStartAt(r, lapStartAt(r, 0), 0, 0))).toBe(1300);
   });
 });
