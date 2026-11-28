@@ -172,7 +172,7 @@ export default function SetupScreen({
       className={styles.ceremony}
       data-launch={launch !== null || undefined}
       data-overlay={launch !== null || undefined}
-      data-arrived={launch !== null && (launch.phase === 'still' || launch.phase === 'handoff') ? '' : undefined}
+      data-arrived={launch?.phase === 'handoff' ? '' : undefined}
       data-handoff={launch?.phase === 'handoff' || undefined}
       data-ceremony={covering ? undefined : ""}
       data-playing={(!finished && !drawing) || undefined}

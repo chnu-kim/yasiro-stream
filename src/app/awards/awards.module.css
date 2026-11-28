@@ -1505,7 +1505,16 @@
   height: auto;
   min-height: 0;
   margin: 0;
-  transition: opacity 0.6s ease;
+  transition: opacity 0.8s ease;
+}
+
+/* 출발: 대결 화면이 다 올라온 뒤 VS 링이 마지막 한 비트로 켜진다(막이 걷히는 0.8초 + 0.2초 뒤) */
+:global(:root:has(section[data-launch]:not([data-handoff]))) .vs {
+  opacity: 0;
+}
+
+:global(:root:has(section[data-handoff])) .vs {
+  transition: opacity 0.45s ease 0.95s;
 }
 
 .ceremony[data-handoff] {

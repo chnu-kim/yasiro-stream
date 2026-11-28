@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { bezier, cardPlacement, LAUNCH_TIMELINES, launchClock, launchKind, launchPhase, pairColumns, smootherstep, span } from './launch';
+import {
+  beatLevel,
+  bezier,
+  cardPlacement,
+  glide,
+  HANDOFF_FADE,
+  LAUNCH_TIMELINES,
+  launchClock,
+  launchKind,
+  launchPhase,
+  pairCenter,
+  pairColumn,
+  pairLayout,
+  smootherstep,
+  span,
+} from './launch';
 
 const full = LAUNCH_TIMELINES.full;
 const short = LAUNCH_TIMELINES.short;
@@ -10,21 +25,29 @@ describe('시간표', () => {
     expect(full.endAt).toBeLessThanOrEqual(16);
     expect(short.endAt).toBeLessThanOrEqual(3);
   });
-  it('같은 화면이 4초를 넘지 않는다(매크로·물러남·벽)', () => {
+  it('매크로는 4초 이하, 그 안에서 1초마다 새 빛', () => {
     expect(full.pullAt - full.macroAt).toBeLessThanOrEqual(4);
-    expect(full.pullEnd - full.pullAt).toBeLessThanOrEqual(4);
-    expect(full.arriveAt - full.wallAt).toBeLessThanOrEqual(4 + 1e-9);
-    expect(full.handoffAt - full.liftEnd).toBeLessThanOrEqual(4);
+    expect(full.beats).toHaveLength(4);
+    full.beats.forEach((b, i) => {
+      expect(b).toBeGreaterThanOrEqual(full.macroAt);
+      expect(b).toBeLessThan(full.pullAt);
+      if (i > 0) expect(b - full.beats[i - 1]).toBeCloseTo(1);
+    });
   });
-  it('순서: 매크로 → 물러남 → 벽 → 모임 → 들림 → 넘김', () => {
+  it('순서: 매크로 → 물러남 → 모임 → 초점 → 대결 화면 → 정지 → 끝', () => {
     for (const tl of [full, short]) {
-      expect(tl.pullAt).toBeLessThanOrEqual(tl.pullEnd);
-      expect(tl.pullEnd).toBeLessThanOrEqual(tl.wallAt);
-      expect(tl.wallAt).toBeLessThan(tl.gatherAt);
-      expect(tl.gatherAt).toBeLessThan(tl.liftAt);
-      expect(tl.liftAt).toBeLessThan(tl.liftEnd);
-      expect(tl.liftEnd).toBeLessThan(tl.handoffAt);
-      expect(tl.handoffAt).toBeLessThan(tl.endAt);
+      expect(Math.max(tl.macroAt, 0)).toBeLessThanOrEqual(tl.pullAt);
+      expect(tl.pullAt).toBeLessThan(tl.gatherAt);
+      expect(tl.focusAt).toBeLessThanOrEqual(tl.focusEnd);
+      expect(tl.gatherAt).toBeLessThan(tl.handoffAt);
+      expect(tl.handoffAt).toBeLessThan(tl.arriveAt);
+      expect(tl.arriveAt).toBeLessThan(tl.endAt);
+    }
+  });
+  it('대결 화면은 정지 0.3초 전부터, 막은 DOM이 다 올라오고 VS 링 비트 뒤에 내린다', () => {
+    for (const tl of [full, short]) {
+      expect(tl.arriveAt - tl.handoffAt).toBeCloseTo(0.3);
+      expect(tl.endAt - tl.handoffAt).toBeGreaterThan(HANDOFF_FADE + 0.3);
     }
   });
   it('건너뛰기는 2초 뒤', () => {
@@ -58,16 +81,13 @@ describe('launchPhase', () => {
   it('첫 방문 단계', () => {
     expect(launchPhase(0.2, full)).toBe('cover');
     expect(launchPhase(1, full)).toBe('macro');
-    expect(launchPhase(5, full)).toBe('pull');
-    expect(launchPhase(9, full)).toBe('wall');
-    expect(launchPhase(13, full)).toBe('still');
-    expect(launchPhase(13.6, full)).toBe('handoff');
-    expect(launchPhase(14.2, full)).toBe('done');
+    expect(launchPhase(5, full)).toBe('travel');
+    expect(launchPhase(10.6, full)).toBe('handoff');
+    expect(launchPhase(12.1, full)).toBe('done');
   });
-  it('짧은 판은 매크로·물러남이 없다', () => {
-    expect(launchPhase(0.1, short)).toBe('cover');
-    expect(launchPhase(0.5, short)).toBe('wall');
-    expect(launchPhase(2.2, short)).toBe('still');
+  it('짧은 판은 매크로 없이 바로 이동', () => {
+    expect(launchPhase(0, short)).toBe('travel');
+    expect(launchPhase(1.6, short)).toBe('handoff');
   });
 });
 
@@ -83,6 +103,21 @@ describe('곡선', () => {
     expect(smootherstep(-1)).toBe(0);
     expect(smootherstep(0.5)).toBeCloseTo(0.5);
     expect(smootherstep(2)).toBe(1);
+  });
+  it('glide: 양 끝 0·1, 끝 구간이 smootherstep보다 느리게 내려앉는다', () => {
+    expect(glide(-1)).toBe(0);
+    expect(glide(2)).toBe(1);
+    // 마지막 10%에서 남은 거리가 더 크다(더 길게 내려앉음)
+    expect(1 - glide(0.9)).toBeLessThan(1 - smootherstep(0.9) + 0.02);
+    expect(glide(0.5)).toBeGreaterThan(smootherstep(0.5));
+    const v = (f: (x: number) => number) => (f(1) - f(0.97)) / 0.03;
+    expect(v(glide)).toBeLessThan(0.05);
+  });
+  it('beatLevel: 켜지면 꺼지지 않는다, 없는 비트는 0', () => {
+    expect(beatLevel(0, full, 0)).toBe(0);
+    expect(beatLevel(full.beats[0] + 0.25, full, 0)).toBeCloseTo(0.5);
+    expect(beatLevel(9, full, 0)).toBe(1);
+    expect(beatLevel(9, short, 0)).toBe(0);
   });
   it('bezier 양 끝과 가운데', () => {
     expect(bezier(0, 1, 2, 3, 0)).toBe(0);
@@ -107,9 +142,30 @@ describe('cardPlacement', () => {
   });
 });
 
-describe('pairColumns', () => {
-  it('오른쪽 끝에서 셋째·둘째 칸', () => {
-    expect(pairColumns(15)).toEqual([12, 13]);
-    expect(pairColumns(9)).toEqual([6, 7]);
+describe('pairLayout · pairCenter', () => {
+  const a = { left: 100, top: 200, width: 300, height: 400 };
+  const b = { left: 500, top: 200, width: 300, height: 400 };
+  it('카드 a 높이를 tileH로, 간격·크기는 같은 비율', () => {
+    const [ta, tb] = pairLayout(a, b, 2);
+    expect(ta.h).toBeCloseTo(2);
+    expect(ta.w).toBeCloseTo(1.5);
+    expect(ta.dx).toBeCloseTo(-1);
+    expect(tb.dx).toBeCloseTo(1);
+    expect(ta.dy).toBeCloseTo(0);
+  });
+  it('높이가 다르면 위아래로 비킨다', () => {
+    const [ta, tb] = pairLayout(a, { ...b, top: 100 }, 2);
+    expect(ta.dy).toBeCloseTo(-0.25);
+    expect(tb.dy).toBeCloseTo(0.25);
+  });
+  it('두 칸을 둘러싼 사각형', () => {
+    expect(pairCenter(a, b)).toEqual({ left: 100, top: 200, width: 700, height: 400 });
+  });
+});
+
+describe('pairColumn', () => {
+  it('가운데에서 오른쪽으로 각만큼(소수 칸)', () => {
+    expect(pairColumn(15, 1.25, 0)).toBe(7);
+    expect(pairColumn(15, 1.25, 0.25)).toBeCloseTo(10);
   });
 });

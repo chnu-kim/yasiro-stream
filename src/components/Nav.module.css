@@ -410,6 +410,13 @@
 :global(:root:has([data-ceremony][data-playing])) .nav:not(:focus-within) {
   opacity: 0;
   pointer-events: none;
+  /* 매크로(0.7초) 전에 다 사라진다(금 곡면 위 잔상) */
+  transition: opacity 0.35s ease;
+}
+
+/* 대결 화면이 올라오는 0.8초에 함께 */
+:global(:root:has(section[data-handoff])) .nav {
+  transition: opacity 0.8s ease;
 }
 
 /* 어워즈 전체(대결·결과·순위 포함): 바탕·점선 없이 무대 위에 얹힌 nav. 입장 화면은 위 규칙으로 무대 위에 고정해 띄운다 */
@@ -464,4 +471,11 @@
 :global(:root:has(section[data-launch]:not([data-handoff]))) .nav:not(:focus-within) {
   opacity: 0;
   pointer-events: none;
+  /* 매크로(0.7초) 전에 다 사라진다(금 곡면 위 잔상) */
+  transition: opacity 0.35s ease;
+}
+
+/* 대결 화면이 올라오는 0.8초에 함께 */
+:global(:root:has(section[data-handoff])) .nav {
+  transition: opacity 0.8s ease;
 }
