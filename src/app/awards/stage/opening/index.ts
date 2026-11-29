@@ -85,7 +85,7 @@ export const STATUE_ARC: Record<StatueId, StatuePlacement> = {
   spelunky: { pos: [13.6, 0, 0.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
 };
 
-const PEDESTAL_R: Record<StatueId, number> = { illaoi: 1.25, spelunky: 1.55, magnus: 2.15, steve: 1.05, eve: 0.95, marine: 1.35 };
+const PEDESTAL_R: Record<StatueId, number> = { illaoi: 1.25, spelunky: 1.55, magnus: 2.15, steve: 1.05, eve: 1.3, marine: 1.35 };
 /** 받침 위 석상 방향 보정(rad): 매그너스는 오토바이 옆모습이 3/4로 보이게 */
 const YAW: Partial<Record<StatueId, number>> = { magnus: 0.55, eve: -0.35, illaoi: 0.15, marine: -0.2 };
 
