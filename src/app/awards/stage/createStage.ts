@@ -32,6 +32,7 @@ import {
   pairLayout,
   poolFalloff,
   smootherstep as smoother,
+  glide,
   travelKnots,
   span,
   type LaunchKind,
@@ -302,6 +303,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   );
   floorTint.rotation.x = -Math.PI / 2;
   floorTint.position.y = 0.002;
+  floorTint.receiveShadow = true;
   scene.add(floorTint);
 
   // ── 단상: 검은 대리석 계단(단마다 앞 모서리 금선) ──
@@ -312,6 +314,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const w = 18 - i * 1.35;
     const d = 11 - i * 0.95;
     const step = new THREE.Mesh(track(new THREE.BoxGeometry(w, stepH, d)), marble);
+    step.receiveShadow = true;
     step.position.set(0, stepH * (i + 0.5), -0.4 + i * 0.05);
     scene.add(step);
     const front = step.position.z + d / 2;
@@ -709,48 +712,139 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   let smoothReady = false;
   const audienceAim = new THREE.Vector3(0, 0.3, 26);
 
-  // ── 출발 연출 C안 v2(카메라 여행, lib/awards/launch): 매크로 → 물러나며 옆으로 흘러 벽 → 두 칸 → 대결 화면 ──
-  //    2D 덧칠 없이 무대 안의 카메라·조명·재질만 움직인다(사용자 결정 11-29: "그래픽 효과보다 진짜 무대 속 카메라").
-  //    v2(비평 v1): 매크로는 어둠에서 실제 띠 조명(RectAreaLight)이 하나씩 켜져 금속 결 위에 가는 반사선을 세우고,
-  //    두 칸은 벽 안에 처음부터 카드 간격으로 서 있어 카메라가 그 앞에 멈춘다(물체를 끌어내지 않는다). 두 칸 빛은 실제 스포트라이트
+  // ── 출발 3차 D3-02 '무대 뒤 문이 열린다'(거친 시안): 트로피 뒤 어둠은 높이 14m 청동 문이었다.
+  //    문틈 빛 → 문이 안쪽으로 열리며 빛 쐐기와 트로피의 긴 그림자 → 문틀 안 밝은 전당(상아 바닥, 기둥 열, 끝 받침 위 두 판)
+  //    → 짧은 돌리 한 번으로 문턱을 넘어 두 판 정면 → DOM 대결 화면 인계. 2D 덧칠 없이 실제 3D 물체·조명·그림자·노출만 쓴다 ──
   const headMeshes: THREE.Mesh[] = [];
-  /** 머리(꿀붕이) 재질과 원래 거칠기. 매크로 동안만 매끈하게(반사선이 서게) */
+  /** 머리(꿀붕이) 재질과 원래 거칠기(gltf 읽기에서 채운다) */
   let headMat: { mat: THREE.MeshStandardMaterial; rough: number } | null = null;
   const UP = new THREE.Vector3(0, 1, 0);
-  /** 벽 전체 각(layoutWall과 같은 값) */
-  const WALL_SPAN = 1.25;
-  /** 첫 판 자리: 벽 가운데에서 오른쪽으로(rad). 도착 화면 오른쪽에 세트 끝이 걸리지 않고, 가는 길이 링 바깥으로 지난다 */
-  const PAIR_ANGLE = 0.36;
-  const ROW1_Y = 2.2 + 3.05;
-  // 매크로 띠 조명 3줄(실제 광원. 금속에 가는 반사선, 길게 놓아 끝이 화면에 안 보이게) + 넓고 어두운 조명판 1(곡면 전체의 낮은 결).
-  // 처음부터 0으로 넣어 둔다(광원 수가 바뀌면 재질을 다시 컴파일한다)
-  RectAreaLightUniformsLib.init();
-  const strips = [0, 1, 2, 3].map(() => {
-    const r = new THREE.RectAreaLight(0xfff1dc, 0, 0.05, 1.4);
-    r.position.set(0, -60, 0);
-    scene.add(r);
-    return r;
-  });
-  // 두 칸을 비추는 좁은 스포트라이트 둘. 칸 둘레 틈·금 테·뒤판에 빛 웅덩이가 번진다
-  const pairSpots = [0, 1].map(() => {
-    const s = new THREE.SpotLight(0xfff0cf, 0, 30, 0.2, 0.85, 1.2);
-    scene.add(s, s.target);
-    return s;
-  });
-  // 두 칸 뒤판: 벽 칸 뒤 어두운 천. 실내광은 받지 않고(irradiance 0) 스포트라이트만 받아 웅덩이만 보인다. 출발 밖에서는 검정
-  const backingMat = track(new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.92, metalness: 0, envMapIntensity: 0, side: THREE.BackSide }));
-  backingMat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', 'irradiance = vec3(0.0);\n#include <lights_fragment_end>');
-  };
-  backingMat.customProgramCacheKey = () => 'launch-backing';
-  const backingOn = new THREE.Color(0x3a3128);
+  const DOOR_Z = -9;
+  /** 문 열림 반폭(문짝 하나 폭) */
+  const DOOR_HALF = 6;
+  const DOOR_H = 14;
+  const HALL_END = -42;
+  const HALL_HALF = 8;
+  const PLATE_Z = -34;
+  /** 끝 받침 위 두 판의 높이(월드). 대결 카드 자리에 맞추는 카메라 거리가 여기서 나온다 */
+  const PLATE_H = 4.2;
+  const PEDESTAL_H = 1.2;
+
+  // 그림자: 전당 안에서 문 쪽으로 비추는 해(방향광) 하나만 그림자를 만든다. 출발 중에만 그림자 지도를 다시 그린다
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  // 광원은 처음부터 장면에 둔다(광원 수가 바뀌면 모든 재질을 다시 컴파일해 클릭 뒤 멈춘다)
+  const sun = new THREE.DirectionalLight(0xffe4bd, 0);
+  sun.target.position.set(0, 0, -6);
+  sun.position.copy(sun.target.position).addScaledVector(new THREE.Vector3(-0.06, 0.56, -0.83).normalize(), 44);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(compact ? 1024 : 2048, compact ? 1024 : 2048);
   {
-    const geo = track(new THREE.CylinderGeometry(wallR + 0.08, wallR + 0.08, 9, 48, 1, true, Math.PI - PAIR_ANGLE - 0.32, 0.64));
-    const backing = new THREE.Mesh(geo, backingMat);
-    backing.position.set(0, ROW1_Y, 0);
-    wall.add(backing);
+    const c = sun.shadow.camera;
+    c.left = -22;
+    c.right = 22;
+    c.top = 26;
+    c.bottom = -26;
+    c.near = 1;
+    c.far = 100;
+    c.updateProjectionMatrix();
   }
-  // 첫 판 두 칸: 포스터(그림 칸 모양 그대로, 둥근 모서리) + 뒤 얇은 금 상자(옆면 테). 포스터는 거의 매끈한 유전체라 다가갈 때 반사가 흐르고,
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+  /** 전당 안 보조광(기둥 앞면·판이 실루엣만 되지 않게) */
+  const hallFill = new THREE.PointLight(0xffe8c8, 0, 46, 1.1);
+  hallFill.position.set(0, 10, -15);
+  scene.add(hallFill);
+
+  const launchSet = new THREE.Group();
+  launchSet.visible = false;
+  scene.add(launchSet);
+  const bronze = track(new THREE.MeshStandardMaterial({ color: 0x6a4623, metalness: 0.85, roughness: 0.36 }));
+  const bronzeDark = track(new THREE.MeshStandardMaterial({ color: 0x2e1f12, metalness: 0.75, roughness: 0.45 }));
+  const frontStone = track(new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.9, metalness: 0 }));
+  const ivory = track(new THREE.MeshStandardMaterial({ color: 0xe6d9bf, roughness: 0.38, metalness: 0 }));
+  const ivoryWall = track(new THREE.MeshStandardMaterial({ color: 0xcdbd9f, roughness: 0.7, metalness: 0 }));
+  const ivoryCol = track(new THREE.MeshStandardMaterial({ color: 0xf2e8d4, roughness: 0.28, metalness: 0.04 }));
+  /** 전당 끝 벽(빛나는 상아 면: 문틈으로 처음 보이는 빛) */
+  const hallGlow = track(new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }));
+  const hallGlowOn = new THREE.Color(1.0, 0.9, 0.74);
+  const addBox = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = launchSet) => {
+    const m = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, d)), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  // 앞 벽(트로피 뒤 어둠의 정체): 문 구멍만 남긴 검은 돌 벽
+  {
+    const sideW = 40;
+    const ox = DOOR_HALF + 0.6;
+    addBox(sideW, 32, 1, frontStone, -(ox + sideW / 2), 16, DOOR_Z - 0.5);
+    addBox(sideW, 32, 1, frontStone, ox + sideW / 2, 16, DOOR_Z - 0.5);
+    addBox(ox * 2, 32 - DOOR_H - 0.6, 1, frontStone, 0, (32 + DOOR_H + 0.6) / 2, DOOR_Z - 0.5);
+    // 청동 문틀
+    for (const s of [-1, 1]) addBox(0.6, DOOR_H + 0.6, 1.3, bronzeDark, s * (DOOR_HALF + 0.3), (DOOR_H + 0.6) / 2, DOOR_Z - 0.45);
+    addBox(DOOR_HALF * 2 + 1.2, 0.6, 1.3, bronzeDark, 0, DOOR_H + 0.3, DOOR_Z - 0.45);
+  }
+  // 청동 문짝 둘: 바깥 경첩(x = ±DOOR_HALF)을 축으로 전당 안쪽으로 열린다. 닫혀도 가운데 0.12 틈(문틈 빛)
+  const LEAF_T = 0.5;
+  const leaves = [-1, 1].map((s) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * DOOR_HALF, 0, DOOR_Z - 0.35);
+    launchSet.add(pivot);
+    const w = DOOR_HALF - 0.06;
+    const cx = -s * (w / 2);
+    addBox(w, DOOR_H, LEAF_T, bronze, cx, DOOR_H / 2, 0, pivot);
+    // 돋을새김 판 셋과 가운데 세로 띠(청동 문으로 읽히게)
+    for (const y of [2.4, 6.9, 11.4]) addBox(w - 1.1, 3.6, 0.16, bronzeDark, cx, y, LEAF_T / 2 + 0.06, pivot);
+    for (const y of [2.4, 6.9, 11.4]) addBox(w - 1.7, 3.0, 0.12, bronze, cx, y, LEAF_T / 2 + 0.16, pivot);
+    addBox(0.3, DOOR_H, 0.22, bronzeDark, -s * (w - 0.15), DOOR_H / 2, LEAF_T / 2 + 0.05, pivot);
+    // 고리 손잡이
+    const ring = new THREE.Mesh(track(new THREE.TorusGeometry(0.42, 0.07, 10, 32)), bronzeDark);
+    ring.position.set(-s * (w - 1.0), 5.2, LEAF_T / 2 + 0.2);
+    ring.castShadow = true;
+    pivot.add(ring);
+    return { pivot, s };
+  });
+  // 전당: 상아 바닥·옆벽, 끝 벽은 빛나는 면, 기둥 7 × 2(기둥마다 대진 작은 판이 정면을 본다), 끝 받침
+  {
+    const len = DOOR_Z - 0.6 - HALL_END;
+    const zc = (DOOR_Z - 0.6 + HALL_END) / 2;
+    addBox(HALL_HALF * 2, 0.1, len, ivory, 0, -0.04, zc);
+    for (const s of [-1, 1]) addBox(0.6, 18, len, ivoryWall, s * (HALL_HALF + 0.3), 9, zc);
+    const end = new THREE.Mesh(track(new THREE.PlaneGeometry(HALL_HALF * 2 + 1, 20)), hallGlow);
+    end.position.set(0, 10, HALL_END + 0.05);
+    launchSet.add(end);
+  }
+  const COL_Z = [0, 1, 2, 3, 4, 5, 6].map((i) => -12.6 - i * 3.3);
+  const colGeo = track(new THREE.CylinderGeometry(0.48, 0.52, 13, 28));
+  const posterGeo = track(new THREE.PlaneGeometry(1.5, 2.0));
+  const hallPosters: { mat: THREE.MeshBasicMaterial }[] = [];
+  for (const s of [-1, 1]) {
+    for (const z of COL_Z) {
+      const col = new THREE.Mesh(colGeo, ivoryCol);
+      col.position.set(s * 5, 6.5 + 0.3, z);
+      col.castShadow = true;
+      col.receiveShadow = true;
+      launchSet.add(col);
+      addBox(1.5, 0.6, 1.5, ivoryCol, s * 5, 0.3, z);
+      addBox(1.4, 0.5, 1.4, ivoryCol, s * 5, 13.4, z);
+      // 작은 판: 금 액자 + 포스터(빛을 받지 않는 면, 전당 밝기에 맞춰 켠다)
+      addBox(1.66, 2.16, 0.08, goldEdge, s * 5, 4.4, z + 0.56);
+      const mat = track(new THREE.MeshBasicMaterial({ color: 0x000000, fog: true }));
+      const p = new THREE.Mesh(posterGeo, mat);
+      p.position.set(s * 5, 4.4, z + 0.61);
+      launchSet.add(p);
+      hallPosters.push({ mat });
+    }
+  }
+  const pedestal = addBox(1, PEDESTAL_H, 2.2, ivoryCol, 0, PEDESTAL_H / 2, PLATE_Z - 0.7);
+  const pedestalTrim = addBox(1, 0.08, 2.3, goldEdge, 0, PEDESTAL_H + 0.04, PLATE_Z - 0.7);
+
+  // 첫 판 두 칸: 포스터(그림 칸 모양 그대로, 둥근 모서리) + 뒤 얇은 금 상자(옆면 테).
   // 도착 즈음 반사를 끄고 톤매핑 역변환(uExact)으로 대결 카드(DOM)와 같은 색이 된다(후처리 OutputPass의 ACES를 되돌림)
   const pairGeo = track(new THREE.PlaneGeometry(1, 1));
   const boxGeo = track(new THREE.BoxGeometry(1, 1, 1));
@@ -759,7 +853,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       uPoster: { value: null as THREE.Texture | null },
       uHas: { value: 0 },
       uXf: { value: new THREE.Vector4(1, 1, 0, 0) },
-      uSat: { value: BRIGHTNESS.wallSat },
+      uSat: { value: 1 },
       uLevel: { value: 0 },
       uLift: { value: 1 },
       uExact: { value: 0 },
@@ -817,7 +911,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
               '}',
               'float pl = dot(pc, vec3(0.299, 0.587, 0.114));',
               'pc = mix(vec3(pl) * vec3(1.0, 0.94, 0.84), pc, uSat);',
-              // 대결 카드 .art::after(위 옅은 빛, 아래 어둠)를 같은 값으로(sRGB에서 섞는다). 도착 때만(uExact)
               'vec3 ps = pow(max(pc * mix(1.0, plift, uExact), 0.0), vec3(1.0 / 2.2));',
               'float pyy = 1.0 - vPairUv.y;',
               'float pa1 = 0.04 * (1.0 - smoothstep(0.0, 0.32, pyy));',
@@ -835,10 +928,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     mat.customProgramCacheKey = () => 'launch-pair';
     const mesh = new THREE.Mesh(pairGeo, mat);
     const box = new THREE.Mesh(boxGeo, goldEdge);
-    // 처음부터 장면에 둔다(예열 compileAsync가 셰이더를 미리 만든다). 출발 전에는 바닥 아래
+    box.castShadow = true;
     mesh.position.set(0, -30, 0);
     box.position.set(0, -30, 0);
-    wall.add(mesh, box);
+    launchSet.add(mesh, box);
     return { mesh, box, u, photo: false, lift: HERO_LIFT_FALLBACK, img: null as { width?: number; height?: number } | null, ar: 0 };
   });
   // 벽 피사계 심도: 빛줄기·안개·금가루처럼 깊이를 쓰지 않는 반투명 물체는 깊이 그림에서 뺀다(안개 막의 깊이가 링·벽 초점을 흐트렸다)
@@ -864,8 +957,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   interface Arrive {
     pos: THREE.Vector3;
     look: THREE.Vector3;
-    n: THREE.Vector3;
-    right: THREE.Vector3;
     slot: THREE.Vector3;
     quat: THREE.Quaternion;
   }
@@ -878,147 +969,47 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     lt: number;
     pairAt: number | null;
     from: { pos: THREE.Vector3; look: THREE.Vector3 };
-    macro: Macro | null;
-    macroEnd: { pos: THREE.Vector3; look: THREE.Vector3 } | null;
-    /** 두 칸 자리가 정해졌다(카드 rect를 읽은 뒤) */
     slot: THREE.Vector3 | null;
-    /** 두 칸 가운데 벽 칸 위치(소수 칸)와 비울 반폭(칸) */
     col: number;
     hideCols: number;
     arrive: Arrive | null;
     phase: LaunchPhase | null;
     rotY: number;
-    /** 첫 판 두 게임의 벽 번호(벽의 다른 자리에 또 나오지 않게) */
+    /** 첫 판 두 게임의 벽 번호(전당 기둥 판에 또 나오지 않게) */
     banned: number[];
-  }
-  interface Macro {
-    /** 표면 점·바깥 방향·수평 접선, 머리 가운데와 그 점까지 반지름 */
-    p: THREE.Vector3;
-    n: THREE.Vector3;
-    t: THREE.Vector3;
-    head: THREE.Vector3;
-    r: number;
-    /** 카메라 굴림(rad). 세로 화면은 곡면 경계가 대각선으로 지나가게 크게 */
-    roll: number;
+    /** 기둥 판에 그림을 넣은 때의 banned 길이(-1 = 아직) */
+    postersFor: number;
   }
   let L: Launch | null = null;
   const lPos = new THREE.Vector3();
   const lLook = new THREE.Vector3();
-  const afRay = new THREE.Raycaster();
-  const afCenter = new THREE.Vector2(0, 0);
-  /** 매크로 심도(BokehPass aperture). 물러남이 이 값에서 이어 받는다 */
-  const MACRO_APERTURE = 0.006;
-  /** 매크로 동안 머리 거칠기(매끈하게: 반사선이 가늘게 선다). 0.2로 거칠게 하면 반사가 뿌연 얼룩이 됐다(v4 시험) */
-  const MACRO_ROUGH = 0.09;
   const mTmp = new THREE.Matrix4();
-  const v2Tmp = new THREE.Vector2();
+  const floorBase = new THREE.Color(0x0a0807);
+  const floorLit = new THREE.Color(0x3d3126);
+  const marbleBase = marble.color.clone();
+  const marbleLit = new THREE.Color(0x2c241b);
+  const floorMat = floorTint.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
 
-  /** 벽이 밝아지는 배율: 트로피가 화면을 떠나기 전에 먼저 올린다(초점 밝기가 떨어지지 않게) */
-  function launchWallGain(l: Launch): number {
-    const k = l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 0.6)) : smoother(span(l.lt, 0, 0.6));
-    return 1 + 2.4 * k;
-  }
-  /** 벽 포스터가 색을 되찾는 진행(0~1). 회색 필터가 아니라 어두운 방: 색은 그대로 두고 빛만 낮다 */
-  function launchColor(l: Launch): number {
-    return l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 1.2)) : smoother(span(l.lt, 0, 0.6));
-  }
-  /** 두 칸에 빛이 모이는 진행(0~1). 정지 때 다 모인다 */
-  function launchGather(l: Launch): number {
-    return smoother(span(l.lt, l.tl.gatherAt, l.tl.poolAt + 0.3));
-  }
+  // 비트(연출 시각, 초). lib/awards/launch LAUNCH_TIMELINES의 pullAt(대기)·arriveAt·handoffAt와 맞물린다
+  const D = {
+    /** 객석 조명이 내려가는 끝 */
+    houseEnd: 0.6,
+    /** 문틈 빛(전당 빛이 켜짐) */
+    slitAt: 0.3,
+    slitEnd: 1.0,
+    /** 문이 열리기 시작 → 다 열림 */
+    openAt: 1.0,
+    openEnd: 3.5,
+    /** 노출·안개가 전당 쪽으로 */
+    exposeAt: 2.2,
+    exposeEnd: 3.6,
+    /** 돌리 시작(문턱을 넘는다) */
+    dollyAt: 3.6,
+  };
+  /** 문 열림(0~1) */
+  const doorOpen = (lt: number) => smoother(span(lt, D.openAt, D.openEnd));
 
-  /** 트로피 머리(꿀붕이) 표면의 한 점·바깥 방향·수평 접선. 볼 정면이 아니라 스카프 쪽 굴곡(오목한 어둠과 밝은 테가 함께 보이게) */
-  function computeMacro(): Macro {
-    const box = new THREE.Box3();
-    for (const m of headMeshes) box.expandByObject(m);
-    const c = box.isEmpty() ? new THREE.Vector3(0, STAGE_TOP + trophySize.h * 0.88, 0) : box.getCenter(new THREE.Vector3());
-    const size = box.isEmpty() ? 1.6 : box.getSize(new THREE.Vector3()).length();
-    const portrait = fovScale > 1;
-    // 정수리 앞 오른쪽의 매끈한 둥근 면(스카프 홈은 화면 대부분이 그늘이었다)
-    const dir = (portrait ? new THREE.Vector3(0.45, 0.5, 0.74) : new THREE.Vector3(0.5, 0.42, 0.76)).normalize();
-    const rc = new THREE.Raycaster(c.clone().addScaledVector(dir, size * 2), dir.clone().negate());
-    const hit = headMeshes.length > 0 ? rc.intersectObjects(headMeshes, false)[0] : undefined;
-    const p = hit ? hit.point.clone() : c.clone().addScaledVector(dir, size * 0.3);
-    const n = p.clone().sub(c).normalize();
-    const t = new THREE.Vector3().crossVectors(UP, n).normalize();
-    return { p, n, t, head: c, r: Math.max(0.2, p.distanceTo(c)), roll: portrait ? 0.62 : 0.14 };
-  }
-
-  /** 매크로 카메라 높이(머리 반지름 배)와 경계 아래로 내려다보는 각. v3(0.16·7°)는 데스크톱에서 곡면이 화면 55%였다 */
-  const MACRO_HEIGHT = 0.13;
-  const MACRO_DIP_DEG = { wide: 20, portrait: 10 };
-  const mAxis = new THREE.Vector3();
-  const mV = new THREE.Vector3();
-  const mT = new THREE.Vector3();
-  const mN = new THREE.Vector3();
-  const mHit = new THREE.Vector3();
-  const mRay = new THREE.Raycaster();
-  /** 매크로 카메라(u: 매크로 시작 뒤 초). 표면에서 반지름의 0.16배 떠서, 곡면 경계가 화면 위 15%쯤에 걸리게 내려다본다
-   *  (화면 가운데 시선이 표면과 약 20°로 만난다). 머리 둘레를 아주 느리게 돌아 반사선이 화면을 1초에 1/4폭쯤 흐른다 */
-  function macroPoseAt(m: Macro, u0: number, out: THREE.Vector3, look: THREE.Vector3) {
-    const u = Math.min(Math.max(u0, 0), 9);
-    const h = m.r * MACRO_HEIGHT;
-    // 머리 둘레 회전축: 표면 점에서 위쪽(법선에 수직인 성분)
-    mAxis.copy(UP).addScaledVector(m.n, -m.n.dot(UP)).normalize();
-    const phi = -0.16 + u * 0.085;
-    mV.copy(m.p).sub(m.head).applyAxisAngle(mAxis, phi).normalize();
-    // 머리는 공이 아니라서 그 방향의 실제 표면을 쏴서 찾는다(반지름으로 놓으면 카메라가 머리 속에 들어가 검은 화면이 됐다)
-    mRay.set(mHit.copy(m.head).addScaledVector(mV, m.r * 3), mV.clone().negate());
-    const hit = headMeshes.length > 0 ? mRay.intersectObjects(headMeshes, false)[0] : undefined;
-    if (hit && hit.face) {
-      mHit.copy(hit.point);
-      mN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-      if (mN.dot(mV) < 0.2) mN.copy(mV);
-    } else {
-      mHit.copy(m.head).addScaledVector(mV, m.r);
-      mN.copy(mV);
-    }
-    mT.crossVectors(UP, mN).normalize();
-    out.copy(mHit).addScaledVector(mN, h).addScaledVector(mAxis, -u * m.r * 0.012);
-    const dip = Math.acos(m.r / (m.r + h));
-    const beta = dip + THREE.MathUtils.degToRad(fovScale > 1 ? MACRO_DIP_DEG.portrait : MACRO_DIP_DEG.wide);
-    look.copy(out).addScaledVector(mT, Math.cos(beta)).addScaledVector(mN, -Math.sin(beta));
-  }
-  /** 매크로 카메라 자세(굴림 포함)를 카메라에 바로 놓는다 */
-  function setMacroCamera(m: Macro, u: number) {
-    macroPoseAt(m, u, lPos, lLook);
-    camera.position.copy(lPos);
-    camera.lookAt(lLook);
-    camera.rotateZ(m.roll);
-    camera.updateMatrixWorld();
-  }
-
-  /** 띠 조명 하나를 그 시각 카메라에서 화면 한 점(ndc)에 반사선이 서도록 놓는다(표면 법선으로 시선을 반사한 쪽).
-   *  ndc[1] > 1이면 x = ndc[0] 세로줄을 위에서 내려오며 처음 닿는 곳(곡면 경계, 테) */
-  function placeStrip(l: Launch, k: number, u: number, ndc: [number, number], dist: number, size: [number, number] = [0.03, 24]) {
-    const m = l.macro!;
-    setMacroCamera(m, u);
-    const s = strips[k];
-    let hit: THREE.Intersection | undefined;
-    if (ndc[1] > 1) {
-      for (let y = 0.98; y > -0.95 && !hit; y -= 0.02) {
-        afRay.setFromCamera(v2Tmp.set(ndc[0], y), camera);
-        hit = afRay.intersectObjects(headMeshes, false)[0];
-      }
-    } else {
-      afRay.setFromCamera(v2Tmp.set(ndc[0], ndc[1]), camera);
-      hit = afRay.intersectObjects(headMeshes, false)[0];
-    }
-    if (!hit || !hit.face) {
-      s.position.set(0, -60, 0);
-      return;
-    }
-    const nrm = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    const r = afRay.ray.direction.clone().reflect(nrm);
-    s.position.copy(hit.point).addScaledVector(r, dist * m.r);
-    // 긴 변은 화면 세로(카메라 위 방향)에 맞춘다: 반사선이 옆으로 흐르며 세로줄로 선다
-    s.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    s.lookAt(hit.point);
-    s.width = size[0] * m.r;
-    s.height = size[1] * m.r;
-  }
-
-  /** 두 칸 자리·도착 자리: 대결 카드 rect(px)에서 벽 안 두 칸 배치와 카메라 자세를 푼다(lib/awards/launch pairLayout·cardPlacement) */
+  /** 두 칸 자리·도착 자리: 대결 카드 rect(px)에서 끝 받침 위 두 판 배치와 카메라 자세를 푼다(lib/awards/launch pairLayout·cardPlacement) */
   function computeArrive(l: Launch) {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
@@ -1029,97 +1020,58 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       a: { left: w / 2 - 38 - rectW, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
       b: { left: w / 2 + 38, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
     };
-    const tiles = pairLayout(rects.a, rects.b, TILE_H);
-    const a = PAIR_ANGLE;
-    const slot = new THREE.Vector3(Math.sin(a) * wallR, ROW1_Y, -Math.cos(a) * wallR);
-    const n = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
-    const right = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-    const colW = (wallR * WALL_SPAN) / wallCols;
-    l.col = pairColumn(wallCols, WALL_SPAN, a);
-    l.hideCols = Math.max(...tiles.map((t) => Math.abs(t.dx) + t.w / 2)) / colW + 0.5;
+    const tiles = pairLayout(rects.a, rects.b, PLATE_H);
+    // 두 판 아랫변이 받침 위에 서게: 가운데 높이를 받침 높이에서 역산
+    const lowest = Math.max(...tiles.map((t) => t.h / 2 - t.dy));
+    const slot = new THREE.Vector3(0, PEDESTAL_H + 0.1 + lowest, PLATE_Z);
+    const n = new THREE.Vector3(0, 0, 1);
+    const right = new THREE.Vector3(1, 0, 0);
+    const span2 = Math.max(...tiles.map((t) => Math.abs(t.dx) + t.w / 2));
+    pedestal.scale.x = span2 * 2 + 1.4;
+    pedestalTrim.scale.x = span2 * 2 + 1.5;
     tiles.forEach((t, k) => {
       const s = pairSlots[k];
       const r = k === 0 ? rects.a : rects.b;
       s.mesh.position.copy(slot).addScaledVector(right, t.dx).addScaledVector(UP, t.dy).addScaledVector(n, 0.03);
-      s.mesh.rotation.set(0, -a, 0);
+      s.mesh.rotation.set(0, 0, 0);
       s.mesh.scale.set(t.w, t.h, 1);
-      s.box.position.copy(slot).addScaledVector(right, t.dx).addScaledVector(UP, t.dy).addScaledVector(n, -0.01);
-      s.box.rotation.set(0, -a, 0);
-      s.box.scale.set(t.w - 0.04, t.h - 0.04, 0.07);
+      s.box.position.copy(slot).addScaledVector(right, t.dx).addScaledVector(UP, t.dy).addScaledVector(n, -0.04);
+      s.box.rotation.set(0, 0, 0);
+      s.box.scale.set(t.w + 0.08, t.h + 0.08, 0.12);
       s.u.uRound.value.set(4 / r.width, 4 / r.height);
-      // 카드 모양에 맞춰 그림 자르기(object-fit: cover와 같게). 현장 사진은 3:4 칸 가운데 16:9 띠(바탕판은 카드와 같은 색)
       const ar = r.width / r.height;
       if (s.img !== null && Math.abs(ar - s.ar) > 0.002) {
         s.ar = ar;
-        // 현장 사진은 대결 카드(AwardArt .artShot)와 같은 자르기: 16:9 틀에 cover(위아래 검은 띠만 잘린다)
         const c = coverCrop(s.img.width ?? 0, s.img.height ?? 0, s.photo ? PHOTO_ASPECT : ar);
         s.u.uXf.value.set(c.repeatX, c.repeatY, c.offsetX, c.offsetY);
         const band = s.photo ? Math.min(1, ar / PHOTO_ASPECT) : 1;
         s.u.uBand.value.set(0.5 - band / 2, 0.5 + band / 2);
       }
-      // 스포트라이트: 칸 위 높고 깊은 자리에서 내려 비춘다(정면 가까이 두면 매끈한 포스터 위쪽에 하얀 정반사 띠가 섰다, v2 모바일)
-      const target = slot.clone().addScaledVector(right, t.dx).addScaledVector(UP, t.dy).add(wall.position);
-      pairSpots[k].position.copy(target).addScaledVector(n, 5.5).addScaledVector(UP, 7.5).addScaledVector(right, t.dx * 0.4);
-      pairSpots[k].target.position.copy(target).addScaledVector(UP, -0.25);
-      pairSpots[k].angle = Math.atan((Math.max(t.w, t.h) * 0.72) / 9.3);
     });
     // 카메라: 카드 a가 그 자리(px)에 꼭 맞는 거리·비킴(정면, 수평)
     const fov = FOV_WIDE * fovScale;
-    const pa = cardPlacement(rects.a, { width: w, height: h }, fov, TILE_H);
-    const ta = slot.clone().addScaledVector(right, tiles[0].dx).addScaledVector(UP, tiles[0].dy).add(wall.position).addScaledVector(n, 0.03);
+    const pa = cardPlacement(rects.a, { width: w, height: h }, fov, PLATE_H);
+    const ta = slot.clone().addScaledVector(right, tiles[0].dx).addScaledVector(UP, tiles[0].dy).addScaledVector(n, 0.03);
     const pos = ta.addScaledVector(n, pa.distance).addScaledVector(right, -pa.right).addScaledVector(UP, -pa.up);
     const fwd = n.clone().negate();
     mTmp.lookAt(pos, pos.clone().add(fwd), UP);
     const quat = new THREE.Quaternion().setFromRotationMatrix(mTmp);
-    l.slot = slot.clone().add(wall.position);
-    l.arrive = { pos, look: pos.clone().addScaledVector(fwd, 10), n, right, slot: l.slot, quat };
+    l.slot = slot;
+    l.arrive = { pos, look: pos.clone().addScaledVector(fwd, 10), slot, quat };
   }
 
-  const six = () => [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
-  const posCurve = new THREE.CatmullRomCurve3(six(), false, 'centripetal');
-  const lookCurve = new THREE.CatmullRomCurve3(six(), false, 'centripetal');
-
-  /** 이동 경로 6점(lib/awards/launch travelKnots가 각 점에 닿는 시각을 정한다).
-   *  첫 방문: 매크로 끝 → 물러남 → 트로피 전체(넓은 화면, 트로피·링 오른쪽 바깥) → 거의 제자리에서 고개를 벽으로(트로피·링이 함께 화면 왼쪽 밖으로)
-   *  → 벽 앞 → 두 칸. 고개를 돌리는 동안 카메라가 거의 서 있어 가까운 트로피가 휙 쓸리지 않는다(v2 7.3~7.6초) */
-  function travelCurves(l: Launch, A: Arrive) {
+  /** 정점 자리: 트로피 실루엣과 문틀 속 두 판이 겹치지 않게 비스듬히(트로피는 왼쪽, 두 판은 가운데 문틀 속) */
+  const apexPos = new THREE.Vector3();
+  const apexLook = new THREE.Vector3();
+  const dollyCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], false, 'centripetal');
+  function setApex() {
     const portrait = fovScale > 1;
-    const P = posCurve.points;
-    const K = lookCurve.points;
-    const trophyMid = new THREE.Vector3(0, STAGE_TOP + trophySize.h * 0.55, 0);
-    const approach = A.pos.clone().addScaledVector(A.n, 4.5).addScaledVector(A.right, 1.6).addScaledVector(UP, 0.4);
-    const nearSlot = A.slot.clone().addScaledVector(A.right, -1.2);
-    if (l.kind === 'full' && l.macro !== null && l.macroEnd !== null) {
-      const m = l.macro;
-      const wide = portrait ? new THREE.Vector3(8.4, 7.0, 15.5) : new THREE.Vector3(10, 6.8, 12);
-      P[0].copy(l.macroEnd.pos);
-      P[1].copy(l.macroEnd.pos).addScaledVector(m.n, 1.7).addScaledVector(UP, 0.15).add(new THREE.Vector3(1.4, 0, 0.6));
-      P[2].copy(wide);
-      // 고개를 돌리는 동안: 앞으로 조금, 벽 쪽(오른쪽)으로 조금만
-      P[3].copy(wide).add(new THREE.Vector3(1.2, -0.3, -1.4));
-      P[4].copy(approach);
-      P[5].copy(A.pos);
-      K[0].copy(l.macroEnd.look);
-      K[1].copy(m.p);
-      K[2].copy(trophyMid).lerp(nearSlot, 0.15);
-      K[3].copy(nearSlot).addScaledVector(A.right, 1.2);
-      K[4].copy(nearSlot).lerp(A.look, 0.5);
-      K[5].copy(A.look);
+    if (portrait) {
+      apexPos.set(4.2, 5.6, 23);
+      apexLook.set(0.2, 5.6, -9);
     } else {
-      // 재방문: 지금 자리에서 오른쪽으로 비스듬히 물러나며 벽 쪽으로 고개를 고르게 돌린다
-      const f = l.from;
-      P[0].copy(f.pos);
-      P[1].copy(f.pos).lerp(new THREE.Vector3(6.5, 6.0, 15), 0.5);
-      P[2].copy(new THREE.Vector3(8.5, 6.2, 11));
-      P[3].copy(new THREE.Vector3(9.4, 6.0, 6));
-      P[4].copy(approach);
-      P[5].copy(A.pos);
-      K[0].copy(f.look);
-      K[1].copy(f.look).lerp(nearSlot, 0.3);
-      K[2].copy(f.look).lerp(nearSlot, 0.62);
-      K[3].copy(nearSlot);
-      K[4].copy(nearSlot).lerp(A.look, 0.5);
-      K[5].copy(A.look);
+      apexPos.set(5.5, 5.4, 15.5);
+      apexLook.set(-1.8, 5.6, -9);
     }
   }
 
@@ -1138,159 +1090,92 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     }
     trophy.rotation.y = l.rotY;
     if (lt < tl.arriveAt || l.arrive === null) computeArrive(l);
-    const portrait = fovScale > 1;
-    const full = l.kind === 'full';
+    const A = l.arrive!;
+    setApex();
+    launchSet.visible = true;
+    renderer.shadowMap.needsUpdate = true;
 
-    // 빛줄기·안개·금가루는 객석 조명과 함께 내려간다(빛은 금속 표면의 반사와 실제 조명이 맡는다)
-    // 매크로 컷 전에 다 꺼진다(v3는 컷 직후에도 빛줄기 잔상이 남아 보였다)
-    const away = phase === 'cover' ? 1 - smoother(span(lt, 0, tl.macroAt * 0.7)) : 0;
+    // 객석 조명이 내려간다. 빛줄기·안개·금가루·링·포스터 벽도 함께 물러난다(트로피 뒤는 문 벽이다)
+    const house = smoother(span(lt, 0, D.houseEnd));
+    const away = 1 - smoother(span(lt, 0, 0.5));
     for (const b of beams) (b.mat.uniforms.strength as { value: number }).value *= away;
     dustMat.opacity *= away;
     for (const m of hazeMats) (m.uniforms.level as { value: number }).value *= away;
-    const g = launchGather(l);
-    if (bloom) bloom.strength = BRIGHTNESS.bloomStrength * (1 - g);
+    wall.visible = lt < 0.55;
+    const kHouse = 1 - 0.9 * house;
+    for (const s of [key, poolSpot, pinSpot, back, fill, ...rims]) s.intensity *= kHouse;
+    edgeMat.color.multiplyScalar(1 - house);
+    haloMat.color.multiplyScalar(1 - house);
+    // 링은 색이 0이어도 검은 선으로 그려져 전당 위에 비쳤다: 다 꺼지면 숨긴다
+    halo.visible = house < 0.99;
+    scene.environmentIntensity *= 1 - 0.8 * house;
 
-    // 두 칸: 벽 밝기 → 색·카드 밝기, 스포트라이트·뒤판 웅덩이. 정지 1.8~1.0초 전에 반사를 끈다(DOM 카드와 같은 면, 위쪽 정반사 띠 없음)
-    const wallLevel = BRIGHTNESS.wallMax * 0.7 * launchWallGain(l);
-    pairSlots.forEach((s, k) => {
-      s.u.uLevel.value = wallLevel * (1 - g) + g;
-      s.u.uSat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * Math.max(g, launchColor(l));
-      s.u.uExact.value = g;
+    // 전당 빛: 문틈 빛(끝 벽·해·보조광이 켜짐) → 문이 열리며 쐐기·그림자
+    const slit = smoother(span(lt, D.slitAt, D.slitEnd));
+    const open = doorOpen(lt);
+    const expose = smoother(span(lt, D.exposeAt, D.exposeEnd));
+    // 도착 뒤에는 전당 빛을 낮춘다(대결 화면 글자가 그 위에 올라온다)
+    const after = 1 - 0.65 * smoother(span(lt, tl.arriveAt, tl.arriveAt + 1.0));
+    sun.intensity = 2.6 * slit * after;
+    hallFill.intensity = 22 * slit * (0.35 + 0.65 * open) * after;
+    hallGlow.color.copy(hallGlowOn).multiplyScalar(0.5 * slit * after);
+    for (const lf of leaves) lf.pivot.rotation.y = -lf.s * 1.78 * open;
+    // 바닥·단: 쐐기 빛이 읽히게 밝은 돌로(빛 밖은 그대로 어둡다)
+    floorMat.color.copy(floorBase).lerp(floorLit, slit);
+    marble.color.copy(marbleBase).lerp(marbleLit, slit);
+    renderer.toneMappingExposure = BRIGHTNESS.exposure + (1.08 - BRIGHTNESS.exposure) * expose;
+    (scene.fog as THREE.FogExp2).density = 0.012 - 0.006 * expose;
+    if (bloom) bloom.strength = (BRIGHTNESS.bloomStrength + 0.12 * slit) * (1 - smoother(span(lt, tl.arriveAt - 0.7, tl.arriveAt)));
+
+    // 기둥 판: 대진 게임(첫 판 둘은 빼고)
+    const n = items.length;
+    if (n > 0 && l.postersFor !== l.banned.length) {
+      l.postersFor = l.banned.length;
+      hallPosters.forEach((p, k) => {
+        const idx = avoidItems((k * 7 + 3) % n, l.banned, n);
+        const tex = idx >= 0 ? itemTex[idx] : null;
+        if ((tex === null) !== (p.mat.map === null)) p.mat.needsUpdate = true;
+        p.mat.map = tex;
+      });
+    }
+    for (const p of hallPosters) p.mat.color.setScalar((p.mat.map ? 0.95 : 0.1) * slit * (0.4 + 0.6 * open));
+
+    // 두 판: 전당 빛과 함께 켜지고, 도착 때 대결 카드와 같은 색
+    const exact = smoother(span(lt, tl.arriveAt - 0.5, tl.arriveAt));
+    pairSlots.forEach((s) => {
+      s.u.uLevel.value = slit * (0.55 + 0.45 * open) * (1 - exact) + exact;
+      s.u.uSat.value = 1;
+      s.u.uExact.value = exact;
       s.u.uLift.value = Math.pow(s.lift, 2.2);
-      s.u.uSpec.value = 1 - smoother(span(lt, tl.arriveAt - 1.8, tl.arriveAt - 1.0));
-      pairSpots[k].intensity = 70 * g;
+      s.u.uExposure.value = renderer.toneMappingExposure;
+      s.u.uSpec.value = 1 - smoother(span(lt, tl.arriveAt - 1.0, tl.arriveAt - 0.3));
     });
-    backingMat.color.copy(backingOn).multiplyScalar(g);
 
-    if (phase === 'cover') {
-      bokeh.enabled = false;
-      // 객석 조명이 내려간다(공연 시작 전 암전). 장면은 그대로
-      const k = 1 - 0.85 * span(lt, 0, tl.macroAt);
-      for (const s of [key, poolSpot, pinSpot, back, fill, ...rims]) s.intensity *= k;
-      edgeMat.color.multiplyScalar(k);
-      haloMat.color.multiplyScalar(k);
-      scene.environmentIntensity *= k;
-      return false;
-    }
-    let aperture = 0;
-    let focus = 10;
-    let maxblur = 0.008;
-    /** 직접 조명·환경 반사·링 배율 */
-    let lightK = 1;
-    let envK = 1;
-    let ringK = 1;
-    let roll = 0;
-    let near = 0.1;
-    for (const s of strips) s.intensity = 0;
-    if (phase === 'macro' || (full && l.macro !== null && lt < tl.pullAt + 2.2)) {
-      if (l.macro === null) {
-        l.macro = computeMacro();
-        // 비트별 반사선 자리(그 비트 시각의 카메라에서 본 화면 위치): 테(곡면 경계) → 반사선 1 → 반사선 2
-        const lift = portrait ? 0.15 : 0;
-        placeStrip(l, 2, tl.beats[0] - tl.macroAt + 0.3, [0.1 + lift, 2], 2.2);
-        placeStrip(l, 0, tl.beats[1] - tl.macroAt + 0.3, [0.05, 0.25 + lift], 2.0);
-        placeStrip(l, 1, tl.beats[2] - tl.macroAt + 0.3, [-0.12, -0.35 + lift], 2.0);
-        // 넓고 어두운 조명판 하나: 곡면 전체에 낮은 금빛 결(형태가 읽히게). 반사선보다 훨씬 약하다
-        placeStrip(l, 3, tl.beats[0] - tl.macroAt, [-0.45, -0.1 + lift], 5, [4, 10]);
-      }
-      const m = l.macro;
-      // 빛 예산은 lib/awards/launch macroLevels(어두운 광택 금: 깊은 그늘 + 가는 반사선, 오르기만)
-      const mk = macroLevels(l.raw, tl);
-      const out = phase === 'macro' ? 0 : smoother(span(lt, tl.pullAt, tl.pullAt + 1.4));
-      const SL = MACRO_LIGHT.strip;
-      // 반사선은 위 조명이 다 오를 때까지 천천히 물러난다(물러나는 첫 순간 화면이 한 번 꺼졌다 켜지지 않게)
-      const keep = 1 - smoother(span(lt, tl.pullAt, tl.pullAt + 2.0));
-      strips[2].intensity = SL * mk.rim * keep;
-      strips[0].intensity = SL * mk.line1 * keep;
-      strips[1].intensity = SL * mk.line2 * keep;
-      strips[3].intensity = SL * mk.sheen * keep;
-      goldKkul.roughness = 0.08 + 0.42 * out;
-      if (headMat) headMat.mat.roughness = MACRO_ROUGH + (headMat.rough - MACRO_ROUGH) * out;
-      goldKkul.clearcoat = 0.0001 + 0.6 * (1 - out);
-      grain.value = 0.035 * (1 - out);
-      tipLight.intensity = 0;
-      roll = m.roll * (1 - smoother(span(lt, tl.pullAt, tl.pullAt + 1.6)));
-      near = 0.01 + 0.09 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.2));
-      if (phase === 'macro') {
-        // 초점: 화면 가운데에 걸린 표면 띠만 또렷하게(실제 매크로 렌즈의 얕은 심도), 앞(아래)·뒤(경계)는 흐리게
-        setMacroCamera(m, l.raw - tl.macroAt);
-        afRay.setFromCamera(afCenter, camera);
-        const hit = afRay.intersectObjects(headMeshes, false)[0];
-        focus = hit ? hit.distance : lPos.distanceTo(m.p);
-        // 심도는 얕게만: 흐림이 가는 반사선을 넓은 빛 얼룩으로 번지게 했다(v3 2.5~5초 왼쪽 절반이 하얗게)
-        aperture = MACRO_APERTURE;
-        maxblur = 0.004;
-        // 어둠에서 윤곽 먼저: 위 조명은 끄고, 넷째 비트에 머리 뒤 역광만
-        lightK = 0;
-        // 환경 반사(어두운 방 + 길쭉한 조명판)가 비트마다 한 단씩: 곡면 전체에 금빛 결이 차오른다(내려가지 않는다)
-        envK = mk.env;
-        ringK = 0.04;
-      }
-      if (l.macroEnd === null && phase !== 'macro') l.macroEnd = { pos: lPos.clone(), look: lLook.clone() };
-    }
-    if (phase === 'macro') {
-      for (const s of [key, poolSpot, pinSpot, fill, ...rims]) s.intensity = 0;
-      back.intensity = 0;
-      tipLight.position.copy(l.macro!.head).addScaledVector(l.macro!.n, -1.6).addScaledVector(UP, 0.9);
-      tipLight.intensity = macroLevels(l.raw, tl).back;
-      edgeMat.color.multiplyScalar(0);
+    // 카메라: 0~3.6 정점 자리로 천천히 → 3.6~도착 돌리 한 번(문턱을 넘어 두 판 정면)
+    if (lt < D.dollyAt) {
+      const k = smoother(span(lt, 0, D.dollyAt));
+      lPos.lerpVectors(l.from.pos, apexPos, k);
+      lLook.lerpVectors(l.from.look, apexLook, k);
     } else {
-      const A = l.arrive!;
-      if (full && l.macroEnd === null) l.macroEnd = { pos: camera.position.clone(), look: lLook.clone() };
-      travelCurves(l, A);
-      const e = knotProgress(lt, travelKnots(tl, l.kind));
-      posCurve.getPoint(e, lPos);
-      lookCurve.getPoint(e, lLook);
-      // 무대 조명은 트로피 전체가 화면에 들어온 뒤(lightsAt)에 천천히 오른다(머리가 화면을 채운 채 밝아지지 않게)
-      const up = full ? smoother(span(lt, tl.lightsAt, tl.lightsAt + 2.2)) : 1;
-      if (full) {
-        // 매크로(위 조명 0)에서 이어 받는다: 물러나는 첫 순간 위 조명 반사가 한꺼번에 켜져 번쩍였다(v3 5.0초)
-        lightK = 0.03 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.4)) + 0.22 * up;
-        envK = 0.08 + 0.3 * up;
-        tipLight.intensity = MACRO_LIGHT.back * (1 - smoother(span(lt, tl.pullAt, tl.lightsAt + 1)));
-        // 초점: 트로피를 따라가다가 고개를 벽으로 돌리며 포스터로(가까운 트로피·링은 흐린 전경이 된다). 도착 때 심도 0
-        const head = l.macro?.head ?? trophyFocus;
-        const dHead = lPos.distanceTo(head);
-        const dSlot = lPos.distanceTo(A.slot);
-        const f = smoother(span(lt, tl.focusAt, tl.focusEnd));
-        focus = dHead * (1 - f) + dSlot * f;
-        aperture = MACRO_APERTURE * (1 - smoother(span(lt, tl.pullAt, tl.pullAt + 1.6))) + 0.004 * (1 - smoother(span(lt, tl.focusEnd + 0.8, tl.poolAt)));
-        maxblur = 0.006 + 0.004 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.6));
-      } else {
-        lightK = 0.5;
-        tipLight.intensity = 0;
-        grain.value = 0;
-      }
-      // 링: 트로피와 함께 화면을 나가는 동안 무대 조명과 함께 물러난다(혼자 남아 선으로 읽히지 않게)
-      ringK = full ? (0.04 + 0.56 * up) * (1 - 0.7 * smoother(span(lt, tl.lightsAt + 0.6, tl.focusEnd))) : 1 - 0.7 * smoother(span(lt, 0, 1.0));
-      // 모바일: 무대 앞 바닥에 둥근 빛 웅덩이가 화면 아래를 크게 차지했다 → 위 조명을 낮춘다
-      if (portrait) poolSpot.intensity *= 0.3;
-      // 두 칸에 조명이 모이면 트로피 쪽 조명은 물러난다(화면 밖)
-      if (g > 0) for (const s of [key, poolSpot, pinSpot, back, ...rims]) s.intensity *= 1 - 0.7 * g;
+      const P = dollyCurve.points;
+      P[0].copy(apexPos);
+      P[1].set(fovScale > 1 ? 2.6 : 3.0, 5.0, -1.5);
+      P[2].set(0.9, 4.4, DOOR_Z - 3);
+      P[3].copy(A.pos);
+      const e = glide(span(lt, D.dollyAt, tl.arriveAt));
+      dollyCurve.getPointAt(e, lPos);
+      lLook.lerpVectors(apexLook, A.look, smoother(span(lt, D.dollyAt, tl.arriveAt - 0.15)));
     }
-    if (lightK < 1) {
-      for (const s of [key, poolSpot, pinSpot, back, fill, ...rims]) s.intensity *= lightK;
-      edgeMat.color.multiplyScalar(lightK);
-    }
-    haloMat.color.multiplyScalar(ringK);
-    scene.environmentIntensity *= envK;
-    bokeh.enabled = aperture > 0.0002;
-    const u = bokeh.uniforms as Record<string, { value: number }>;
-    u.focus.value = focus;
-    u.aperture.value = aperture;
-    u.maxblur.value = maxblur;
-    if (Math.abs(camera.near - near) > 1e-4) {
-      camera.near = near;
+    bokeh.enabled = false;
+    if (Math.abs(camera.near - 0.1) > 1e-4) {
+      camera.near = 0.1;
       camera.updateProjectionMatrix();
     }
     camera.position.copy(lPos);
     if (lt >= tl.arriveAt) {
-      camera.position.copy(l.arrive!.pos);
-      camera.quaternion.copy(l.arrive!.quat);
-    } else {
-      camera.lookAt(lLook);
-      if (roll !== 0) camera.rotateZ(roll);
-    }
+      camera.position.copy(A.pos);
+      camera.quaternion.copy(A.quat);
+    } else camera.lookAt(lLook);
     smoothPos.copy(camera.position);
     smoothLook.copy(lLook);
     const fov = FOV_WIDE * fovScale;
@@ -1300,7 +1185,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     }
     return true;
   }
-  const trophyFocus = new THREE.Vector3(0, STAGE_TOP + 3.2, 0);
 
   function newLaunch(kind: LaunchKind, hooks: LaunchHooks): Launch {
     return {
@@ -1312,8 +1196,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       lt: 0,
       pairAt: null,
       from: { pos: camera.position.clone(), look: smoothLook.clone() },
-      macro: null,
-      macroEnd: null,
       slot: null,
       col: 0,
       hideCols: 0,
@@ -1321,6 +1203,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       phase: null,
       rotY: trophy.rotation.y,
       banned: [],
+      postersFor: -1,
     };
   }
   /** 출발 상태를 걷고 평소 무대로 */
@@ -1330,14 +1213,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     for (const w of wallTiles) w.item = -2;
     L = null;
     bokeh.enabled = false;
-    goldKkul.roughness = 0.5;
-    goldKkul.clearcoat = 0.0001;
-    if (headMat) headMat.mat.roughness = headMat.rough;
-    grain.value = 0;
-    tipLight.intensity = 0;
-    for (const s of strips) s.intensity = 0;
-    for (const s of pairSpots) s.intensity = 0;
-    backingMat.color.setScalar(0);
+    launchSet.visible = false;
+    wall.visible = true;
+    halo.visible = true;
+    sun.intensity = 0;
+    hallFill.intensity = 0;
+    hallGlow.color.setScalar(0);
+    floorMat.color.copy(floorBase);
+    marble.color.copy(marbleBase);
+    renderer.toneMappingExposure = BRIGHTNESS.exposure;
+    (scene.fog as THREE.FogExp2).density = 0.012;
+    for (const lf of leaves) lf.pivot.rotation.y = 0;
     for (const s of pairSlots) {
       s.mesh.position.set(0, -30, 0);
       s.box.position.set(0, -30, 0);
@@ -1452,22 +1338,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const dim = 1 - (1 - HERO_WALL_DIM) * still;
       let level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
       // 출발: 첫 판 두 칸 자리(벽 안에 처음부터 카드 간격으로 선 두 칸) 뒤의 벽 칸은 비운다
-      const hide = L !== null && L.slot !== null && w.row === 1 && Math.abs(w.x - L.col) < L.hideCols;
-      if (L !== null) {
-        // 출발: 트로피가 화면을 떠나기 전에 벽이 먼저 밝아지고(후보 92편), 두 칸에 조명이 모이면 스포트라이트 바깥 빛이
-        // 이웃 칸에 번져 거리에 따라 어두워진다(어두운 방: 색은 둔 채 빛만). 정지 0.6초 전부터 나머지 벽은 어둠으로 물러난다
-        const gk = launchGather(L);
-        const fall = poolFalloff(w.x - L.col, (w.row - 1) * 1.4, 2.2, 0.18);
-        const poolK = smoother(span(L.lt, L.tl.poolAt, L.tl.arriveAt));
-        level *= launchWallGain(L) * (1 - gk + gk * fall) * (1 - poolK);
-      }
+      const hide = false;
+      // 출발(D3-02): 객석 조명과 함께 벽이 어둠으로 물러난다(트로피 뒤는 문 벽)
+      if (L !== null) level *= 1 - smoother(span(L.lt, 0, 0.5));
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002) && !hide;
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
-      if (w.sat) w.sat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * Math.max(w.pop, L !== null ? launchColor(L) : 0);
+      if (w.sat) w.sat.value = BRIGHTNESS.wallSat + (1 - BRIGHTNESS.wallSat) * w.pop;
       const lit = level + (1 - level) * w.pop;
       // 약한 탈채도 느낌: 따뜻한 회색 쪽으로 살짝 기운 배율
-      const warm = L !== null ? 1 - launchColor(L) : 1;
+      const warm = 1;
       w.mat.color.setRGB(lit, lit * (1 - 0.04 * warm), lit * (1 - 0.1 * warm));
       if (!w.mat.map) w.mat.color.multiplyScalar(0.15);
       // 결과 장면: 공개 뒤 칸 사이 틈을 메운다. 아래 줄 칸 사이 틈(검은 세로선)과 줄 아랫변이 흐린 벽 위에서
@@ -1830,6 +1710,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
           if (hm.isMeshStandardMaterial) headMat = { mat: hm, rough: hm.roughness };
         }
         if (byName[name]) mesh.material = byName[name];
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
       });
       g.scene.scale.setScalar(TROPHY_GLB_SCALE);
       // 결과 장면은 이 크기로 링 꼭대기 자리·링 끊김 폭을 정한다(applyHeroFrame)
@@ -1934,7 +1816,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         L = newLaunch('full', { cards: () => null, onPhase: () => {} });
         L.pairAt = 0;
         renderer.setRenderTarget(rt);
-        for (const at of [0.3, 2.5, 5.5, 9.5, 11.8]) {
+        for (const at of [0.3, 1.5, 3.0, 4.4, 5.0]) {
           applyLights(lastT);
           applyLaunch(L.at + at);
           renderer.render(scene, camera);

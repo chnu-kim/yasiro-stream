@@ -42,40 +42,25 @@ export const HANDOFF_FADE = 0.8;
 /** 뒤에 남은 무대가 물러나는 시간(CSS와 같은 값) */
 export const STAGE_FADE = 1.2;
 
-export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
-  // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
-  full: {
-    macroAt: 0.7,
-    beats: [1.3, 2.1, 2.9, 3.7],
-    pullAt: 4.4,
-    lightsAt: 6.3,
-    gatherAt: 6.6,
-    focusAt: 7.4,
-    focusEnd: 8.8,
-    poolAt: 10.8,
-    arriveAt: 11.4,
-    handoffAt: 11.5,
-    fadeAt: 13.2,
-    endAt: 14.4,
-    skipAt: 2,
-  },
-  // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
-  short: {
-    macroAt: -1,
-    beats: [],
-    pullAt: 0,
-    lightsAt: 0,
-    gatherAt: 0.2,
-    focusAt: 0,
-    focusEnd: 0,
-    poolAt: 1.5,
-    arriveAt: 2.1,
-    handoffAt: 2.15,
-    fadeAt: 2.25,
-    endAt: 3.0,
-    skipAt: 2,
-  },
+// 출발 3차 D3-02 '무대 뒤 문이 열린다'(거친 시안): 문틈 빛 0.3 → 문 열림 1.0~3.5(대기 2.0) → 정점 → 돌리 3.6~5.1 → 인계 5.15.
+// 세부 비트는 stage/createStage의 D. 재방문(short)도 같은 판(시안)
+const D3_02: LaunchTimeline = {
+  macroAt: -1,
+  beats: [],
+  pullAt: 2.0,
+  lightsAt: 0,
+  gatherAt: 0,
+  focusAt: 0,
+  focusEnd: 0,
+  poolAt: 4.6,
+  arriveAt: 5.1,
+  handoffAt: 5.15,
+  fadeAt: 6.8,
+  endAt: 8.0,
+  skipAt: 2,
 };
+
+export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = { full: D3_02, short: D3_02 };
 
 /** 대결 화면 뒤에 남은 무대가 물러나는 시간(초). CSS --launch-fade */
 export function launchFade(kind: LaunchKind): number {
