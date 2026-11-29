@@ -7,6 +7,7 @@ import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageIntro } from './stage/createStage';
+import { openingPosters, type OpeningController } from './opening/controller';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -25,6 +26,7 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  opening,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -38,6 +40,8 @@ export default function AwardsStage({
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 오프닝(시작하기 → 첫 판): 주면 같은 무대에 오프닝 키트(석상·92편 판)를 얹고 안무를 붙인다. 첫 값만 쓴다 */
+  opening?: OpeningController;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -63,15 +67,23 @@ export default function AwardsStage({
   });
   // 첫 값만 쓴다(연출 방식이 중간에 바뀌어 장면을 다시 만들지 않게)
   const [introMode] = useState(intro);
+  const [openingCtl] = useState(opening);
+  const posters = useMemo(() => (openingCtl ? openingPosters(entries) : []), [openingCtl, entries]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    import('./stage/createStage')
-      .then(({ createStage }) => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const withOpening = openingCtl !== undefined && heroItem === undefined && !reduced && posters.length > 0;
+    Promise.all([
+      import('./stage/createStage'),
+      withOpening ? import('./stage/opening') : null,
+      withOpening ? import('./opening/O4-11') : null,
+    ])
+      .then(([{ createStage }, kitMod, plan]) => {
         if (disposed) return;
-        stageRef.current = createStage(canvas, {
+        const stage = createStage(canvas, {
           items,
           intro: introMode,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -80,7 +92,32 @@ export default function AwardsStage({
           onHeroImage: (ok, at) => heroImageRef.current?.(ok, at),
           heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
+          ...(kitMod && plan && openingCtl
+            ? {
+                extend: (ctx) => {
+                  const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
+                  const kit = kitMod.createOpeningKit(ctx, { posters, placement: plan.o411Placement(portrait), debris: 0 });
+                  const h = plan.attachO411(kit, openingCtl);
+                  kit.choreograph = h.choreograph;
+                  openingCtl.length = plan.O4_11.length;
+                  openingCtl.handoffAt = plan.O4_11.handoffAt;
+                  openingCtl.attach({
+                    start: () => {
+                      stageRef.current?.setPaused(false);
+                      h.start();
+                    },
+                    abort: h.abort,
+                    prewarm: h.prewarm,
+                  });
+                  void kit.ready.then(() => {
+                    if (!disposed) openingCtl.setReady(true);
+                  });
+                  return kit;
+                },
+              }
+            : {}),
         });
+        stageRef.current = stage;
       })
       .catch(() => {
         if (disposed) return;
@@ -90,10 +127,11 @@ export default function AwardsStage({
       });
     return () => {
       disposed = true;
+      openingCtl?.detach();
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem]);
+  }, [items, introMode, heroItem, openingCtl, posters]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);

@@ -20,6 +20,7 @@ import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
+import type { OpeningController } from './opening/controller';
 import styles from './awards.module.css';
 
 // 입장 화면: 시상식장에 들어와 심사위원으로 위촉되는 흐름. 화면 전체가 3D 무대(AwardsStage)이고,
@@ -51,6 +52,9 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  opening,
+  openingState = 'off',
+  under = false,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -58,7 +62,7 @@ export default function SetupScreen({
   nominees: readonly AwardEntry[];
   sizeChoice: SizeChoice | null;
   thirdRequested: boolean;
-  headingRef: Ref<HTMLHeadingElement>;
+  headingRef?: Ref<HTMLHeadingElement>;
   onDivision: (d: Division) => void;
   onSize: (c: SizeChoice) => void;
   onThird: (on: boolean) => void;
@@ -67,6 +71,12 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝 연결부(AwardsApp). 무대가 키트를 얹고 안무를 붙인다 */
+  opening?: OpeningController;
+  /** 오프닝 진행: running = 무대만 보인다(글자·버튼 퇴장), out = 무대가 걷힌다 */
+  openingState?: 'off' | 'running' | 'out';
+  /** 대결 화면이 위에 붙었다: 무대를 화면에 고정하고 흐름에서 뺀다 */
+  under?: boolean;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -147,9 +157,15 @@ export default function SetupScreen({
   // 지금 보이는 자막 줄: 나온 시각이 가장 늦은 줄. 앞의 두 줄은 다음 줄이 나오면 사라진다
   const captionIndex = cues.captions.reduce((acc, at, i) => (at >= 0 && elapsed >= at ? i : acc), -1);
 
+  // 오프닝 키트가 준비됐는가(확인·녹화용 표시 data-opening-ready)
+  const [openingReady, setOpeningReady] = useState(false);
+  useEffect(() => opening?.onReady(setOpeningReady), [opening]);
+
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openSettings = () => {
     dialogRef.current?.showModal();
+    // 위촉장이 무대를 흐리게 덮는 동안 오프닝 셰이더·포스터 판을 미리 올린다(시작 뒤 첫 프레임 끊김 방지)
+    opening?.prewarm();
     // 처음 초점은 주 행동(시작하기)에. 기본값이면 첫 라디오에 초점 테두리가 생겨 선택된 것처럼 보였다
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
   };
@@ -158,14 +174,17 @@ export default function SetupScreen({
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
+      data-launch={(drawing && openingState === 'off') || undefined}
+      data-opening={openingState === 'off' ? undefined : openingState}
+      data-under={under || undefined}
+      data-opening-ready={openingReady || undefined}
       data-ceremony=""
-      data-playing={(!finished && !drawing) || undefined}
+      data-playing={(!finished && !drawing) || openingState === 'running' || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={drawing && openingState === 'off'} skipKey={skipKey} paused={paused} onReady={onReady} opening={opening} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -330,7 +349,15 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                closeSettings();
+                // 위촉장은 짧게 흐려지며 닫힌다(바로 사라지면 한 프레임 컷이 됐다, 출발 진단 A)
+                const d = dialogRef.current;
+                if (d) {
+                  d.dataset.closing = '';
+                  window.setTimeout(() => {
+                    d.close();
+                    delete d.dataset.closing;
+                  }, 280);
+                }
                 onStart();
               }}
             >
