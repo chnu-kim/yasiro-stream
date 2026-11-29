@@ -19,6 +19,7 @@ import {
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
+import type { OpeningController } from './opening/controller';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -51,6 +52,9 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  openingId,
+  onOpening,
+  opening = 'off',
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +71,11 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝 안무 id(있으면 입장 무대에 오프닝 키트를 함께 만든다) */
+  openingId?: string;
+  onOpening?: (c: OpeningController | null) => void;
+  /** 오프닝 진행: running = 무대만 남기고 UI를 감춘다(대결 화면이 위에 투명하게 올라온다), handoff = 무대가 물러난다 */
+  opening?: 'off' | 'running' | 'handoff';
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -158,14 +167,25 @@ export default function SetupScreen({
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
+      data-launch={drawing || opening !== 'off' || undefined}
+      data-opening={opening !== 'off' || undefined}
+      data-handoff={opening === 'handoff' || undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage
+        entries={nominees}
+        intro={intro}
+        launching={drawing && opening === 'off'}
+        skipKey={skipKey}
+        paused={paused && opening === 'off'}
+        onReady={onReady}
+        openingId={openingId}
+        onOpening={onOpening}
+      />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">

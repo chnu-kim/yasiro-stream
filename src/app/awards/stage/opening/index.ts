@@ -172,6 +172,12 @@ export interface OpeningKit extends StageExtension {
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
   bloomThreshold: number | null;
+  /** 노출 배율(무대 노출 × 매크로 보정 × 이 값). 석상 비트는 0.72(−0.5EV) 권장 */
+  exposure: number;
+  /** 매크로 키 세기 배율(기본 1). 거울 같은 기둥에 점 하이라이트가 날면 낮춘다 */
+  macroKeyGain: number;
+  /** 매크로 반사 환경 세기 배율(기본 1) */
+  envGain: number;
   ctx: StageContext;
   /** 준비 시간(ms): 석상별 생성, 포스터 아틀라스 */
   timings: Record<string, number>;
@@ -241,11 +247,16 @@ function engravingTexture(): THREE.CanvasTexture {
   g.fillRect(0, 0, W, H);
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 26000; i++) {
-    const v = 30 + Math.floor(rnd() * 46);
+  // 주조 알갱이: 흐린 둥근 점(네모 점은 매크로에서 픽셀 무늬로 읽혔다, O4-07 q2)
+  g.filter = 'blur(1.2px)';
+  for (let i = 0; i < 22000; i++) {
+    const v = 30 + Math.floor(rnd() * 40);
     g.fillStyle = `rgb(${v},${v},${v})`;
-    g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 3, 2 + rnd() * 3);
+    g.beginPath();
+    g.arc(rnd() * W, rnd() * H, 1 + rnd() * 2.2, 0, Math.PI * 2);
+    g.fill();
   }
+  g.filter = 'none';
   // 위아래 테(높게)
   g.fillStyle = '#e6e6e6';
   g.fillRect(0, 0, W, 22);
@@ -396,12 +407,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     if (m.isMesh && m.geometry?.type === 'CircleGeometry' && !(o as unknown as { isReflector?: boolean }).isReflector) floorTint = m;
   }
   // 단 계단 앞 모서리 금선(무대 glow 재질). 매크로에서 초점 밖 흰 빛 막대가 됐다(r3a) → stairEdge로 낮춘다
-  let stairEdgeMat: THREE.MeshBasicMaterial | null = null;
-  for (const o of scene.children) {
-    const m = o as THREE.Mesh;
-    const p = (m.geometry as THREE.BoxGeometry | undefined)?.parameters as { height?: number; depth?: number } | undefined;
-    if (m.isMesh && m.geometry?.type === 'BoxGeometry' && p?.height === 0.02 && p?.depth === 0.02) stairEdgeMat = m.material as THREE.MeshBasicMaterial;
-  }
+  const stairEdgeMats = ctx.stairEdges.map((m) => m.material as THREE.MeshBasicMaterial);
   const tintMat = floorTint?.material as THREE.MeshStandardMaterial | undefined;
   const tint0 = tintMat ? { opacity: tintMat.opacity, transparent: tintMat.transparent } : null;
 
@@ -594,6 +600,9 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     manual: false,
     choreograph: null,
     bloomThreshold: 0.94,
+    exposure: 1,
+    macroKeyGain: 1,
+    envGain: 1,
     ctx,
     timings: {},
     start(stageT) {
@@ -625,9 +634,9 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       castGrain.value = mk;
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
-      if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
-      macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      if (mk > 0.01) scene.environmentIntensity = (0.7 + 0.5 * mk) * kit.envGain;
+      macroKey.intensity = 150 * mk * kit.macroKeyGain;
+      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -635,7 +644,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       backdropMat.uniforms.high.value.copy(kit.backdrop.high);
       backdropMesh.visible = bd > 0.001;
       backdropMesh.position.copy(ctx.camera.position);
-      if (stairEdgeMat) stairEdgeMat.color.multiplyScalar(Math.max(0, kit.stairEdge));
+      for (const m of stairEdgeMats) m.color.multiplyScalar(Math.max(0, kit.stairEdge));
       const fr = Math.min(Math.max(kit.floorReflect, 0), 1);
       if (floorMirror) floorMirror.visible = fr > 0.02;
       if (tintMat && tint0) {
@@ -724,6 +733,37 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       // 트로피 금 주조 결 셰이더를 미리 끼워 예열에 넣는다(매크로 첫 프레임 끊김 방지)
       if (!trophyGold) trophyGold = findTrophyGold();
       return ctx.renderer.compileAsync(scene, ctx.camera);
+    })
+    .then(() => {
+      // 작은 렌더 타깃에 키트를 모두 보이게 한 번 그린다: 처음 보일 때 지오메트리·아틀라스(4096²) 올리기로 프레임이 멈췄다(O4-07 try1)
+      const show: [THREE.Object3D, boolean, boolean][] = [];
+      root.traverse((o) => show.push([o, o.visible, o.frustumCulled]));
+      if (engraving) show.push([engraving, engraving.visible, engraving.frustumCulled]);
+      for (const [o] of show) {
+        o.visible = true;
+        o.frustumCulled = false;
+      }
+      backdropMesh.visible = false;
+      const rt = new THREE.WebGLRenderTarget(4, 4);
+      const prev = ctx.renderer.getRenderTarget();
+      ctx.renderer.setRenderTarget(rt);
+      ctx.renderer.render(scene, ctx.camera);
+      // 피사계 심도 패스(BokehPass)도 한 번 돌려 셰이더를 만든다(매크로 첫 컷에서 끊기지 않게)
+      try {
+        const rt2 = new THREE.WebGLRenderTarget(4, 4);
+        kit.dof.set(10, 0.001);
+        kit.dof.pass.render(ctx.renderer, rt2, rt, 0, false);
+        kit.dof.set(10, 0);
+        rt2.dispose();
+      } catch {
+        // 예열 실패는 무시(첫 매크로 프레임이 조금 늦을 뿐)
+      }
+      ctx.renderer.setRenderTarget(prev);
+      rt.dispose();
+      for (const [o, v, f] of show) {
+        o.visible = v;
+        o.frustumCulled = f;
+      }
     })
     .then(() => undefined, () => undefined);
   return kit;

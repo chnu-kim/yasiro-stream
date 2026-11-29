@@ -2495,3 +2495,51 @@
     margin-top: 18px;
   }
 }
+/* ─── 오프닝(시작하기 → 첫 판, 4차 후보) ───
+   무대만 화면 뒤에 고정으로 남기고(입장 UI·암전 막은 감춘다), 대결 화면은 그 위에 투명하게 올라와 카드 자리를 무대에 알린다.
+   이음(handoff): 카드·머리말이 0.3~0.4초에 겹쳐 나타나고 무대는 0.5초에 물러난다 */
+.ceremony[data-opening] {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.ceremony[data-opening] .curtain {
+  opacity: 0;
+  transition: none;
+}
+
+.ceremony[data-opening] .stageControl,
+.ceremony[data-opening] .preparing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ceremony[data-handoff] {
+  opacity: 0;
+  transition: opacity 0.5s ease 0.1s;
+}
+
+.match[data-from-opening] {
+  z-index: 1;
+}
+
+.match[data-from-opening] .matchHeader,
+.match[data-from-opening] .tools {
+  transition: opacity 0.4s ease;
+}
+
+.match[data-from-opening] .card {
+  transition: opacity 0.3s ease;
+}
+
+.match[data-entering] .matchHeader,
+.match[data-entering] .tools,
+.match[data-entering] .card,
+.match[data-entering] .vs,
+.match[data-entering] .glow {
+  opacity: 0;
+}

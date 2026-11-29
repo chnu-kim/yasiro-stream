@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
@@ -30,7 +30,11 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  entering,
 }: {
+  /** 오프닝에서 이어 들어올 때: 무대의 두 포스터가 카드 자리로 내려오는 동안 화면은 투명하게 두고 카드 자리를 무대에 알린다.
+   *  revealed가 되면 카드·머리말이 그 자리에 겹쳐 나타난다(부문 카드·암전 없음) */
+  entering?: { revealed: boolean; onRects: (rects: [DOMRectReadOnly, DOMRectReadOnly]) => void } | null;
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
   headingRef: Ref<HTMLHeadingElement>;
@@ -46,7 +50,7 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  const [card, setCard] = useState(() => run.picks.length === 0 && !entering);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -126,10 +130,30 @@ export default function MatchScreen({
     confirmRef.current?.showModal();
   };
 
+  // 오프닝 이음: 카드 그림 자리를 재서 무대에 넘긴다(창 크기가 바뀌면 다시)
+  const versusRef = useRef<HTMLDivElement>(null);
+  const enteringRef = useRef(entering);
+  useEffect(() => {
+    enteringRef.current = entering;
+  });
+  const [fromOpening] = useState(() => !!entering);
+  const waiting = !!entering && !entering.revealed;
+  useLayoutEffect(() => {
+    if (!fromOpening) return;
+    const measure = () => {
+      const covers = versusRef.current?.querySelectorAll<HTMLElement>('[data-cover]');
+      if (!covers || covers.length < 2) return;
+      enteringRef.current?.onRects([covers[0].getBoundingClientRect(), covers[1].getBoundingClientRect()]);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [fromOpening]);
+
   return (
-    <div className={styles.match} data-screen="match" data-hide-footer="">
+    <div className={styles.match} data-screen="match" data-hide-footer="" data-entering={waiting || undefined} data-from-opening={fromOpening || undefined} inert={waiting}>
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {!fromOpening && <div className={styles.fromBlack} aria-hidden="true" />}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -155,7 +179,8 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        ref={versusRef}
+        className={fromOpening ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >

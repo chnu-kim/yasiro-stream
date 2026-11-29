@@ -10,6 +10,8 @@ export interface PosterItem {
   no?: string;
   /** 텍스처 주소(stageTextureUrl을 거친 값). 없으면 이름 칸 */
   url?: string | null;
+  /** 현장 사진(유튜브 썸네일): 대결 카드(AwardArt)처럼 짙은 면 위 가운데에 16:9로 그린다(이음 때 카드와 겹쳐도 어긋나지 않게) */
+  photo?: boolean;
 }
 
 export interface Slot {
@@ -39,6 +41,19 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
     const x = (i % cols) * cw;
     const y = Math.floor(i / cols) * ch;
     const img = texes[i]?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+    if (img && img.width > 0 && it.photo) {
+      // 짙은 면(#0b0a0e) + 가운데 16:9 창(hqdefault 위아래 검은 띠는 cover로 잘린다)
+      g.fillStyle = '#0b0a0e';
+      g.fillRect(x, y, cw, ch);
+      const wh = cw * (9 / 16);
+      const sh = Math.min(img.height, img.width * (9 / 16));
+      try {
+        g.drawImage(img, 0, (img.height - sh) / 2, img.width, sh, x, y + (ch - wh) / 2, cw, wh);
+        return;
+      } catch {
+        // 그리기 실패는 이름 칸으로
+      }
+    }
     if (img && img.width > 0) {
       const a = img.width / img.height;
       const t = cw / ch;

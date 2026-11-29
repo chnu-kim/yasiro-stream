@@ -52,6 +52,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     // r3: 근접은 부분만(얼굴 없는 머리를 가운데 두지 않는다, r2 심사 2·10). face = 높이 든 금 신상과 팔을 아래에서
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
+    material: { hammer: 0.6 },
     rim2Gain: 0.45,
     load: (c) => buildOffThread('illaoi', c),
   },
@@ -157,8 +158,70 @@ function workers(): Worker[] {
   return pool;
 }
 
+// ── 만든 석상 지오메트리 캐시(IndexedDB): 끌 자국 SDF 메시화가 석상마다 수 초라 재방문은 읽기만 한다.
+//    석상 모양(builders)을 고치면 GEO_CACHE_VERSION을 올린다. 막혀 있으면(사생활 보호 모드 등) 그냥 만든다 ──
+const GEO_CACHE_VERSION = 'r3';
+const DB_NAME = 'yasiro-awards-statues';
+type GeoRecord = { attrs: Record<string, { array: Float32Array; itemSize: number }>; index: Uint32Array | Uint16Array | null };
+let dbp: Promise<IDBDatabase | null> | null = null;
+function openDb(): Promise<IDBDatabase | null> {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('geo');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return dbp;
+}
+async function cacheGet(key: string): Promise<GeoRecord | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const r = db.transaction('geo', 'readonly').objectStore('geo').get(key);
+      r.onsuccess = () => resolve((r.result as GeoRecord | undefined) ?? null);
+      r.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+async function cachePut(key: string, geo: THREE.BufferGeometry) {
+  const db = await openDb();
+  if (!db) return;
+  const rec: GeoRecord = { attrs: {}, index: (geo.index?.array as Uint32Array | Uint16Array | undefined) ?? null };
+  for (const [name, a] of Object.entries(geo.attributes)) rec.attrs[name] = { array: (a as THREE.BufferAttribute).array as Float32Array, itemSize: a.itemSize };
+  try {
+    db.transaction('geo', 'readwrite').objectStore('geo').put(rec, key);
+  } catch {
+    // 저장 실패는 무시(다음에 다시 만든다)
+  }
+}
+function fromRecord(rec: GeoRecord): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(rec.attrs)) geo.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize));
+  if (rec.index) geo.setIndex(new THREE.BufferAttribute(rec.index, 1));
+  return geo;
+}
+
+/** 석상 하나: 캐시에 있으면 읽고, 없으면 작업자에서 만든 뒤 저장한다 */
+export async function buildOffThread(id: StatueId, compact: boolean): Promise<THREE.BufferGeometry> {
+  const key = `${GEO_CACHE_VERSION}-${id}-${compact ? 'm' : 'd'}`;
+  const hit = typeof indexedDB === 'undefined' ? null : await cacheGet(key);
+  if (hit) return fromRecord(hit);
+  const geo = await buildFresh(id, compact);
+  if (typeof indexedDB !== 'undefined') void cachePut(key, geo);
+  return geo;
+}
+
 /** 석상 하나를 작업자에서 만든다(실패하면 메인 스레드) */
-export function buildOffThread(id: StatueId, compact: boolean): Promise<THREE.BufferGeometry> {
+function buildFresh(id: StatueId, compact: boolean): Promise<THREE.BufferGeometry> {
   const ws = typeof Worker === 'undefined' ? [] : workers();
   const main = async () => (await import('./builders')).buildStatue(id, compact);
   if (ws.length === 0) return main();

@@ -7,11 +7,14 @@ import { PAGE_TITLE } from '@/lib/awards/labels';
 import { canRetrySubmit, classifyDraw, classifySubmit, drawFailureMessage, type DrawFailure, type SubmitStatus } from '@/lib/awards/client';
 import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
+import { currentMatch } from '@/lib/awards/tournament';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import { awardsApi } from './awardsApi';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
 import SetupScreen from './SetupScreen';
+import type { OpeningController } from './opening/controller';
+import { DEFAULT_OPENING } from './opening/registry';
 import styles from './awards.module.css';
 
 // 화면 상태(setup | play | result)는 lib/awards/flow의 리듀서가 정한다. 설정 값은 화면과 따로 들고 있어
@@ -22,6 +25,8 @@ import styles from './awards.module.css';
 const noopSubscribe = () => () => {};
 /** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
 const LAUNCH_MS = 1500;
+/** 오프닝 이음: 카드가 겹쳐 나타난 뒤 무대(입장 화면)를 치우기까지(ms). CSS .ceremony[data-handoff] 0.1초 지연 + 0.5초 */
+const HANDOFF_MS = 650;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
@@ -69,18 +74,46 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
+  // 오프닝(시작하기 → 첫 판): 2026 부문이고 동작 줄이기가 아니면 무대가 오프닝을 돌리고, 대진은 그동안 받는다.
+  // 대결 화면은 대진이 오면 바로 마운트되지만(투명, 카드 자리를 무대에 알림) 이음 시각까지 입장 화면(무대)이 밑에 남는다.
+  // 'off' → 'running' → 'handoff'(카드가 겹쳐 나타나고 무대가 물러남) → 'off'(입장 화면 언마운트)
+  const opener = useRef<OpeningController | null>(null);
+  const [opening, setOpening] = useState<'off' | 'running' | 'handoff'>('off');
+  const [revealed, setRevealed] = useState(false);
+  const endOpening = () => {
+    setRevealed(true);
+    setOpening('handoff');
+    window.setTimeout(() => setOpening('off'), HANDOFF_MS);
+  };
+
   const start = async () => {
     if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
     drawing.current = true;
     setDraw({ kind: 'loading' });
-    const launchMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LAUNCH_MS;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ctl = opener.current;
+    const useOpening = !reduced && division === '2026' && ctl !== null;
+    setRevealed(false);
+    if (useOpening) {
+      setOpening('running');
+      ctl.start({ onHandoff: endOpening, onFallback: endOpening });
+    }
+    const launchMs = reduced || useOpening ? 0 : LAUNCH_MS;
     const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
     drawing.current = false;
     const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
     if (outcome.ok) {
       setDraw({ kind: 'idle' });
+      if (useOpening) {
+        const m = currentMatch(outcome.run);
+        if (m) ctl.setPair([m.a, m.b]);
+      }
       dispatch({ type: 'start', run: outcome.run, token: outcome.token });
     } else {
+      if (useOpening) {
+        ctl.abort();
+        setOpening('off');
+      }
       setDraw({ kind: 'failed', reason: outcome.reason });
     }
   };
@@ -115,14 +148,28 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   // 대결 중 고르기는 카드 버튼이 유지돼 포커스가 그대로 남는다. 규칙은 lib/awards/flow focusHeadingAfter.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const prevScreen = useRef(screen);
+  const openingNow = useRef(opening);
   useEffect(() => {
-    if (focusHeadingAfter(prevScreen.current, screen)) headingRef.current?.focus();
+    openingNow.current = opening;
+  });
+  useEffect(() => {
+    // 오프닝 중에는 대결 화면이 아직 투명(inert)이라 이음 순간(revealed)에 옮긴다
+    if (focusHeadingAfter(prevScreen.current, screen) && openingNow.current === 'off') headingRef.current?.focus();
     prevScreen.current = screen;
   }, [screen]);
+  useEffect(() => {
+    if (revealed) headingRef.current?.focus();
+  }, [revealed]);
 
-  if (screen.kind === 'setup') {
-    return (
+  const setup =
+    screen.kind === 'setup' || opening !== 'off' ? (
       <SetupScreen
+        key="setup"
+        openingId={DEFAULT_OPENING}
+        onOpening={(c) => {
+          opener.current = c;
+        }}
+        opening={opening}
         division={division}
         counts={counts}
         nominees={nominees}
@@ -136,18 +183,27 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
         onStart={start}
       />
-    );
-  }
+    ) : null;
+  if (screen.kind === 'setup') return setup;
   if (screen.kind === 'play') {
     return (
-      <MatchScreen
+      <>
+        {setup}
+        <MatchScreen
+        key="match"
+        entering={
+          opening === 'off' && revealed === false
+            ? null
+            : { revealed, onRects: (r) => opener.current?.setCards(r) }
+        }
         run={screen.run}
         byId={byId}
         headingRef={headingRef}
         onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
         onUndo={() => dispatch({ type: 'undo' })}
         onRestart={restart}
-      />
+        />
+      </>
     );
   }
   return (

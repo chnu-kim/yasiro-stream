@@ -79,7 +79,7 @@
 }
 
 .link {
-  position: relative;
+  position: sticky;
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
@@ -258,7 +258,7 @@
 }
 
 .mobileItem {
-  position: relative;
+  position: sticky;
   display: flex;
   align-items: center;
   min-height: 48px;
@@ -395,6 +395,21 @@
   left: 0;
   right: 0;
   transition: opacity 1.2s ease;
+}
+
+/* 오프닝(시작하기 → 첫 판) 동안: 무대는 화면 뒤에 고정이고 대결 화면이 흐름에 깔린다. nav도 흐름 안에 두어
+   대결 화면이 이음 뒤(입장 화면이 사라진 뒤)와 같은 자리에 놓이게 한다(카드 자리를 재서 무대 포스터를 맞춘다) */
+:global(:root:has([data-ceremony][data-opening])) .nav {
+  position: sticky;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+/* 이음: 대결 화면과 함께 돌아온다 */
+:global(:root:has([data-ceremony][data-handoff])) .nav {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 :global(:root:has([data-ceremony])) .nav::before {

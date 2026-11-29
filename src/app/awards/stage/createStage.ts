@@ -68,7 +68,9 @@ export interface StageContext {
   /** 단 꼭대기 높이(월드 y) */
   stageTop: number;
   /** 기존 무대 요소 밝기 배율(0~1, 기본 1). 확장이 오프닝 동안 낮추거나 끈다. lights = 트로피 조명 전부 */
-  gains: { wall: number; beams: number; halo: number; dust: number; haze: number; lights: number };
+  gains: { wall: number; beams: number; halo: number; dust: number; haze: number; lights: number; spin: number; stairs: number[] };
+  /** 단 계단 앞 모서리 금선(아래 단부터 STEPS개). 단마다 재질이 따로라 gains.stairs[i]로 한 단씩 켤 수 있다 */
+  stairEdges: THREE.Mesh[];
   /** 같은 주소는 한 번만 읽는다(벽과 공유). 실패하면 null */
   loadTexture(url: string): Promise<THREE.Texture | null>;
   /** 출력(OutputPass) 앞에 후처리 패스를 끼운다 */
@@ -310,7 +312,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   scene.add(floorTint);
 
   // ── 단상: 검은 대리석 계단(단마다 앞 모서리 금선) ──
-  const edgeMat = glow();
+  const edgeMats: THREE.MeshBasicMaterial[] = [];
+  const edgeMeshes: THREE.Mesh[] = [];
   const edgeOn = new THREE.Color(0xc9a24e);
   const stepH = STAGE_TOP / STEPS;
   for (let i = 0; i < STEPS; i++) {
@@ -320,7 +323,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     step.position.set(0, stepH * (i + 0.5), -0.4 + i * 0.05);
     scene.add(step);
     const front = step.position.z + d / 2;
+    const edgeMat = glow();
+    edgeMats.push(edgeMat);
     const edge = new THREE.Mesh(track(new THREE.BoxGeometry(w, 0.02, 0.02)), edgeMat);
+    edgeMeshes.push(edge);
     edge.position.set(0, stepH * (i + 1) - 0.01, front);
     scene.add(edge);
   }
@@ -447,7 +453,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     return p;
   };
   /** 기존 무대 요소 밝기 배율(확장이 바꾼다) */
-  const gains = { wall: 1, beams: 1, halo: 1, dust: 1, haze: 1, lights: 1 };
+  const gains = { wall: 1, beams: 1, halo: 1, dust: 1, haze: 1, lights: 1, spin: 1, stairs: Array.from({ length: STEPS }, () => 1) };
   const items = compact ? opts.items.slice(0, 24) : opts.items;
   const wallCols = compact ? 9 : 15;
   const wallRows = 4;
@@ -863,7 +869,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     key.intensity = B.key * keyK;
     fill.intensity = B.fill * fillK;
     // 결과 장면: 단 금선을 끈다(이름·목록 뒤를 가로지르는 가로선이 됐다. 금은 링·트로피만)
-    edgeMat.color.copy(edgeOn).multiplyScalar(heroMode ? 0 : B.edge * edgeK);
+    edgeMats.forEach((m, i) => m.color.copy(edgeOn).multiplyScalar(heroMode ? 0 : B.edge * edgeK * (gains.stairs[i] ?? 1)));
     scene.environmentIntensity = B.envBase * envB + B.envImpact * envI;
     if (gains.lights !== 1) {
       for (const l of [pinSpot, poolSpot, back, rims[0], rims[1], key, fill, tipLight]) l.intensity *= gains.lights;
@@ -1018,7 +1024,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
     // 연출 중에는 돌지 않고(빛이 움직인다) 버튼 뒤 0에서 천천히 붙는다
     // 좌우 약 ±20°(11-27: ±10°에서 늘림. 무광 금 위로 하이라이트가 흐르고 비틀린 기둥 옆면이 보인다)
-    trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t);
+    trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t) * gains.spin;
 
     // 금가루: 정지 구간에는 멈춘다
     const holdStill = t > timeline.hold && t < timeline.impact ? 0.05 : 1;
@@ -1089,6 +1095,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         wall,
         stageTop: STAGE_TOP,
         gains,
+        stairEdges: edgeMeshes,
         loadTexture,
         insertPass: (pass) => composer.insertPass(pass, composer.passes.indexOf(outputPass)),
         track,
