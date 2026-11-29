@@ -6,14 +6,34 @@ import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
-import type { Stage, StageIntro } from './stage/createStage';
+import type { Stage, StageContext, StageIntro } from './stage/createStage';
+import type { OpeningKit } from './stage/opening';
+import type { OpeningRun } from './stage/opening/O4-01';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
 // WebGL을 못 쓰거나 불러오기에 실패하면 CSS 궤도(NomineeOrbit)로 대신하고, 그때도 onReady를 불러 자막이 진행되게 한다.
 // skipKey가 바뀌면 입장 연출을 건너뛰고, paused면 대기 움직임을 멈춘다(WCAG 2.2.2). 진행 중에 동작 줄이기가 켜지면 완성 장면으로 멈춘다.
+// onOpening을 주면 오프닝 키트(석상 6·올해 92편, stage/opening)를 같은 무대에 얹는다. 키트 준비(12~15초)는 입장 연출 동안 지나가고,
+// 준비되면 셰이더를 미리 만든 뒤 손잡이(OpeningApi)를 건넨다. 입장 동안 키트는 숨어 있다(입장 장면은 그대로).
 // 장식이라 aria-hidden이고 버튼·모달은 그대로 HTML이다.
 const MAX = 200; // 벽 띠가 흐르며 올해 한 게임(그림 있는 후보 전부)을 차례로 보인다. 96이면 운영 133편 중 37편이 빠졌다(11-27). 모바일은 createStage가 24개로 줄인다
+
+/** 오프닝(시작하기 → 첫 판) 손잡이 */
+export interface OpeningApi {
+  /** 시작하기 순간부터 오프닝을 돌린다 */
+  begin(): void;
+  /** 첫 판 두 편(대진이 오면) */
+  setPair(ids: [string, string]): void;
+  /** 대결 화면 카드 그림 자리(px, 화면 기준) */
+  setCards(rects: { x: number; y: number; w: number; h: number }[]): void;
+  /** 오프닝 시계(초). 대진이 늦으면 와이드에서 느려진다 */
+  time(): number;
+  handoffAt: number;
+  pickableAt: number;
+  /** 대진 실패: 입장 대기 장면으로 */
+  abort(): void;
+}
 
 export default function AwardsStage({
   entries,
@@ -25,6 +45,7 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  onOpening,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -38,6 +59,8 @@ export default function AwardsStage({
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 주면 오프닝 키트를 얹고, 준비되면 손잡이를 건넨다(입장 화면에서만). 무대가 없어지면 null */
+  onOpening?: (api: OpeningApi | null) => void;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -50,27 +73,61 @@ export default function AwardsStage({
     () => orbitItems(heroId === undefined ? entries : entries.filter((e) => e.id !== heroId), MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) })),
     [entries, heroId],
   );
+  // 오프닝 92편: 올해 후보 전부(그림 없는 게임은 이름 칸)
+  const posters = useMemo(
+    () =>
+      entries.map((e) => {
+        const m = stillMedia(e);
+        return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+      }),
+    [entries],
+  );
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const [failed, setFailed] = useState(false);
   const readyRef = useRef(onReady);
   const heroImageRef = useRef(onHeroImage);
   const frameRef = useRef(heroFrame);
+  const openingRef = useRef(onOpening);
+  const postersRef = useRef(posters);
   useEffect(() => {
     readyRef.current = onReady;
     heroImageRef.current = onHeroImage;
     frameRef.current = heroFrame;
+    openingRef.current = onOpening;
+    postersRef.current = posters;
   });
   // 첫 값만 쓴다(연출 방식이 중간에 바뀌어 장면을 다시 만들지 않게)
   const [introMode] = useState(intro);
+  const [withOpening] = useState(() => onOpening !== undefined && hero === undefined);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    import('./stage/createStage')
-      .then(({ createStage }) => {
+    Promise.all([import('./stage/createStage'), withOpening ? Promise.all([import('./stage/opening'), import('./stage/opening/O4-01')]) : null])
+      .then(([{ createStage }, op]) => {
         if (disposed) return;
+        const extend = op
+          ? (ctx: StageContext) => {
+              const [kitMod, o4] = op;
+              const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
+              const list = postersRef.current;
+              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O4_01.placement(portrait) });
+              // 입장 동안: 입장 장면 그대로(석상·판은 늦게 읽혀도 매 프레임 숨긴다)
+              k.choreograph = (_t, kk) => o4.O4_01.idle(kk);
+              void k.ready.then(() => {
+                if (disposed) return;
+                o4.O4_01.setup(k);
+                // 개발 확인용(셰이더 수·시계)
+                if (process.env.NODE_ENV !== 'production') (window as unknown as { __awardsKit?: OpeningKit }).__awardsKit = k;
+                warm(k, o4, () => {
+                  if (!disposed) openingRef.current?.(makeApi(k, o4, list));
+                });
+              });
+              return k;
+            }
+          : undefined;
         stageRef.current = createStage(canvas, {
           items,
           intro: introMode,
@@ -80,6 +137,7 @@ export default function AwardsStage({
           onHeroImage: (ok, at) => heroImageRef.current?.(ok, at),
           heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
+          ...(extend ? { extend } : {}),
         });
       })
       .catch(() => {
@@ -90,10 +148,11 @@ export default function AwardsStage({
       });
     return () => {
       disposed = true;
+      openingRef.current?.(null);
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem]);
+  }, [items, introMode, heroItem, withOpening]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);
@@ -126,4 +185,91 @@ export default function AwardsStage({
     );
   }
   return <canvas ref={canvasRef} className={styles.stageCanvas} aria-hidden="true" />;
+}
+
+type O4 = typeof import('./stage/opening/O4-01');
+
+/** 오프닝 셰이더 미리 만들기: 매크로(심도)·석상·92편·카드 이음 장면을 한 번씩 그린 뒤 같은 프레임 안에서 원래 장면을 다시 그린다
+ *  (마지막 그림만 화면에 나가므로 보이지 않는다). 첫 매크로 프레임에서 심도 패스 셰이더를 만들며 멈추던 것을 막는다 */
+function warm(k: OpeningKit, o4: O4, done: () => void) {
+  requestAnimationFrame(() => {
+    const cam = k.ctx.camera;
+    const pos = cam.position.clone();
+    const q = cam.quaternion.clone();
+    const fov = cam.fov;
+    const prev = k.choreograph;
+    const run: OpeningRun = { pair: [0, 1], cards: null };
+    try {
+      k.manual = true;
+      k.choreograph = (tt, kk) => o4.O4_01.choreograph(tt, kk, run);
+      for (const t of [2.8, 5.3, 8.4, 12.6]) {
+        k.time = t;
+        k.update(0, 1 / 60);
+        k.ctx.renderNow();
+      }
+    } catch {
+      // 예열 실패는 첫 프레임이 조금 늦을 뿐
+    }
+    k.manual = false;
+    k.choreograph = prev;
+    k.update(k.ctx.now(), 0);
+    k.camera.path = null;
+    k.camera.last = null;
+    cam.position.copy(pos);
+    cam.quaternion.copy(q);
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+    k.ctx.renderNow();
+    done();
+  });
+}
+
+function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): OpeningApi {
+  const O = o4.O4_01;
+  const run: OpeningRun = { pair: null, cards: null };
+  let eff = 0;
+  let running = false;
+  /** 대진(카드 자리)이 늦으면 와이드에서 시계를 늦춘다(두 판이 날아오기 직전에서 기다림). 카드가 오면 그 자리에서 이어 간다 */
+  const HOLD = 11.9;
+  let shift = 0;
+  return {
+    handoffAt: O.handoffAt,
+    pickableAt: O.pickableAt,
+    begin() {
+      o4.beginO401(k);
+      run.pair = null;
+      run.cards = null;
+      shift = 0;
+      eff = 0;
+      k.manual = false;
+      k.start(k.ctx.now());
+      running = true;
+      k.choreograph = (t, kk) => {
+        if (!run.cards && t - shift > HOLD) {
+          // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
+          const over = t - HOLD;
+          const slow = Math.min(0.25, over * 0.1);
+          shift = over - slow;
+        }
+        eff = t - shift;
+        O.choreograph(eff, kk, run);
+      };
+    },
+    setPair(ids) {
+      const a = posters.findIndex((p) => p.id === ids[0]);
+      const b = posters.findIndex((p) => p.id === ids[1]);
+      run.pair = a >= 0 && b >= 0 ? [a, b] : null;
+    },
+    setCards(rects) {
+      if (rects.length < 2) return;
+      const cam = O.handoffCamera(k);
+      const view = { w: window.innerWidth, h: window.innerHeight };
+      run.cards = [o4.cardSlot(rects[0], view, cam), o4.cardSlot(rects[1], view, cam)];
+    },
+    time: () => (running ? eff : 0),
+    abort() {
+      running = false;
+      k.choreograph = (_t, kk) => O.idle(kk);
+    },
+  };
 }

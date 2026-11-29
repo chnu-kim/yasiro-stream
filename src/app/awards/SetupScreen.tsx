@@ -18,7 +18,7 @@ import {
 } from '@/lib/awards/labels';
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
-import AwardsStage from './AwardsStage';
+import AwardsStage, { type OpeningApi } from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -51,6 +51,8 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  opening,
+  onOpening,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +69,10 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), handoff = 무대가 흐려지며 첫 판으로. 없으면 입장 화면 */
+  opening?: 'running' | 'handoff' | null;
+  /** 오프닝 키트 손잡이(준비되면) */
+  onOpening?: (api: OpeningApi | null) => void;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -74,6 +80,9 @@ export default function SetupScreen({
   const note = selected === undefined ? null : thirdPlaceNote(selected.size, n);
   const canThird = selected !== undefined && thirdPlaceAvailable(selected.size, n);
   const canStart = divisionAvailable(n) && selected !== undefined && !drawing;
+  const inOpening = opening === 'running' || opening === 'handoff';
+  // 오프닝이 돌면 출발 암전(curtain·카메라 돌진)은 쓰지 않는다
+  const launching = drawing && !inOpening;
   const lines = ceremonyLines(nominees.length);
 
   // 연출 방식은 처음 한 번 정한다
@@ -154,18 +163,30 @@ export default function SetupScreen({
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
   };
   const closeSettings = () => dialogRef.current?.close();
+  // 시작하기: 위촉장을 0.3초 페이드로 닫는다(출발 1차 진단 A: 한 프레임에 사라졌다)
+  const [leaving, setLeaving] = useState(false);
+  const closeSoftly = () => {
+    setLeaving(true);
+    window.setTimeout(() => {
+      dialogRef.current?.close();
+      setLeaving(false);
+    }, 300);
+  };
 
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
+      data-launch={launching || undefined}
+      data-opening={inOpening || undefined}
+      data-handoff={opening === 'handoff' || undefined}
+      data-hide-footer={inOpening ? '' : undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={launching} skipKey={skipKey} paused={paused && !inOpening} onReady={onReady} {...(onOpening ? { onOpening } : {})} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -235,6 +256,7 @@ export default function SetupScreen({
       <dialog
         ref={dialogRef}
         className={styles.judgeDialog}
+        data-leaving={leaving || undefined}
         aria-labelledby="judge-title"
         onClick={(e) => {
           if (e.target === e.currentTarget) closeSettings();
@@ -330,7 +352,8 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                closeSettings();
+                if (onOpening) closeSoftly();
+                else closeSettings();
                 onStart();
               }}
             >

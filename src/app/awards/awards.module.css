@@ -2495,3 +2495,72 @@
     margin-top: 18px;
   }
 }
+/* ─── 오프닝(시작하기 → 첫 판, stage/opening/O4-01) ───
+   입장 화면은 무대만 남기고 화면에 고정된다. 대결 화면은 그 위에 숨은 채 얹혔다가(data-entering) 무대의 두 판이 카드 자리로 날아오면
+   0.3초에 걸쳐 같은 자리에 나타나고(data-arrive), 무대는 0.5초에 흐려진다(data-handoff). 글자·버튼 2D 오버레이는 없다 */
+.ceremony[data-opening] {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.ceremony[data-opening] .ceremonyTop,
+.ceremony[data-opening] .ceremonyBottom,
+.ceremony[data-opening] .stageControl,
+.ceremony[data-opening] .preparing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.ceremony[data-handoff] {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.judgeDialog[data-leaving] {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.judgeDialog[data-leaving]::backdrop {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.match[data-entering],
+.match[data-arrive] {
+  z-index: 1;
+}
+
+.match[data-entering] {
+  pointer-events: none;
+}
+
+.match[data-entering] .matchHeader,
+.match[data-entering] .versus,
+.match[data-entering] .tools {
+  opacity: 0;
+}
+
+@keyframes openingArrive {
+  from {
+    opacity: 0;
+  }
+}
+
+.match[data-arrive] .versus {
+  animation: openingArrive 0.3s ease both;
+}
+
+.match[data-arrive] .matchHeader,
+.match[data-arrive] .tools {
+  animation: openingArrive 0.4s ease 0.1s both;
+}
+
+.match[data-arriving] .versus {
+  pointer-events: none;
+}
