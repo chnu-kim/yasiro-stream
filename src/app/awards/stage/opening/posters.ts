@@ -125,6 +125,10 @@ export interface PosterField {
   slots: Slot[];
   /** 판마다 밝기(0 = 꺼짐 ~ 1). 켜지는 순서 연출용 */
   lit: Float32Array;
+  /** 판마다 점광 무시(0~1). 1이면 keyMix와 상관없이 고르게 비춘다(카메라 앞으로 날아온 판: 첫 판 카드 이음) */
+  flat: Float32Array;
+  /** 판마다 채도 더하기(0~1). 1이면 uSat과 상관없이 원색 */
+  pop: Float32Array;
   /** 전체 밝기·채도(0 흑백 ~ 1 원색) */
   /** keyPos·keyMix·keyRange: 점광 한 개(예: 트로피 앞)로 판을 비춘다. keyMix 0 = 고르게(r2), 1 = 빛 쪽만 밝고 멀수록 어둡게 */
   uniforms: {
@@ -155,6 +159,8 @@ export async function createPosterField(
   const face = new THREE.PlaneGeometry(1, 1 / POSTER_ASPECT);
   const cell = new Float32Array(n * 2);
   const lit = new Float32Array(n).fill(1);
+  const flat = new Float32Array(n);
+  const pop = new Float32Array(n);
   items.forEach((_, i) => {
     const c = i % atlas.cols;
     const r = Math.floor(i / atlas.cols);
@@ -165,6 +171,12 @@ export async function createPosterField(
   const litAttr = new THREE.InstancedBufferAttribute(lit, 1);
   litAttr.setUsage(THREE.DynamicDrawUsage);
   face.setAttribute('aLit', litAttr);
+  const flatAttr = new THREE.InstancedBufferAttribute(flat, 1);
+  flatAttr.setUsage(THREE.DynamicDrawUsage);
+  face.setAttribute('aFlat', flatAttr);
+  const popAttr = new THREE.InstancedBufferAttribute(pop, 1);
+  popAttr.setUsage(THREE.DynamicDrawUsage);
+  face.setAttribute('aPop', popAttr);
   const uniforms = {
     level: { value: 1 },
     sat: { value: 1 },
@@ -182,23 +194,25 @@ export async function createPosterField(
     sh.uniforms.uKeyMix = uniforms.keyMix;
     sh.uniforms.uKeyRange = uniforms.keyRange;
     sh.vertexShader =
-      'attribute vec2 aCell;\nattribute float aLit;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'attribute vec2 aCell;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.vertexShader.replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
   vMapUv = uv * uCellSize + aCell;
   vLit = aLit;
+  vFlat = aFlat;
+  vPop = aPop;
   vFaceUv = uv;
   vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
   vPN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));`,
       );
     sh.fragmentShader =
-      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);
+  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, mix(uSat, 1.0, vPop));
   // 가장자리 살짝 그늘(판에 끼운 그림처럼)
   vec2 e = min(vFaceUv, 1.0 - vFaceUv);
   float vig = smoothstep(0.0, 0.06, min(e.x, e.y * 0.75));
@@ -207,8 +221,8 @@ export async function createPosterField(
   float kd = length(kl);
   float kLam = max(dot(vPN, kl / kd), 0.0);
   float kFall = 1.0 / (1.0 + pow(kd / uKeyRange, 2.0) * 2.0);
-  float kLight = mix(1.0, (0.12 + 1.35 * kLam * kFall) * (0.85 + 0.15 * vFaceUv.y), uKeyMix);
-  diffuseColor.rgb *= uLevel * vLit * kLight * (0.78 + 0.22 * vig);`,
+  float kLight = mix(1.0, (0.12 + 1.35 * kLam * kFall) * (0.85 + 0.15 * vFaceUv.y), uKeyMix * (1.0 - vFlat));
+  diffuseColor.rgb *= uLevel * vLit * kLight * mix(0.78 + 0.22 * vig, 1.0, vFlat);`,
       );
   };
   faceMat.customProgramCacheKey = () => 'kit-poster-face';
@@ -234,6 +248,8 @@ export async function createPosterField(
     count: n,
     slots,
     lit,
+    flat,
+    pop,
     uniforms,
     blend(from, to, t, stagger = 0, ease = (x) => x * x * (3 - 2 * x)) {
       for (let i = 0; i < n; i++) {
@@ -261,6 +277,8 @@ export async function createPosterField(
       slabs.instanceMatrix.needsUpdate = true;
       faces.instanceMatrix.needsUpdate = true;
       litAttr.needsUpdate = true;
+      flatAttr.needsUpdate = true;
+      popAttr.needsUpdate = true;
     },
     dispose() {
       face.dispose();

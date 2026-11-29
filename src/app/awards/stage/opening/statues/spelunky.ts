@@ -1,5 +1,5 @@
-// 스펠렁키 2 주인공(아나): 아치형 돌 비석에 두께 있는 부조로 새긴 탐험가(챙 넓은 모자, 큰 머리, 한 손 횃불, 한 손 채찍).
-// 인물 윤곽(옆면·깎은 모서리)이 금 테, 횃불 불꽃·채찍·모자 띠는 금. 비석에는 안쪽으로 금 테두리 한 줄.
+// 스펠렁키 2 주인공(아나): 두께 있게 오려 세운 돌 탐험가 상(챙 넓은 모자, 큰 머리, 한 손 횃불, 한 손 채찍).
+// 금: 횃불 불꽃·채찍·모자 띠·모자 챙 둘레 끝.
 import * as THREE from 'three';
 import { ensureIndexed, mergeKit, roundedTaper, taperedTube } from '../geom';
 
@@ -31,28 +31,11 @@ const circle = (cx: number, cy: number, r: number) => {
   return s;
 };
 
-/** 아치 비석 윤곽 */
-function arch(w: number, h: number, inset = 0): THREE.Shape {
-  const s = new THREE.Shape();
-  const hw = w / 2 - inset;
-  const r = hw;
-  s.moveTo(-hw, inset);
-  s.lineTo(hw, inset);
-  s.lineTo(hw, h - r - inset * 0.2);
-  s.absarc(0, h - r - inset * 0.2, r, 0, Math.PI, false);
-  s.lineTo(-hw, inset);
-  return s;
-}
-
 export function buildSpelunky(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const W = 2.7;
-  const H = 4.3;
-  // 비석: 돌 판(뒤로 0.4) + 안쪽 금 테두리(테 모양 = 바깥 아치 - 안쪽 아치)
-  parts.push(extrude(arch(W, H), 0.36, -0.42, 0, 0, 0.06));
-  const frame = arch(W, H, 0.12);
-  frame.holes.push(arch(W, H, 0.2) as unknown as THREE.Path);
-  parts.push(extrude(frame, 0.03, -0.02, 0, 0, 0.015));
+  // O4-01 손질: 비석(아치 판·금 테두리)을 뺐다. 판 테두리가 먼저 읽혀 '비석 속 동그라미'가 됐다(심사 3).
+  // 인물만 두께 있게 오려 세워 모자·채찍·횃불 실루엣이 정면에서 바로 읽힌다. 뒤에 얇은 등판(같은 윤곽, 조금 크게)으로 두께를 준다
   // 인물(부조): 바탕 위로 두께 0.2~0.3. 옆면 금(금 테)
   const Z = 0.0;
   const body = poly([
@@ -64,9 +47,10 @@ export function buildSpelunky(): THREE.BufferGeometry {
   // 큰 머리(얼굴 디테일 없음, 가운데가 조금 부푼 원판)
   parts.push(extrude(circle(0, 2.45, 0.56), 0.5, Z, 0, 0, 0.16));
   // 모자: 챙(넓은 납작 타원) + 머리통(사다리꼴), 모자 띠 금
+  // 모자 챙: 얇게(앞면 돌, 둘레 끝만 금)
   const brim = new THREE.Shape();
-  brim.absellipse(0, 2.86, 0.95, 0.13, 0, Math.PI * 2, false, 0);
-  parts.push(extrude(brim, 0.42, Z + 0.3, 1, 1, 0.06));
+  brim.absellipse(0, 2.88, 0.98, 0.075, 0, Math.PI * 2, false, 0);
+  parts.push(extrude(brim, 0.5, Z + 0.22, 0, 1, 0.03));
   parts.push(extrude(poly([[-0.48, 2.9], [0.48, 2.9], [0.4, 3.32], [0.16, 3.42], [-0.16, 3.42], [-0.4, 3.32]]), 0.48, Z + 0.1, 0, 0, 0.1));
   parts.push(extrude(poly([[-0.47, 2.93], [0.47, 2.93], [0.44, 3.06], [-0.44, 3.06]]), 0.06, Z + 0.62, 0, 0, 0.02));
   // 목도리 끝(바람에 날림, 왼쪽으로)
@@ -97,7 +81,7 @@ export function buildSpelunky(): THREE.BufferGeometry {
   );
   parts.push(whip);
   // 받침 단(비석 아래 금 띠 있는 돌 턱)
-  const plinth = new THREE.BoxGeometry(W + 0.3, 0.22, 1.3);
+  const plinth = new THREE.BoxGeometry(W - 0.3, 0.22, 1.1);
   plinth.translate(0, 0.11 - 0.2, 0.15);
   plinth.deleteAttribute('uv');
   plinth.setAttribute('gold', new THREE.BufferAttribute(new Float32Array(plinth.attributes.position.count).fill(0), 1));

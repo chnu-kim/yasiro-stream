@@ -53,6 +53,8 @@ export const STATUES: Record<StatueId, StatueDef> = {
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
     rim2Gain: 0.45,
+    // 망치 자국은 신상(우상)에만 조금 남긴다(r3 심사 2). 재질이 하나라 일라오이 금 전체에 걸린다
+    material: { hammer: 0.8 },
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {

@@ -68,7 +68,7 @@ export interface StageContext {
   /** 단 꼭대기 높이(월드 y) */
   stageTop: number;
   /** 기존 무대 요소 밝기 배율(0~1, 기본 1). 확장이 오프닝 동안 낮추거나 끈다. lights = 트로피 조명 전부 */
-  gains: { wall: number; beams: number; halo: number; dust: number; haze: number; lights: number };
+  gains: { wall: number; beams: number; halo: number; dust: number; haze: number; lights: number; spin: number };
   /** 같은 주소는 한 번만 읽는다(벽과 공유). 실패하면 null */
   loadTexture(url: string): Promise<THREE.Texture | null>;
   /** 출력(OutputPass) 앞에 후처리 패스를 끼운다 */
@@ -77,6 +77,10 @@ export interface StageContext {
   track<T extends { dispose(): void }>(x: T): T;
   /** 데스크톱 bloom(모바일은 null). 확장이 잠시 임계값·세기를 바꿀 수 있다(끝나면 되돌린다) */
   bloom: UnrealBloomPass | null;
+  /** 지금 상태 그대로 한 장 그린다(후처리 포함). 확장의 셰이더 예열용(같은 프레임 안에서 다시 그리면 보이지 않는다) */
+  renderNow(): void;
+  /** 무대 시계(초). 연출이 시작되기 전이면 0 */
+  now(): number;
 }
 
 export interface StageExtension {
@@ -447,7 +451,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     return p;
   };
   /** 기존 무대 요소 밝기 배율(확장이 바꾼다) */
-  const gains = { wall: 1, beams: 1, halo: 1, dust: 1, haze: 1, lights: 1 };
+  // spin: 대기 중 트로피 좌우 흔들림 배율. 0이면 무대가 회전을 건드리지 않는다(확장이 직접 돌린다)
+  const gains = { wall: 1, beams: 1, halo: 1, dust: 1, haze: 1, lights: 1, spin: 1 };
   const items = compact ? opts.items.slice(0, 24) : opts.items;
   const wallCols = compact ? 9 : 15;
   const wallRows = 4;
@@ -1018,7 +1023,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
     // 연출 중에는 돌지 않고(빛이 움직인다) 버튼 뒤 0에서 천천히 붙는다
     // 좌우 약 ±20°(11-27: ±10°에서 늘림. 무광 금 위로 하이라이트가 흐르고 비틀린 기둥 옆면이 보인다)
-    trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t);
+    if (gains.spin !== 0) trophy.rotation.y = Math.sin((t - timeline.call) * 0.22) * 0.35 * smooth(timeline.call, timeline.call + 2, t) * gains.spin;
 
     // 금가루: 정지 구간에는 멈춘다
     const holdStill = t > timeline.hold && t < timeline.impact ? 0.05 : 1;
@@ -1093,6 +1098,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         insertPass: (pass) => composer.insertPass(pass, composer.passes.indexOf(outputPass)),
         track,
         bloom: bloomPass,
+        renderNow: () => composer.render(1 / 60),
+        now: () => lastT,
       })
     : null;
   if (ext) disposables.push(ext);

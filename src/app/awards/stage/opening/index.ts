@@ -155,6 +155,12 @@ export interface OpeningKit extends StageExtension {
   floorReflect: number;
   /** 단 계단 금선 밝기 배율(0~1, 기본 1). 매크로에서는 0 */
   stairEdge: number;
+  /** 단 대리석 환경 반사 배율(0~1, 기본 1). 매크로 반사 환경(라이트 카드)이 단 윗면에 흰 빛 막대로 비쳤다 */
+  daisEnv: number;
+  /** 매크로 키 세기 배율(기본 1) */
+  macroKeyLevel: number;
+  /** 매크로 반사 환경 세기 배율(기본 1) */
+  macroEnvLevel: number;
   /** 지금 화면이 세로(가로/세로 < 1.1)인가 */
   readonly portrait: boolean;
   camera: {
@@ -170,6 +176,8 @@ export interface OpeningKit extends StageExtension {
   start(stageT: number): void;
   /** 매 프레임(오프닝 시계 t). 석상 림·포스터·카메라 경로를 여기서 정한다 */
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
+  /** 노출 배율(1 = 입장 값). 석상 비트는 0.72(−0.5EV, 날아간 하이라이트 방지) */
+  exposure: number;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
   bloomThreshold: number | null;
   ctx: StageContext;
@@ -402,6 +410,31 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     const p = (m.geometry as THREE.BoxGeometry | undefined)?.parameters as { height?: number; depth?: number } | undefined;
     if (m.isMesh && m.geometry?.type === 'BoxGeometry' && p?.height === 0.02 && p?.depth === 0.02) stairEdgeMat = m.material as THREE.MeshBasicMaterial;
   }
+  // 단 대리석(계단 상자, 높이 0.2): 매크로 때 환경 반사를 낮춘다
+  const marbles = new Map<THREE.MeshStandardMaterial, number>();
+  const marbleCoat = new Map<THREE.MeshPhysicalMaterial, number>();
+  for (const o of scene.children) {
+    const m = o as THREE.Mesh;
+    const p = (m.geometry as THREE.BoxGeometry | undefined)?.parameters as { height?: number } | undefined;
+    const mat = m.material as THREE.MeshStandardMaterial | undefined;
+    if (m.isMesh && m.geometry?.type === 'BoxGeometry' && p?.height !== undefined && Math.abs(p.height - ctx.stageTop / 8) < 1e-3 && mat?.isMeshStandardMaterial)
+    {
+      marbles.set(mat, mat.envMapIntensity);
+      const ph = mat as THREE.MeshPhysicalMaterial;
+      if (ph.isMeshPhysicalMaterial) marbleCoat.set(ph, ph.clearcoat);
+    }
+  }
+  // 트로피 밖 클리어코트 재질 전부(단 대리석 외에도 띠 아래 흰 빛 막대를 만든 면이 있었다)
+  scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+    if (!(o as THREE.Mesh).isMesh || !m?.isMeshPhysicalMaterial || m.clearcoat <= 0 || marbleCoat.has(m)) return;
+    let inTrophy = false;
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === ctx.trophy) inTrophy = true;
+    if (!inTrophy) {
+      marbleCoat.set(m, m.clearcoat);
+      marbles.set(m, m.envMapIntensity);
+    }
+  });
   const tintMat = floorTint?.material as THREE.MeshStandardMaterial | undefined;
   const tint0 = tintMat ? { opacity: tintMat.opacity, transparent: tintMat.transparent } : null;
 
@@ -585,6 +618,9 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24) },
     floorReflect: 0.35,
     stairEdge: 1,
+    daisEnv: 1,
+    macroKeyLevel: 1,
+    macroEnvLevel: 1,
     get portrait() {
       return ctx.camera.aspect < 1.1;
     },
@@ -594,6 +630,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     manual: false,
     choreograph: null,
     bloomThreshold: 0.94,
+    exposure: 1,
     ctx,
     timings: {},
     start(stageT) {
@@ -625,9 +662,12 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       castGrain.value = mk;
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
-      if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
-      macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      if (mk > 0.01) scene.environmentIntensity = (0.7 + 0.5 * mk) * kit.macroEnvLevel;
+      macroKey.intensity = 150 * mk * kit.macroKeyLevel;
+      for (const [m, base] of marbles) m.envMapIntensity = base * Math.max(0, kit.daisEnv);
+      // 클리어코트 반사는 envMapIntensity로 충분히 줄지 않았다(띠 아래 흰 빛 막대가 남음)
+      for (const [m, base] of marbleCoat) m.clearcoat = base * Math.max(0, kit.daisEnv);
+      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -676,6 +716,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           g.m.needsUpdate = true;
         }
       if (floorMirror) floorMirror.visible = true;
+      for (const [m, base] of marbles) m.envMapIntensity = base;
+      for (const [m, base] of marbleCoat) m.clearcoat = base;
       if (tintMat && tint0) Object.assign(tintMat, tint0);
       kit.posters?.dispose();
       kit.debris?.dispose();

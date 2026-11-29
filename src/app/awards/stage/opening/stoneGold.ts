@@ -19,6 +19,8 @@ export interface StoneGoldOptions {
   goldEnv?: number;
   /** 정점 속성 ao(가림)를 읽는다 */
   ao?: boolean;
+  /** 금 망치 자국 세기(기본 0.35). 모든 금에 같은 보로노이 셀 노멀이 반복돼 악어가죽·포장지로 보였다(r3 심사 2). 일라오이 신상만 1 근처 */
+  hammer?: number;
   /** 반사 환경(어두운 방 + 작은 창: 금에 반사 줄무늬). 없으면 scene.environment */
   envMap?: THREE.Texture | null;
   envMapIntensity?: number;
@@ -85,6 +87,10 @@ uniform float uGrain;
 uniform float uCracks;
 uniform float uGoldRough;
 uniform float uGoldEnv;
+uniform float uHam;
+uniform vec3 uRimDir;
+uniform vec3 uRimCol;
+uniform float uRimAmt;
 varying float vGold;
 varying vec3 vKitPos;
 #ifdef KIT_AO
@@ -151,7 +157,7 @@ const MAP = /* glsl */ `
 
 const ROUGH = /* glsl */ `
   // 돌 거칠기 0.42~0.9(잡음): 림 빛이 결 따라 은은하게 미끄러지는 '공단 돌'(r2: 균일 0.75 근처는 점토). 금 0.2~0.42
-  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.12 * (kFine - 0.5) + 0.08 * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.2, 0.62), kG);
+  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.12 * (kFine - 0.5) + 0.08 * uHam * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.2, 0.62), kG);
 `;
 
 const NORMAL = /* glsl */ `
@@ -160,7 +166,7 @@ const NORMAL = /* glsl */ `
     // 결 노멀: 중간 결 + 고운 잡음 + 알갱이(가까울 때만) + 균열 홈 + 복셀 모서리. 금은 망치 자국 정도만
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
     float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
-      + kG * 0.35 * smoothstep(0.0, 0.32, kHam);
+      + kG * 0.35 * uHam * smoothstep(0.0, 0.32, kHam);
     vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }
@@ -174,6 +180,18 @@ const LIGHTS_END = /* glsl */ `
   // 균열 홈은 빛을 받지 않는다(r3a: 림을 받은 균열이 빛나는 선 = '네온 균열'로 읽혔다)
   reflectedLight.directSpecular *= 1.0 - 0.8 * min(1.0, kCrLine * 1.5);
   reflectedLight.directDiffuse *= 1.0 - 0.25 * min(1.0, kCrLine * 1.5);
+  // 역광 윤곽(O4-01 손질): 등 뒤 림 방향(뷰 공간)을 향한 가장자리에만 선이 선다. 림 스포트의 넓은 확산 대신 WCS처럼 몸 윤곽에 또렷한 색 선.
+  // 금은 같은 빛을 더 날카롭게 받아 카메라가 움직이면 반짝임이 윤곽을 따라 흐른다
+  if (uRimAmt > 0.0) {
+    float kNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    // O4-08: 지수를 낮춰(3.6 → 2.0) 가는 외곽선이 아니라 어깨·팔 큰 면을 타고 번지는 빛으로(O4-01 비평 2차 3). 세기는 0.5배
+    float kEdgeF = 0.5 * pow(1.0 - kNdV, mix(2.0, 4.5, kG));
+    float kBack = clamp(dot(normal, uRimDir), 0.0, 1.0);
+    float kRimL = kEdgeF * pow(kBack, 0.7) * mix(0.8 + 0.4 * kFine, 0.5, kG) * (1.0 - 0.6 * min(1.0, kCrLine * 1.5));
+    // 금 끝 반짝임이 흰 점으로 날아가지 않게 한 화소 몫을 묶는다
+    kRimL = min(kRimL, mix(4.0, 0.12, kG) / max(uRimAmt, 1e-3) * 4.0);
+    reflectedLight.directSpecular += uRimCol * uRimAmt * kRimL * mix(kAo, 1.0, 0.4) * mix(vec3(1.0), uGold * 1.2, kG);
+  }
 `;
 
 /** 돌+금 재질. 정점 속성 gold(없으면 0 = 전부 돌)를 읽는다 */
@@ -191,6 +209,10 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
     uCracks: { value: opts.cracks ?? 1 },
     uGoldRough: { value: opts.goldRoughness ?? 0.3 },
     uGoldEnv: { value: opts.goldEnv ?? 0.5 },
+    uHam: { value: opts.hammer ?? 0.35 },
+    uRimDir: { value: new THREE.Vector3(0, 0, -1) },
+    uRimCol: { value: new THREE.Vector3(1, 1, 1) },
+    uRimAmt: { value: 0 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};
