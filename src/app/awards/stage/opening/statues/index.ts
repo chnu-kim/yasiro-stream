@@ -24,6 +24,8 @@ export interface StatueDef {
   rimGain?: number;
   /** 뒤 색 안개 배율 */
   glowGain?: number;
+  /** 정면 중성 키 세기 배율 */
+  keyGain?: number;
   /** 근접 카메라가 설 방향(석상 로컬 yaw, rad). 기본 0 = 정면 */
   view?: number;
   /** 근접 구도(석상 로컬, 받침 윗면 원점, 배율 전): WCS '부분 → 얼굴' 두 컷. cam = 카메라 자리, look = 바라볼 점 */
@@ -40,7 +42,8 @@ export const STATUES: Record<StatueId, StatueDef> = {
     rimSide: 1,
     height: 5.7,
     focus: { face: [0, 3.65, 0.1], prop: [-1.1, 4.95, 0.15], base: [0.9, 1.6, -0.2] },
-    shots: { face: { cam: [1.0, 2.5, 2.4], look: [-0.35, 4.0, 0.1] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
+    shots: { face: { cam: [1.6, 2.6, 3.4], look: [-0.2, 3.6, -0.2] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
+    rimGain: 0.3,
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {
@@ -50,7 +53,9 @@ export const STATUES: Record<StatueId, StatueDef> = {
     rimSide: -1,
     height: 4.5,
     focus: { face: [0, 2.7, 0.2], prop: [-0.9, 3.1, 0.2], base: [0.9, 2.2, 0.3] },
-    shots: { face: { cam: [0.9, 2.0, 2.6], look: [0, 2.75, 0.2] }, part: { cam: [0.3, 2.5, 1.5], look: [-0.75, 3.0, 0.2] } },
+    shots: { face: { cam: [1.3, 2.1, 3.3], look: [0, 2.55, 0.2] }, part: { cam: [0.3, 2.5, 1.5], look: [-0.75, 3.0, 0.2] } },
+    material: { cracks: 0.45 },
+    rimGain: 0.3,
     load: (c) => buildOffThread('spelunky', c),
   },
   magnus: {
@@ -60,7 +65,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     rimSide: -1,
     height: 4.0,
     focus: { face: [0.26, 3.55, 0], prop: [1.4, 1.95, 0], base: [-1.6, 0.73, 0.4] },
-    shots: { face: { cam: [3.9, 2.5, 3.0], look: [0.2, 2.3, 0] }, part: { cam: [2.9, 1.0, 1.8], look: [1.3, 1.2, 0] } },
+    shots: { face: { cam: [3.4, 2.4, 5.6], look: [0.1, 1.75, 0] }, part: { cam: [2.9, 1.0, 1.8], look: [1.3, 1.2, 0] } },
     material: { grain: 1.4 },
     view: 0.75,
     load: (c) => buildOffThread('magnus', c),
@@ -74,7 +79,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     focus: { face: [0, 3.2, 0.5], prop: [0.6, 5.0, 0.4], base: [0, 1.4, 0.3] },
     shots: { face: { cam: [1.1, 2.3, 2.9], look: [0.1, 3.4, 0.3] }, part: { cam: [1.9, 3.9, 2.0], look: [0.8, 5.0, 0.3] } },
     material: { voxel: true, cracks: 0.6 },
-    rimGain: 0.18,
+    rimGain: 0.1,
     glowGain: 0.35,
     load: (c) => buildOffThread('steve', c),
   },
@@ -85,8 +90,9 @@ export const STATUES: Record<StatueId, StatueDef> = {
     rimSide: -1,
     height: 4.2,
     focus: { face: [0, 3.9, 0.1], prop: [0.9, 1.3, 0.35], base: [-0.2, 3.0, -0.4] },
-    shots: { face: { cam: [1.55, 2.45, 2.2], look: [0.05, 3.05, -0.1] }, part: { cam: [1.7, 1.3, 1.6], look: [0.8, 1.6, 0.35] } },
+    shots: { face: { cam: [-1.5, 3.2, 2.9], look: [0.15, 2.75, 0] }, part: { cam: [1.7, 1.3, 1.6], look: [0.8, 1.6, 0.35] } },
     material: { grain: 1.8 },
+    rimGain: 0.45,
     load: (c) => buildOffThread('eve', c),
   },
   marine: {

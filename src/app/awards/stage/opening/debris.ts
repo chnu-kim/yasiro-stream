@@ -15,7 +15,7 @@ export interface Debris {
 }
 
 /** n개 파편을 상자 안에 흩는다. 결정적 */
-export function createDebris(n: number, box: { min: THREE.Vector3; max: THREE.Vector3 }, o: { size?: number; seed?: number } = {}): Debris {
+export function createDebris(n: number, box: { min: THREE.Vector3; max: THREE.Vector3 }, o: { size?: number; seed?: number; envMap?: THREE.Texture; sizeSpread?: number } = {}): Debris {
   const seed = o.seed ?? 7;
   const base = new THREE.IcosahedronGeometry(1, 1);
   base.deleteAttribute('uv');
@@ -32,7 +32,7 @@ export function createDebris(n: number, box: { min: THREE.Vector3; max: THREE.Ve
   // 면 몇 개만 금(깨진 금박 조각)
   for (let f = 0; f < g.length / 3; f++) if (hash(f, seed + 1) > 0.9) g.fill(1, f * 3, f * 3 + 3);
   geo.setAttribute('gold', new THREE.BufferAttribute(g, 1));
-  const mat = stoneGoldMaterial({ grain: 4, cracks: 0.3 });
+  const mat = stoneGoldMaterial({ grain: 4, cracks: 0.3, envMap: o.envMap, envMapIntensity: 0.8 });
   const mesh = new THREE.InstancedMesh(geo, mat, n);
   mesh.frustumCulled = false;
   const size = o.size ?? 0.22;
@@ -42,7 +42,7 @@ export function createDebris(n: number, box: { min: THREE.Vector3; max: THREE.Ve
       THREE.MathUtils.lerp(box.min.y, box.max.y, hash(i, seed + 3)),
       THREE.MathUtils.lerp(box.min.z, box.max.z, hash(i, seed + 4)),
     ),
-    s: size * (0.25 + Math.pow(hash(i, seed + 5), 3) * 1.6),
+    s: size * (o.sizeSpread !== undefined ? 1 - o.sizeSpread / 2 + o.sizeSpread * hash(i, seed + 5) : 0.25 + Math.pow(hash(i, seed + 5), 3) * 1.6),
     r: new THREE.Euler(hash(i, seed + 6) * 6, hash(i, seed + 7) * 6, hash(i, seed + 8) * 6),
     w: new THREE.Vector3(hash(i, seed + 9) - 0.5, hash(i, seed + 10) - 0.5, hash(i, seed + 11) - 0.5).multiplyScalar(0.3),
     rise: 0.05 + hash(i, seed + 12) * 0.12,

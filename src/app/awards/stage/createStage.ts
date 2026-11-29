@@ -75,6 +75,8 @@ export interface StageContext {
   insertPass(pass: Pass): void;
   /** 무대가 dispose할 때 같이 정리 */
   track<T extends { dispose(): void }>(x: T): T;
+  /** 데스크톱 bloom(모바일은 null). 확장이 잠시 임계값·세기를 바꿀 수 있다(끝나면 되돌린다) */
+  bloom: UnrealBloomPass | null;
 }
 
 export interface StageExtension {
@@ -642,7 +644,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Math.min(compact ? 4 : 8, renderer.capabilities.maxSamples) });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
-  if (!compact) composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), BRIGHTNESS.bloomStrength, 0.18, 0.88));
+  const bloomPass = compact ? null : new UnrealBloomPass(new THREE.Vector2(1, 1), BRIGHTNESS.bloomStrength, 0.18, 0.88);
+  if (bloomPass) composer.addPass(bloomPass);
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
   // 톤매핑 뒤 화면 공간 계단 완화: MSAA는 톤매핑 전(HDR)에 섞어서, 아주 밝은 금속 테두리는 배경과 섞여도 압축 뒤 거의 최대 밝기라
@@ -1089,6 +1092,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         loadTexture,
         insertPass: (pass) => composer.insertPass(pass, composer.passes.indexOf(outputPass)),
         track,
+        bloom: bloomPass,
       })
     : null;
   if (ext) disposables.push(ext);

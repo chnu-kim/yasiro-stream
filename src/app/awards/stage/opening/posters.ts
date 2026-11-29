@@ -395,3 +395,57 @@ export function layoutHelix(
   }
   return out;
 }
+
+/** 오목 원통(92편 공개, r2): 트로피 뒤를 감싸는 원통 안쪽 면에 rows줄. 모든 판이 원통 축(트로피)을 본다.
+ *  트로피 앞 가운데에서 보면 92편이 한 화면에 다 들어오고, 카메라가 원통 안에서 돌아도 판이 정면을 잃지 않는다.
+ *  arc를 주지 않으면 판 크기·간격으로 정한다(4줄 × 23 = 약 200°). 세로 화면은 rows를 늘려 높은 띠로 */
+export function layoutCylinder(
+  n: number,
+  o: { center?: THREE.Vector3; radius?: number; rows?: number; arc?: number; y0?: number; size?: number; gap?: number; eye?: number; lean?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 0, -1);
+  const R = o.radius ?? 10;
+  const rows = o.rows ?? 4;
+  const cols = Math.ceil(n / rows);
+  const gap = o.gap ?? 0.16;
+  let size = o.size ?? 1.35;
+  let arc = o.arc ?? ((size + gap) * cols) / R;
+  if (o.arc !== undefined) size = Math.min(size, (arc * R) / cols - gap);
+  else arc = ((size + gap) * cols) / R;
+  const h = size / POSTER_ASPECT;
+  const y0 = o.y0 ?? 1.2;
+  const eye = o.eye ?? 5;
+  const lean = o.lean ?? 0.3;
+  const out: Slot[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const inRow = Math.min(cols, n - r * cols);
+    const a = -arc / 2 + (arc * (c + 0.5 + (cols - inRow) / 2)) / cols;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + h / 2 + r * (h + gap), center.z - Math.cos(a) * R);
+    out.push({ p, q: lookQ(p, new THREE.Vector3(center.x, p.y + (eye - p.y) * lean, center.z)), s: size });
+  }
+  return out;
+}
+
+/** 판별 밝기 물결: origin에서 speed(m/s)로 퍼지며 켜지고, 지나갈 때 peak만큼 잠깐 더 밝다(lit 1 위로).
+ *  92편 공개 비트에서 '한 편씩 다 있다'를 읽히게 한다. base = 켜지기 전 밝기 */
+export function posterWave(
+  field: PosterField,
+  t: number,
+  o: { t0: number; origin: THREE.Vector3; speed?: number; rise?: number; peak?: number; width?: number; base?: number; slots?: readonly Slot[] },
+) {
+  const slots = o.slots ?? field.slots;
+  const speed = o.speed ?? 9;
+  const rise = o.rise ?? 0.35;
+  const peak = o.peak ?? 0.45;
+  const width = o.width ?? 0.4;
+  const base = o.base ?? 0;
+  for (let i = 0; i < field.count; i++) {
+    const ti = o.t0 + slots[i].p.distanceTo(o.origin) / speed;
+    const k = Math.min(Math.max((t - ti) / rise, 0), 1);
+    const on = k * k * (3 - 2 * k);
+    const d = (t - ti - rise) / width;
+    field.lit[i] = base + (1 - base) * on + peak * Math.exp(-d * d) * on;
+  }
+}

@@ -2,7 +2,7 @@
 // 금: 칼날·코등이, 머리 묶음 고리, 포니테일 끝, 목깃. 얼굴은 깎지 않는다.
 import * as THREE from 'three';
 import { mergeKit, roundedTaper, taperedTube } from '../geom';
-import { capsule, cone, ellipsoid, meshParts, segBox, sphere, torus, type Part } from '../sdf';
+import { capsule, cone, ellipsoid, meshParts, roundBox, segBox, sphere, torus, type Part } from '../sdf';
 
 export function buildEve(cell = 0.03): THREE.BufferGeometry {
   const parts: Part[] = [];
@@ -37,8 +37,16 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
   // 칼: 손잡이(돌) + 코등이(금) + 긴 칼날(금)
   add(capsule([0.55, 2.42, 0.08], [0.6, 2.12, 0.16], 0.03), 0.01);
   add(segBox([0.6, 2.12, 0.16], [0.62, 2.07, 0.17], 0.11, 0.025, 0.012, [0, 0, 1]), 0.01, 1);
-  add(segBox([0.62, 2.08, 0.17], [1.25, 0.36, 0.58], 0.075, 0.016, 0.008, [0.3, 0.2, 1], 0.1), 0.005, 1);
-  const body = meshParts(parts, { cell, min: [-0.75, -0.05, -0.45], max: [1.35, 4.25, 0.7] });
+  add(segBox([0.62, 2.08, 0.17], [1.32, 0.2, 0.62], 0.13, 0.022, 0.008, [0.3, 0.2, 1], 0.12), 0.005, 1);
+  // 슈트 판(r1 심사 1): 허벅지 판·무릎 덮개·허리 갑옷 띠·어깨 판·가슴 판. 날카로운 이음(k 작게)으로 '디자인된 판'
+  for (const s of [-1, 1]) {
+    add(ellipsoid([s * 0.17, 1.85, 0.08], [0.12, 0.3, 0.08]), 0.01);
+    add(roundBox([s * 0.18 - (s < 0 ? 0.02 : 0), 1.3, s < 0 ? 0.2 : 0.1], [0.085, 0.09, 0.05], 0.03), 0.01);
+    add(ellipsoid([s * 0.32, 3.47, 0], [0.13, 0.06, 0.12]), 0.01);
+  }
+  add(torus([0, 2.55, 0], 0.24, 0.035, [0.06, 0, 0]), 0.01);
+  add(roundBox([0, 2.5, 0.2], [0.1, 0.06, 0.03], 0.02), 0.01, 1);
+  const body = meshParts(parts, { cell, min: [-0.75, -0.05, -0.45], max: [1.5, 4.25, 0.85], chisel: { size: 0.1, depth: 0.01 } });
   // 포니테일: 정수리 뒤에서 S자로 흘러 허리 아래까지(굵기 0.1 → 끝 0.02, 끝 8%와 묶음 고리 금)
   const tail = taperedTube(
     [
@@ -47,13 +55,14 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
       [0.1, 3.7, -0.48],
       [-0.12, 3.1, -0.46],
       [-0.32, 2.6, -0.38],
-      [-0.4, 2.15, -0.22],
-      [-0.36, 1.85, -0.1],
+      [-0.45, 2.1, -0.24],
+      [-0.42, 1.6, -0.12],
+      [-0.3, 1.35, -0.02],
     ],
-    roundedTaper(0.1, 0.022, 0.03, 0.03),
-    { seg: 90, radial: 14, gold: (t) => (t > 0.92 ? 1 : 0), flat: 0.7 },
+    roundedTaper(0.17, 0.035, 0.03, 0.04),
+    { seg: 110, radial: 16, gold: (t) => (t > 0.93 ? 1 : 0), flat: 0.75 },
   );
-  const tie = new THREE.TorusGeometry(0.105, 0.03, 8, 20);
+  const tie = new THREE.TorusGeometry(0.16, 0.04, 8, 24);
   tie.deleteAttribute('uv');
   tie.rotateX(0.5);
   tie.translate(0.01, 4.1, -0.2);

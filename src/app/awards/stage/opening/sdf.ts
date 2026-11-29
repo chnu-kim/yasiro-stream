@@ -166,10 +166,58 @@ export interface MeshOptions {
   /** 경계 상자(여유는 알아서 한 칸 더 둔다) */
   min: V;
   max: V;
+  /** 끌 자국: 표면을 보로노이 접시(지름 size m, 깊이 depth m)로 깎는다. 금(0.5 넘는 곳)은 깎지 않는다.
+   *  WCS 석상은 매끈한 고무가 아니라 조각가가 깎은 면이 보인다(r1 심사 1) */
+  chisel?: { size: number; depth: number; seed?: number };
+}
+
+const hash3 = (x: number, y: number, z: number, s: number) => {
+  const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.19) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** 보로노이 F1(가장 가까운 점까지 거리, 칸 단위)·F2 */
+function voronoi(x: number, y: number, z: number, seed: number): [number, number] {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  let d1 = 9, d2 = 9;
+  for (let k = -1; k <= 1; k++)
+    for (let j = -1; j <= 1; j++)
+      for (let i = -1; i <= 1; i++) {
+        const cx = ix + i, cy = iy + j, cz = iz + k;
+        const px = cx + hash3(cx, cy, cz, seed) - x;
+        const py = cy + hash3(cx, cy, cz, seed + 1) - y;
+        const pz = cz + hash3(cx, cy, cz, seed + 2) - z;
+        const d = px * px + py * py + pz * pz;
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+        } else if (d < d2) d2 = d;
+      }
+  return [Math.sqrt(d1), Math.sqrt(d2)];
+}
+
+/** 끌 자국을 더한 거리 함수(금은 그대로) */
+function chiseled(parts: readonly Part[], c: NonNullable<MeshOptions['chisel']>) {
+  const inv = 1 / c.size;
+  const seed = c.seed ?? 3;
+  return (x: number, y: number, z: number, wantGold: boolean): [number, number] => {
+    const r = evalParts(parts, x, y, z, true);
+    if (Math.abs(r[0]) > c.depth * 3 + 0.1) return r;
+    const keep = Math.min(Math.max((r[1] - 0.3) / 0.25, 0), 1);
+    if (keep >= 1) return r;
+    // 큰 접시(끌로 판 오목면) + 절반 크기 접시를 조금. 접시 가운데가 가장 깊고 경계가 날카로운 능선
+    const [f1] = voronoi(x * inv, y * inv, z * inv, seed);
+    const [g1] = voronoi(x * inv * 2.3, y * inv * 2.3, z * inv * 2.3, seed + 7);
+    const dish = Math.max(0, 1 - f1 * f1 * 1.6) * 0.75 + Math.max(0, 1 - g1 * g1 * 1.6) * 0.25;
+    r[0] += c.depth * dish * (1 - keep);
+    if (!wantGold) r[1] = 0;
+    return r;
+  };
 }
 
 /** surface nets 메시화 */
 export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.BufferGeometry {
+  const ev = opts.chisel ? chiseled(parts, opts.chisel) : (x: number, y: number, z: number, g: boolean) => evalParts(parts, x, y, z, g);
   const h = opts.cell;
   const ox = opts.min[0] - h, oy = opts.min[1] - h, oz = opts.min[2] - h;
   const nx = Math.ceil((opts.max[0] - opts.min[0]) / h) + 3;
@@ -184,7 +232,7 @@ export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.Buff
       for (let bi = 0; bi < nx; bi += S) {
         const ie = Math.min(bi + S, nx), je = Math.min(bj + S, ny), ke = Math.min(bk + S, nz);
         const cx = ox + ((bi + ie - 1) / 2) * h, cy = oy + ((bj + je - 1) / 2) * h, cz = oz + ((bk + ke - 1) / 2) * h;
-        const dc = evalParts(parts, cx, cy, cz, false)[0];
+        const dc = ev(cx, cy, cz, false)[0];
         // 블록 안 어느 점도 표면에서 2칸보다 멀면(1-립시츠 가정) 부호만 필요하다
         if (Math.abs(dc) > reach * 1.25) {
           for (let k = bk; k < ke; k++) for (let j = bj; j < je; j++) for (let i = bi; i < ie; i++) val[idx(i, j, k)] = dc;
@@ -192,7 +240,7 @@ export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.Buff
         }
         for (let k = bk; k < ke; k++)
           for (let j = bj; j < je; j++)
-            for (let i = bi; i < ie; i++) val[idx(i, j, k)] = evalParts(parts, ox + i * h, oy + j * h, oz + k * h, false)[0];
+            for (let i = bi; i < ie; i++) val[idx(i, j, k)] = ev(ox + i * h, oy + j * h, oz + k * h, false)[0];
       }
 
   const cellVert = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
@@ -258,10 +306,10 @@ export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.Buff
   for (let v = 0; v < count; v++) {
     let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
     for (let it = 0; it < 2; it++) {
-      const d = evalParts(parts, x, y, z, false)[0];
-      const gx = evalParts(parts, x + e, y, z, false)[0] - evalParts(parts, x - e, y, z, false)[0];
-      const gy = evalParts(parts, x, y + e, z, false)[0] - evalParts(parts, x, y - e, z, false)[0];
-      const gz = evalParts(parts, x, y, z + e, false)[0] - evalParts(parts, x, y, z - e, false)[0];
+      const d = ev(x, y, z, false)[0];
+      const gx = ev(x + e, y, z, false)[0] - ev(x - e, y, z, false)[0];
+      const gy = ev(x, y + e, z, false)[0] - ev(x, y - e, z, false)[0];
+      const gz = ev(x, y, z + e, false)[0] - ev(x, y, z - e, false)[0];
       const gl = len3(gx, gy, gz) || 1;
       const step = Math.max(-h * 0.5, Math.min(h * 0.5, d));
       x -= (gx / gl) * step;
@@ -276,13 +324,13 @@ export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.Buff
     P[v * 3] = x;
     P[v * 3 + 1] = y;
     P[v * 3 + 2] = z;
-    G[v] = evalParts(parts, x, y, z, true)[1];
+    G[v] = ev(x, y, z, true)[1];
     // SDF 가림(AO): 노멀 방향 몇 걸음에서 거리가 기대보다 짧으면 오목한 곳
     let occ = 0;
     let w = 1;
     for (let s = 1; s <= 5; s++) {
       const dd = 0.06 * s;
-      const sd = evalParts(parts, x + N[v * 3] * dd, y + N[v * 3 + 1] * dd, z + N[v * 3 + 2] * dd, false)[0];
+      const sd = ev(x + N[v * 3] * dd, y + N[v * 3 + 1] * dd, z + N[v * 3 + 2] * dd, false)[0];
       occ += w * Math.max(0, dd - sd);
       w *= 0.6;
     }

@@ -17,6 +17,9 @@ export interface StoneGoldOptions {
   goldRoughness?: number;
   /** 정점 속성 ao(가림)를 읽는다 */
   ao?: boolean;
+  /** 반사 환경(어두운 방 + 작은 창: 금에 반사 줄무늬). 없으면 scene.environment */
+  envMap?: THREE.Texture | null;
+  envMapIntensity?: number;
 }
 
 const NOISE = /* glsl */ `
@@ -95,8 +98,13 @@ const MAP = /* glsl */ `
   float kBig = kFbm(kp * 0.35);
   float kFine = kFbm(kp * 3.1);
   float kCr = kCrack(kp * 0.95);
-  float kCrW = 0.03 + fwidth(kCr) * 0.8;
-  float kCrLine = (1.0 - smoothstep(0.0, kCrW, kCr)) * smoothstep(0.36, 0.56, kFbm(kp * 0.6 + 3.0)) * uCracks;
+  // 균열 굵기·깊이가 자리마다 다르다(일정 굵기 선은 그래픽처럼 보였다, r1 심사 8)
+  float kCrVar = kFbm(kp * 0.45 + 5.0);
+  float kCrW = 0.004 + 0.05 * kCrVar * kCrVar + fwidth(kCr) * 0.8;
+  float kCrLine = (1.0 - smoothstep(0.0, kCrW, kCr)) * smoothstep(0.38, 0.6, kFbm(kp * 0.6 + 3.0)) * uCracks;
+  float kCrDeep = kCrLine * (0.4 + 1.2 * kCrVar);
+  // 금 망치 자국(작은 오목 접시): 금이 노란 비누처럼 매끈했다(r1 심사 3)
+  float kHam = kCrack(vKitPos * 11.0);
   // 풍화 얼룩: 큰 잡음으로 밝은 돌·어두운 돌 띠
   float kWear = smoothstep(0.35, 0.75, kFbm(kp * 0.18 + 11.0));
   // 상감 금: 0.5에서 자르고 경계에 얇은 홈
@@ -109,12 +117,14 @@ const MAP = /* glsl */ `
   float kCellTone = 0.0;
 #ifdef KIT_VOXEL
   float kEdge = min(min(vKUv.x, 1.0 - vKUv.x), min(vKUv.y, 1.0 - vKUv.y));
-  kBevel = smoothstep(0.0, 0.1, kEdge) + vKTone * 0.6 * (vKUv.x + vKUv.y);
-  kVox = mix(0.82, 1.0, smoothstep(0.0, 0.03, kEdge));
-  kCellTone = vKTone * 0.32;
+  kBevel = smoothstep(0.0, 0.05, kEdge) * 0.3;
+  kVox = mix(0.7, 1.0, smoothstep(0.0, 0.04, kEdge));
+  kCellTone = vKTone * 0.42;
 #endif
-  vec3 kStoneCol = uStone * (0.62 + 0.55 * kBig + 0.3 * (kFine - 0.5) + 0.25 * kWear + kCellTone);
-  kStoneCol = mix(kStoneCol, kStoneCol * 0.35, kCrLine);
+  vec3 kStoneCol = uStone * (0.66 + 0.5 * kBig + 0.34 * (kFine - 0.5) + 0.22 * kWear + kCellTone);
+  // 풍화: 얼룩진 곳은 조금 차갑고 어둡게(돌 덩어리감)
+  kStoneCol *= mix(vec3(0.86, 0.88, 0.92), vec3(1.0), smoothstep(0.25, 0.7, kWear + 0.3 * kBig));
+  kStoneCol = mix(kStoneCol, kStoneCol * 0.3, min(1.0, kCrDeep));
   vec3 kGoldCol = uGold * (0.86 + 0.22 * kFine) * (1.0 - 0.6 * kCrLine);
   diffuseColor.rgb = mix(kStoneCol, kGoldCol, kG) * kVox * kSeam;
 #ifdef KIT_AO
@@ -123,16 +133,18 @@ const MAP = /* glsl */ `
 `;
 
 const ROUGH = /* glsl */ `
-  float roughnessFactor = mix(0.56 + 0.28 * kFine + 0.12 * kBig + 0.2 * kCrLine, uGoldRough + 0.12 * (kFine - 0.5), kG);
+  // 돌 거칠기 0.55~0.92(잡음), 금 0.18~0.38
+  float roughnessFactor = mix(clamp(0.5 + 0.32 * kFine + 0.2 * (kBig - 0.4) + 0.15 * kWear + 0.15 * kCrLine, 0.55, 0.92), clamp(uGoldRough + 0.1 * (kFine - 0.5) + 0.06 * smoothstep(0.0, 0.3, kHam), 0.18, 0.38), kG);
 `;
 
 const NORMAL = /* glsl */ `
 #include <normal_fragment_maps>
   {
     // 결 노멀: 고운 잡음 + 균열 홈 + 복셀 모서리. 금은 매끈하게(망치 자국 정도만)
-    float kH = (kFine * 0.6 + kBig * 0.4) * mix(1.0, 0.25, kG) - kCrLine * 0.9 + kBevel * 0.5 + (1.0 - kSeam) * -0.6;
+    float kH = (kFine * 0.6 + kBig * 0.4) * (1.0 - kG) - kCrDeep * 0.9 + kBevel * 0.5 + (1.0 - kSeam) * -0.6
+      + kG * 0.35 * smoothstep(0.0, 0.32, kHam);
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
-    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.7, 1.8, kNear);
+    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.5, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }
 `;
@@ -140,13 +152,16 @@ const NORMAL = /* glsl */ `
 /** 돌+금 재질. 정점 속성 gold(없으면 0 = 전부 돌)를 읽는다 */
 export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0 });
-  const stone = new THREE.Color(opts.stone ?? 0x48433d);
+  if (opts.envMap) mat.envMap = opts.envMap;
+  mat.envMapIntensity = opts.envMapIntensity ?? 1;
+  // 따뜻한 회갈색(sRGB 약 0.37·0.33·0.29). 0x48433d는 화면에서 검은 고무로 읽혔다(r1 심사 1)
+  const stone = new THREE.Color(opts.stone ?? 0x564c43);
   const uniforms = {
     uStone: { value: new THREE.Vector3(stone.r, stone.g, stone.b) },
     uGold: { value: new THREE.Vector3(1.0, 0.71, 0.31) },
     uGrain: { value: opts.grain ?? 1.6 },
     uCracks: { value: opts.cracks ?? 1 },
-    uGoldRough: { value: opts.goldRoughness ?? 0.3 },
+    uGoldRough: { value: opts.goldRoughness ?? 0.26 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};

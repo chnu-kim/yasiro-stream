@@ -36,5 +36,5 @@ export function buildMarine(cell = 0.036): THREE.BufferGeometry {
   add(segBox([0.75, 2.12, 0.86], [-0.55, 2.98, 0.94], 0.14, 0.1, 0.04, [0, 0, 1]), 0.02);
   add(segBox([0.12, 2.42, 0.9], [0.22, 2.12, 0.9], 0.1, 0.07, 0.03, [0, 0, 1]), 0.02);
   add(capsule([-0.55, 2.98, 0.94], [-1.05, 3.32, 0.96], 0.055), 0.02, (x: number) => (x < -0.88 ? 1 : 0));
-  return meshParts(parts, { cell, min: [-1.45, -0.02, -0.95], max: [1.45, 3.95, 1.15] });
+  return meshParts(parts, { cell, min: [-1.45, -0.02, -0.95], max: [1.45, 3.95, 1.15], chisel: { size: 0.13, depth: 0.013 } });
 }
