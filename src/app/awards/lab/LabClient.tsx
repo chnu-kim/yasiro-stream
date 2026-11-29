@@ -132,7 +132,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
                   const s = performance.now();
                   const tick = (now: number) => {
                     ctl.run = { pair: [0, 1], cards, drawn: true };
-                    handle!.seek(((now - s) / 1000) % 16.5);
+                    handle!.seek(((now - s) / 1000) % o402.O4_02.length);
                     stage.renderAt(99);
                     n++;
                     if (now - s < sec * 1000) requestAnimationFrame(tick);

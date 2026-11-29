@@ -88,6 +88,10 @@ uniform float uCracks;
 uniform float uGoldRough;
 uniform float uGoldEnv;
 uniform float uHam;
+uniform vec3 uRimCol;
+uniform vec3 uRimDir;
+uniform float uRimPow;
+uniform float uRelief;
 varying float vGold;
 varying vec3 vKitPos;
 #ifdef KIT_AO
@@ -164,7 +168,7 @@ const NORMAL = /* glsl */ `
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
     float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
       + kG * 0.35 * uHam * smoothstep(0.0, 0.32, kHam);
-    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
+    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear) * uRelief;
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }
 `;
@@ -177,6 +181,14 @@ const LIGHTS_END = /* glsl */ `
   // 균열 홈은 빛을 받지 않는다(r3a: 림을 받은 균열이 빛나는 선 = '네온 균열'로 읽혔다)
   reflectedLight.directSpecular *= 1.0 - 0.8 * min(1.0, kCrLine * 1.5);
   reflectedLight.directDiffuse *= 1.0 - 0.25 * min(1.0, kCrLine * 1.5);
+  // 윤곽 림(셰이더): 실루엣 가장자리 한 줄만. 프레넬(시선과 거의 직각인 면)에 빛이 오는 쪽(uRimDir, 시점 공간) 가림을 곱한다.
+  // 림 점광은 면 전체를 석상 색으로 물들여 점토·네온으로 읽혔다(cand4 O4-02 비평 2)
+  {
+    // 결 노멀이 아니라 면 노멀로(결 노멀로는 면 전체에 점점이 색이 묻었다)
+    float kFr = pow(1.0 - min(1.0, abs(dot(nonPerturbedNormal, normalize(vViewPosition)))), uRimPow);
+    float kSide = smoothstep(-0.15, 0.55, dot(nonPerturbedNormal, uRimDir));
+    reflectedLight.directSpecular += uRimCol * kFr * kSide * mix(1.0, 0.6, kG) * kAo;
+  }
 `;
 
 /** 돌+금 재질. 정점 속성 gold(없으면 0 = 전부 돌)를 읽는다 */
@@ -196,6 +208,12 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
     uGoldEnv: { value: opts.goldEnv ?? 0.5 },
     // 금 망치 자국 세기(오프닝 공통 가드: 0.35, 같은 셀 무늬가 악어가죽·포장지로 읽혔다, r3 심사 2)
     uHam: { value: opts.ham ?? 0.35 },
+    // 셰이더 윤곽 림(색·세기, 빛이 오는 쪽(시점 공간), 프레넬 지수). 기본 0 = 꺼짐
+    uRimCol: { value: new THREE.Vector3(0, 0, 0) },
+    uRimDir: { value: new THREE.Vector3(0, 0.6, -0.8) },
+    uRimPow: { value: 5 },
+    // 돌 결 노멀 세기 배율(기본 1)
+    uRelief: { value: 1 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};

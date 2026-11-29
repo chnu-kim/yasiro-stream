@@ -88,7 +88,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
-  // ── 오프닝(시작하기 → 첫 판, opening/O4-02): 입장 무대 위에서 이어지는 16.5초 한 컷.
+  // ── 오프닝(시작하기 → 첫 판, opening/O4-02): 입장 무대 위에서 이어지는 18.7초 한 컷.
   //    시작하기를 누르면 바로 출발하고 대진은 함께 요청한다. 응답이 오면 안무가 조용한 때(mount 신호) 대결 화면을 투명하게 붙이고,
   //    이음 시각(handoff)에 카드·머리말을 드러내며 무대를 걷는다(end). 동작 줄이기·WebGL 실패·키트 미준비는 옛 출발 ──
   const [ctl] = useState(() => new OpeningController());
