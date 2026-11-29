@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { stillMedia } from '@/lib/awards/media';
+import { photoCaption, stillMedia } from '@/lib/awards/media';
 import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 
@@ -18,7 +18,14 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         .filter((e) => e.divisions.includes('2026'))
         .map((e) => {
           const m = stillMedia(e);
-          return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+          return {
+            id: e.id,
+            name: e.name,
+            no: e.no,
+            url: m.kind === 'specimen' ? null : stageTextureUrl(m.url),
+            kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const),
+            caption: m.kind === 'photo' ? photoCaption(m.date, e.firstPlayed) : undefined,
+          };
         }),
     [entries],
   );
@@ -62,10 +69,15 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
             posters: posters.length,
             readyMs: Math.round(performance.now() - t0),
             kit: k,
+            /** 안무 뒤에 덧씌울 값(원인 찾기용, 예: 광원 하나 끄기) */
+            tweak: null as ((kk: typeof k) => void) | null,
             renderAt(t: number) {
               k.manual = true;
               k.time = t;
-              k.choreograph = choreo;
+              k.choreograph = (tt, kk) => {
+                choreo(tt, kk);
+                lab.tweak?.(kk);
+              };
               stage.renderAt(99);
             },
             /** 지금 장면에서 92편 판이 모두 화면 안인지, 가장 작은 판의 짧은 변(px), 석상에 가린 판 수(가운데·네 모서리 중 셋 이상) */
@@ -118,6 +130,23 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
                 res[id] = Math.round(((Math.min(y1, 1) - Math.max(y0, -1)) / 2) * 100) / 100;
               }
               return res;
+            },
+            /** 월드 경계 상자(트로피·석상 메시·받침 포함 그룹) */
+            boxes() {
+              const r = (b: THREE.Box3) => ({ min: b.min.toArray().map((v) => Math.round(v * 100) / 100), max: b.max.toArray().map((v) => Math.round(v * 100) / 100) });
+              const out: Record<string, unknown> = { trophy: r(new THREE.Box3().setFromObject(k.ctx.trophy)) };
+              for (const [id, s] of Object.entries(k.statues)) if (s?.mesh) out[id] = r(new THREE.Box3().setFromObject(s.group));
+              return out;
+            },
+            /** 안무 시각 t의 장면을 다른 카메라로(구도 잡기용) */
+            view(t: number, pos: [number, number, number], look: [number, number, number], fov = 34) {
+              k.manual = true;
+              k.time = t;
+              k.choreograph = (tt, kk) => {
+                choreo(tt, kk);
+                kk.camera.path = new kitMod.CameraPath([{ t: 0, pos, look, fov }, { t: 99, pos, look, fov }]);
+              };
+              stage.renderAt(99);
             },
             shot(name: string) {
               k.manual = true;

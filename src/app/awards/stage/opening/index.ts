@@ -85,7 +85,7 @@ export const STATUE_ARC: Record<StatueId, StatuePlacement> = {
   spelunky: { pos: [13.6, 0, 0.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
 };
 
-const PEDESTAL_R: Record<StatueId, number> = { illaoi: 1.25, spelunky: 1.55, magnus: 2.15, steve: 1.05, eve: 0.95, marine: 1.35 };
+const PEDESTAL_R: Record<StatueId, number> = { illaoi: 1.25, spelunky: 1.1, magnus: 2.15, steve: 1.05, eve: 0.95, marine: 1.35 };
 /** 받침 위 석상 방향 보정(rad): 매그너스는 오토바이 옆모습이 3/4로 보이게 */
 const YAW: Partial<Record<StatueId, number>> = { magnus: 0.55, eve: -0.35, illaoi: 0.15, marine: -0.2 };
 
@@ -150,7 +150,8 @@ export interface OpeningKit extends StageExtension {
   /** 받침 둘레 '2026 · YASIRO GAME AWARDS' 돋을새김 금 띠(트로피 그룹 안). 매크로 1의 디테일 부위. visible로 켜고 끈다 */
   engraving: THREE.Mesh | null;
   /** 뒤 하늘 안개(큰 구 안쪽, 위아래 그라데이션 + 옅은 색 구름). level 0~1(기본 0), 색 두 개 */
-  backdrop: { mesh: THREE.Mesh; level: number; low: THREE.Color; high: THREE.Color };
+  /** sharp = 수평선 띠 좁기(기본 4, 클수록 좁다. O4-04: 화면 위 절반이 평평한 보라로 덮였다) */
+  backdrop: { mesh: THREE.Mesh; level: number; low: THREE.Color; high: THREE.Color; sharp: number };
   /** 바닥 반사 정도(0 = 거의 검은 막, 1 = 무대 그대로). 오프닝 기본 0.35(와이드에서 바닥 빛줄기가 시선을 뺏었다) */
   floorReflect: number;
   /** 단 계단 금선 밝기 배율(0~1, 기본 1). 매크로에서는 0 */
@@ -164,6 +165,8 @@ export interface OpeningKit extends StageExtension {
     last: CamSample | null;
   };
   dof: ReturnType<typeof createDof>;
+  /** 심도 최대 흐림(BokehPass maxblur, 기본 0.012). 매크로 뒤 배경을 더 흐리게 */
+  maxBlur: number;
   /** 오프닝 시계(초). start() 뒤 자동, manual이면 직접 넣는다 */
   time: number;
   manual: boolean;
@@ -184,6 +187,8 @@ export interface OpeningKit extends StageExtension {
   marbleEnv: number;
   /** 매크로 키 세기 배율(기본 1) */
   macroKeyGain: number;
+  /** 매크로 때 트로피 금 주조 결 세기 배율(기본 1). 아주 가까운 컷에서는 얼룩으로 보여 낮춘다 */
+  castLevel: number;
   /** 석상 보이기(받침·메시·색 안개). 림·키 광원은 장면에 남겨 광원 수가 바뀌지 않게 한다(바뀌면 모든 재질이 다시 컴파일돼 끊긴다) */
   showStatue(id: StatueId, on: boolean): void;
   /** 매 프레임(오프닝 시계 t). 석상 림·포스터·카메라 경로를 여기서 정한다 */
@@ -336,6 +341,7 @@ const BACKDROP_FRAG = /* glsl */ `
 uniform vec3 low;
 uniform vec3 high;
 uniform float level;
+uniform float sharp;
 varying vec3 vDir;
 float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -344,7 +350,7 @@ float n(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 *
 void main() {
   vec3 d = normalize(vDir);
   // 수평선 근처가 가장 짙고 위로 갈수록 검다. 뒤(-z) 쪽이 앞보다 밝다
-  float hz = exp(-abs(d.y - 0.12) * 4.0) * (0.55 + 0.45 * smoothstep(0.4, -0.8, d.z));
+  float hz = exp(-abs(d.y - 0.12) * sharp) * (0.55 + 0.45 * smoothstep(0.4, -0.8, d.z));
   float cl = 0.5 * n(d * 3.0) + 0.3 * n(d * 6.3 + 2.0) + 0.2 * n(d * 13.0 + 5.0);
   float cloud = smoothstep(0.35, 0.8, cl);
   vec3 col = mix(low, high, smoothstep(-0.1, 0.5, d.y + 0.2 * (cl - 0.5)));
@@ -387,7 +393,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { low: { value: new THREE.Color(0x2a1d3d) }, high: { value: new THREE.Color(0x0d1a24) }, level: { value: 0 } },
+    uniforms: { low: { value: new THREE.Color(0x2a1d3d) }, high: { value: new THREE.Color(0x0d1a24) }, level: { value: 0 }, sharp: { value: 4 } },
     vertexShader: 'varying vec3 vDir;\nvoid main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: BACKDROP_FRAG,
   });
@@ -627,7 +633,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     env,
     macroEnv,
     engraving,
-    backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24) },
+    backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24), sharp: 4 },
     floorReflect: 0.35,
     stairEdge: 1,
     get portrait() {
@@ -635,6 +641,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     },
     camera: { path: null, portraitFov: 1.6, last: null },
     dof: createDof(scene, ctx.camera),
+    maxBlur: 0.012,
     time: 0,
     manual: false,
     choreograph: null,
@@ -663,6 +670,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     envLevel: 1,
     marbleEnv: 1,
     macroKeyGain: 1,
+    castLevel: 1,
     showStatue(id, on) {
       const s = statues[id];
       if (!s) return;
@@ -705,7 +713,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           g.m.roughness = g.rough + (0.24 - g.rough) * mk;
           g.m.envMapIntensity = g.envI * (1 + 0.4 * mk);
         }
-      castGrain.value = mk;
+      castGrain.value = mk * kit.castLevel;
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
@@ -726,6 +734,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       backdropMat.uniforms.level.value = bd;
       backdropMat.uniforms.low.value.copy(kit.backdrop.low);
       backdropMat.uniforms.high.value.copy(kit.backdrop.high);
+      backdropMat.uniforms.sharp.value = kit.backdrop.sharp;
       backdropMesh.visible = bd > 0.001;
       backdropMesh.position.copy(ctx.camera.position);
       if (stairEdgeMat) stairEdgeMat.color.multiplyScalar(Math.max(0, kit.stairEdge));
@@ -752,7 +761,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           cam.fov = fov;
           cam.updateProjectionMatrix();
         }
-        kit.dof.set(smp.focus, compact ? 0 : smp.aperture);
+        kit.dof.set(smp.focus, compact ? 0 : smp.aperture, kit.maxBlur);
       } else kit.dof.set(10, 0);
     },
     dispose() {

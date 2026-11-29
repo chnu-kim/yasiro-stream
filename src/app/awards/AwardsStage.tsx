@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { stillMedia } from '@/lib/awards/media';
+import { photoCaption, stillMedia } from '@/lib/awards/media';
 import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
@@ -74,7 +74,14 @@ export default function AwardsStage({
         .filter((e) => e.divisions.includes('2026'))
         .map((e) => {
           const m = stillMedia(e);
-          return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+          return {
+            id: e.id,
+            name: e.name,
+            no: e.no,
+            url: m.kind === 'specimen' ? null : stageTextureUrl(m.url),
+            kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const),
+            caption: m.kind === 'photo' ? photoCaption(m.date, e.firstPlayed) : undefined,
+          };
         }),
     [entries],
   );

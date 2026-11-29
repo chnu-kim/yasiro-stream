@@ -1,5 +1,5 @@
-// 스펠렁키 2 주인공(아나): 아치형 돌 비석에 두께 있는 부조로 새긴 탐험가(챙 넓은 모자, 큰 머리, 한 손 횃불, 한 손 채찍).
-// 인물 윤곽(옆면·깎은 모서리)이 금 테, 횃불 불꽃·채찍·모자 띠는 금. 비석에는 안쪽으로 금 테두리 한 줄.
+// 스펠렁키 2 주인공(아나): 받침 위에 선 두께 있는 부조(오려 낸 돌 판) 탐험가(챙 넓은 모자, 큰 머리, 한 손 횃불, 한 손 채찍).
+// 금: 횃불 불꽃·채찍·모자 챙 가장자리.
 import * as THREE from 'three';
 import { ensureIndexed, mergeKit, roundedTaper, taperedTube } from '../geom';
 
@@ -31,28 +31,12 @@ const circle = (cx: number, cy: number, r: number) => {
   return s;
 };
 
-/** 아치 비석 윤곽 */
-function arch(w: number, h: number, inset = 0): THREE.Shape {
-  const s = new THREE.Shape();
-  const hw = w / 2 - inset;
-  const r = hw;
-  s.moveTo(-hw, inset);
-  s.lineTo(hw, inset);
-  s.lineTo(hw, h - r - inset * 0.2);
-  s.absarc(0, h - r - inset * 0.2, r, 0, Math.PI, false);
-  s.lineTo(-hw, inset);
-  return s;
-}
-
 export function buildSpelunky(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const W = 2.7;
-  const H = 4.3;
-  // 비석: 돌 판(뒤로 0.4) + 안쪽 금 테두리(테 모양 = 바깥 아치 - 안쪽 아치)
-  parts.push(extrude(arch(W, H), 0.36, -0.42, 0, 0, 0.06));
-  const frame = arch(W, H, 0.12);
-  frame.holes.push(arch(W, H, 0.2) as unknown as THREE.Path);
-  parts.push(extrude(frame, 0.03, -0.02, 0, 0, 0.015));
+  const W = 1.7;
+  // O4-04 손질: 아치 비석 판을 뺐다(와이드에서 묘비·메달로 읽혔다). 두께 있는 부조 인물만 받침 위에 선다.
+  // 발밑 돌 턱(인물 다리를 받침에 묶는다, 옆면 금 없음)
+  parts.push(extrude(poly([[-0.8, -0.22], [0.8, -0.22], [0.72, 0.26], [-0.72, 0.26]]), 0.62, -0.1, 0, 0, 0.08));
   // 인물(부조): 바탕 위로 두께 0.2~0.3. 옆면 금(금 테)
   const Z = 0.0;
   const body = poly([
@@ -65,8 +49,9 @@ export function buildSpelunky(): THREE.BufferGeometry {
   parts.push(extrude(circle(0, 2.45, 0.56), 0.5, Z, 0, 0, 0.16));
   // 모자: 챙(넓은 납작 타원) + 머리통(사다리꼴), 모자 띠 금
   const brim = new THREE.Shape();
-  brim.absellipse(0, 2.86, 0.95, 0.13, 0, Math.PI * 2, false, 0);
-  parts.push(extrude(brim, 0.42, Z + 0.3, 1, 1, 0.06));
+  brim.absellipse(0, 2.86, 0.95, 0.075, 0, Math.PI * 2, false, 0);
+  // 챙은 얇게, 가장자리(옆면)만 금(통째 금 챙은 무늬가 과했다)
+  parts.push(extrude(brim, 0.5, Z + 0.24, 0, 1, 0.035));
   parts.push(extrude(poly([[-0.48, 2.9], [0.48, 2.9], [0.4, 3.32], [0.16, 3.42], [-0.16, 3.42], [-0.4, 3.32]]), 0.48, Z + 0.1, 0, 0, 0.1));
   parts.push(extrude(poly([[-0.47, 2.93], [0.47, 2.93], [0.44, 3.06], [-0.44, 3.06]]), 0.06, Z + 0.62, 0, 0, 0.02));
   // 목도리 끝(바람에 날림, 왼쪽으로)
