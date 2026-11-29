@@ -108,6 +108,7 @@ export default function AwardsStage({
                 extend: (ctx) => {
                   const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
                   kit = kitMod.createOpeningKit(ctx, { posters: openingPosters, placement: o414.placementFor(portrait) });
+                  o414.extendO414(kit);
                   ctrl.attach(kit, o414.choreographO414, () => stage.setPaused(false));
                   // 녹화·확인용 표시: 키트 준비 끝(석상·92편·셰이더 예열)
                   void kit.ready.then(() => canvas.setAttribute('data-opening-ready', ''));

@@ -55,6 +55,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         compact,
         extend: (ctx) => {
           kit = kitMod.createOpeningKit(ctx, opening === 'O4-14' ? { posters, placement: o414.placementFor(canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1) } : { posters });
+          if (opening === 'O4-14') o414.extendO414(kit);
           kit.choreograph = demo.demoChoreography;
           return kit;
         },
@@ -89,6 +90,8 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
               const ray = new THREE.Raycaster();
               const meshes: THREE.Object3D[] = [];
               for (const s of Object.values(k.statues)) if (s) s.group.traverse((o) => (o as THREE.Mesh).isMesh && o.visible && !((o as THREE.Mesh).material as THREE.ShaderMaterial).isShaderMaterial && meshes.push(o));
+              // 트로피도 가린다(O4-14 손질: 92편 벽이 트로피 머리 뒤에 올 수 있다)
+              k.ctx.trophy.traverse((o) => (o as THREE.Mesh).isMesh && o.visible && meshes.push(o));
               let out = 0;
               let minPx = 1e9;
               let occluded = 0;

@@ -1,18 +1,19 @@
-// 오프닝 4차 O4-14 "일라오이의 신상에서 트로피로: 한 명이 먼저" (13초, 시작하기 → 첫 판).
-// 근거: research4/synthesis.md O4-14 절, 포켓몬 WCS 2022 석상 구간(부분 → 얼굴 → 모두 모인 와이드, 석상마다 색 하나).
-//   0.0–0.6   위촉장이 닫히는 동안 무대 조명·벽·빛줄기·링이 내려간다(카메라는 입장 자리에서 막 움직이기 시작)
-//   0.35–1.8  입장 자리에서 왼쪽 앞 일라오이 석상의 든 손(금 신상) 곁으로 날아간다. 일라오이 림(청록)만 켜진다
-//   1.8–4.0   금 신상 매크로 drift: 신상 둘레를 천천히 돌며 다가간다. 뒤로 트로피가 초점 밖 금빛
-//   4.0–5.0   초점이 신상 → 트로피로 넘어간다(신상은 전경의 흐린 금 덩어리)
-//   5.0–6.1   카메라가 신상 곁을 지나 트로피 받침 '2026 · YASIRO GAME AWARDS' 띠로 날아든다
-//   6.1–7.3   각인 띠 drift(띠를 따라 돈다)
-//   7.3–8.5   비틀린 기둥을 돌며 머리까지 오른다
-//   8.5–10.8  머리에서 물러나 와이드. 일라오이 쪽(왼쪽)부터 반대편까지 나머지 다섯의 림이 0.45초 간격으로 켜진다
-//   10.6–13.0 석상 뒤 원통에 92편(왼쪽부터 켜지는 물결). 12.0–13.0 첫 판 두 장이 카드 자리로 와 13.0에 DOM 카드
+// 오프닝 4차 O4-14 "일라오이의 신상에서 트로피로: 한 명이 먼저" (13.2초, 시작하기 → 첫 판). 손질 판(비평 고칠 목록 1~9).
+// 근거: research4/synthesis.md O4-14 절, cand4/O4-14/critique.md, 포켓몬 WCS 2022 석상 구간(부분 → 둘씩 → 모두 모인 와이드, 석상마다 색 하나).
+//   0.0–0.6   위촉장이 닫히는 동안 무대 조명이 내려간다. 입장 벽·빛줄기는 아주 옅게 남는다(빈 검정이 아니게)
+//   0.3–1.8   입장 자리에서 왼쪽 앞 일라오이가 높이 든 금 신상 곁을 스쳐(화면 왼쪽 1/4, 초점 밖 전경) 트로피 받침으로 날아든다
+//   1.8–3.0   받침 '2026 · YASIRO GAME AWARDS' 각인 띠 drift
+//   3.0–4.3   비틀린 기둥을 돌며 머리까지 오른다
+//   4.3–5.0   머리(꿀붕이)에서 천천히 물러난다
+//   5.0–7.4   석상 둘씩 세 컷(0.8초씩): 왼쪽(일라오이·스티브) → 오른쪽(해병·이브) → 트로피 뒤 양옆(매그너스·스펠렁키).
+//             컷이 바뀔 때 그 둘의 림이 켜진다(석상마다 색 하나 + 약한 따뜻한 키)
+//   6.6–8.6   셋째 컷에서 그대로 크레인으로 올라 물러나 와이드. 7.5부터 뒤 벽 92편이 가운데부터 켜진다
+//   8.5–12.2  92편 + 석상 여섯 + 트로피 와이드(모두 보임 약 3.6초). 세로 화면은 석상 와이드 뒤 위로 올라 92편 벽을 정면으로
+//   12.2–13.2 첫 판 두 장이 벽에서 빠져나와 카드 자리로 와 13.2에 DOM 카드
 // 빛은 결과만 보인다(화면 안 광원·흰 섬광·2D 효과 없음).
 import * as THREE from 'three';
 import { CameraPath, EASE, macroOrbit, posterWave, STATUE_ORDER, type CamKey, type OpeningKit, type Slot, type StatueId, layoutCylinder } from './index';
-import type { StatuePlacement } from './index';
+import type { StatueInstance, StatuePlacement } from './index';
 
 type V = [number, number, number];
 
@@ -36,18 +37,23 @@ export interface OpeningRun {
 /** 비트 시각(오프닝 시계, 초) */
 const T = {
   down: 0.6,
-  go: 0.35,
-  idol: 1.8,
-  pull: 4.0,
-  pullEnd: 5.0,
-  band: 6.1,
-  bandEnd: 7.3,
-  head: 8.3,
-  wide: 10.3,
-  rims: 8.7,
-  posters: 9.7,
-  handoff0: 12.0,
-  handoff: 13.0,
+  go: 0.3,
+  /** 신상 곁을 스치는 순간 */
+  pass: 1.0,
+  band: 1.8,
+  bandEnd: 3.0,
+  head: 4.3,
+  headEnd: 5.0,
+  cut1: 5.0,
+  cut2: 5.8,
+  cut3: 6.6,
+  wide: 8.6,
+  posters: 7.5,
+  /** 세로: 석상 와이드에서 92편 벽으로 오르기 */
+  rise: 8.6,
+  riseEnd: 9.6,
+  handoff0: 12.2,
+  handoff: 13.2,
 };
 
 export const O4_14 = {
@@ -55,7 +61,7 @@ export const O4_14 = {
   /** DOM 카드가 겹쳐 나타나는 시각(오프닝 시계) */
   handoffAt: T.handoff,
   /** 대진을 기다리기 시작하는 시각(와이드 안) */
-  holdAt: 11.4,
+  holdAt: 11.6,
   length: T.handoff,
 };
 
@@ -65,50 +71,59 @@ const smooth = (a: number, b: number, x: number) => {
 };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
-/** 가로 배치: 일라오이 하나만 왼쪽 앞 전경에 크게(신상 높이 ≈ 트로피 머리 높이), 나머지 다섯은 트로피 뒤 반원에 같은 바닥·같은 받침 높이.
- *  왼쪽 → 오른쪽 순서 = 림이 켜지는 순서 */
+/** 가로 배치: 트로피 양옆 셋씩, 앞 바깥(크고 낮게) → 가운데 옆 → 트로피 뒤 안쪽(작고 높게)의 V. 화면에서 여섯이 겹치지 않게
+ *  가로 위치(x / 거리)를 ±0.62·±0.45·±0.26으로 벌렸다(비평 5: 스티브가 안 보이고 이브가 작았다). 단상(x ±9, z −5.9..5.1)을 피한다.
+ *  일라오이는 왼쪽 앞(오프닝 첫머리에 신상 곁을 스친다), 거울 배치라 신상을 안쪽(트로피 쪽) 손에 든다 */
 const RING: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-6.6, 0, 7.4], scale: 1.22, plinth: 0.9, base: 'pedestal', face: [2, 0, 22], mirror: true },
-  steve: { pos: [-11.2, 0, -2.4], scale: 1.12, plinth: 1.1, base: 'pedestal', face: [0, 0, 20] },
-  magnus: { pos: [-6.6, 0, -8.6], scale: 1.18, plinth: 1.1, base: 'pedestal', face: [0, 0, 20] },
-  eve: { pos: [0.4, 0, -11.2], scale: 1.42, plinth: 1.1, base: 'pedestal', face: [0, 0, 20] },
-  marine: { pos: [7.2, 0, -8.4], scale: 1.32, plinth: 1.1, base: 'pedestal', face: [0, 0, 20] },
-  spelunky: { pos: [11.4, 0, -2.0], scale: 1.25, plinth: 1.1, base: 'pedestal', face: [0, 0, 20] },
+  illaoi: { pos: [-11.9, 0, 5.9], scale: 1.18, plinth: 0.55, base: 'pedestal', face: [-2, 0, 30], mirror: true },
+  steve: { pos: [-12.9, 0, -1.2], scale: 1.1, plinth: 1.25, base: 'pedestal', face: [0, 0, 30] },
+  magnus: { pos: [-9.6, 0, -8.6], scale: 1.32, plinth: 1.9, base: 'pedestal', face: [2, 0, 30] },
+  marine: { pos: [11.9, 0, 5.9], scale: 1.45, plinth: 0.55, base: 'pedestal', face: [2, 0, 30] },
+  eve: { pos: [12.9, 0, -1.2], scale: 1.52, plinth: 1.25, base: 'pedestal', face: [0, 0, 30] },
+  spelunky: { pos: [9.6, 0, -8.6], scale: 1.42, plinth: 1.9, base: 'pedestal', face: [-2, 0, 30] },
 };
 
-/** 세로 배치: 일라오이 맨 아래 왼쪽 앞 크게, 나머지는 트로피 뒤로 좁게 쌓는다 */
+/** 세로 배치: 세 층(앞 낮게 크게 → 뒤 높게). 화면 폭에 두 줄로 들어가게 좁게 쌓는다(비평 8: 다섯이 1/4 미만, 일라오이 잘림) */
 const TOWER: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-3.6, 0, 3.6], scale: 1.15, plinth: 0.9, base: 'pedestal', face: [0, 0, 24], mirror: true },
-  steve: { pos: [-5.4, 0, -4.2], scale: 1.0, plinth: 1.0, base: 'pedestal', face: [0, 0, 24] },
-  magnus: { pos: [-3.2, 0, -9.0], scale: 1.05, plinth: 1.0, base: 'pedestal', face: [0, 0, 24] },
-  eve: { pos: [0.2, 0, -11.6], scale: 1.3, plinth: 1.0, base: 'pedestal', face: [0, 0, 24] },
-  marine: { pos: [3.6, 0, -8.8], scale: 1.2, plinth: 1.0, base: 'pedestal', face: [0, 0, 24] },
-  spelunky: { pos: [5.6, 0, -3.6], scale: 1.1, plinth: 1.0, base: 'pedestal', face: [0, 0, 24] },
+  illaoi: { pos: [-3.7, 0, 9.2], scale: 1.05, plinth: 0.4, base: 'pedestal', face: [-1, 0, 30], mirror: true },
+  marine: { pos: [3.8, 0, 9.0], scale: 1.25, plinth: 0.4, base: 'pedestal', face: [1, 0, 30] },
+  steve: { pos: [-5.6, 0, 1.4], scale: 1.0, plinth: 2.2, base: 'pedestal', face: [0, 0, 30] },
+  eve: { pos: [5.6, 0, 1.4], scale: 1.35, plinth: 2.2, base: 'pedestal', face: [0, 0, 30] },
+  magnus: { pos: [-5.0, 0, -7.0], scale: 1.15, plinth: 3.7, base: 'pedestal', face: [1, 0, 30] },
+  spelunky: { pos: [5.0, 0, -7.0], scale: 1.25, plinth: 3.7, base: 'pedestal', face: [-1, 0, 30] },
 };
 
 export function placementFor(portrait: boolean): Record<StatueId, StatuePlacement> {
   return portrait ? TOWER : RING;
 }
 
-/** 나머지 다섯이 켜지는 순서(왼쪽 → 오른쪽) */
-const SWEEP: StatueId[] = ['steve', 'magnus', 'eve', 'marine', 'spelunky'];
-const SWEEP_TALL: StatueId[] = ['steve', 'magnus', 'eve', 'marine', 'spelunky'];
+/** 컷 순서(둘씩): 왼쪽 앞·옆 → 오른쪽 앞·옆 → 트로피 뒤 양옆 */
+const PAIRS: [StatueId, StatueId][] = [
+  ['illaoi', 'steve'],
+  ['marine', 'eve'],
+  ['magnus', 'spelunky'],
+];
+const CUT_AT = [T.cut1, T.cut2, T.cut3];
 
-/** 석상마다 림 색 하나(WCS 문법). 둘째 림은 그 색과 따뜻한 흰빛의 0.4 섞음 */
+/** 석상마다 림 색 하나(WCS 문법: 진한 색 하나 + 약한 따뜻한 키). 둘째 림도 같은 색 */
 const RIM_COLOR: Record<StatueId, number> = {
-  illaoi: 0x2fb39a,
-  steve: 0x6fd860,
-  magnus: 0xe0503c,
-  eve: 0xd06ad0,
-  marine: 0x4a86f0,
-  spelunky: 0xf09a40,
+  illaoi: 0x22c7a0,
+  steve: 0x58e04a,
+  magnus: 0xff3b2a,
+  eve: 0xd84bd8,
+  marine: 0x3a78ff,
+  spelunky: 0xff8a1e,
 };
-const RIM_TRIM: Partial<Record<StatueId, number>> = { illaoi: 0.55, steve: 0.9, eve: 0.85 };
+/** 림 세기(키트 rimGain 위에 곱). 평평한 면이 많은 석상(스티브·스펠렁키)은 덜 */
+const RIM_GAIN: Record<StatueId, number> = { illaoi: 2.6, steve: 5.0, magnus: 2.2, eve: 1.6, marine: 2.0, spelunky: 2.4 };
+/** 돌 몸통 확산 키(넓은 원뿔, 앞 옆 위) */
+const KEY_GAIN: Record<StatueId, number> = { illaoi: 0.55, steve: 0.5, magnus: 0.55, eve: 0.6, marine: 0.5, spelunky: 0.55 };
 
-/** 92편 원통(석상 머리 위 뒤). 가로 R17·4줄×23. 세로는 높은 띠 */
+/** 92편 벽: 입장 포스터 벽 자리(트로피 뒤 z ≈ −16, 반지름 30 오목 원통). 가로는 석상·트로피 머리 위로 4줄×23,
+ *  세로는 단상 뒤 높이 12줄×8(카메라가 올라가 정면으로 본다) */
 export function posterLayout(n: number, portrait: boolean): Slot[] {
-  if (portrait) return layoutCylinder(n, { radius: 11, rows: 11, arc: 1.74, size: 1.92, center: new THREE.Vector3(0, 0, -1), y0: 8.6, eye: 14, lean: 0.12, depth: 0.25, tilt: 0.04 });
-  return layoutCylinder(n, { radius: 17, rows: 4, arc: 2.6, size: 1.74, center: new THREE.Vector3(0, 0, -2), y0: 8.1, eye: 4, lean: 0.3, depth: 0.35, tilt: 0.04 });
+  if (portrait) return layoutCylinder(n, { radius: 34, rows: 12, size: 1.62, gap: 0.14, center: new THREE.Vector3(0, 0, 28), y0: 10.2, eye: 21, lean: 0.9, depth: 0.12, tilt: 0.02 });
+  return layoutCylinder(n, { radius: 30, rows: 4, size: 1.78, gap: 0.16, center: new THREE.Vector3(0, 0, 14), y0: 8.1, eye: 9, lean: 0.25, depth: 0.25, tilt: 0.025 });
 }
 
 const lerpV = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -116,11 +131,14 @@ const orbitY = (v: V, a: number): V => [v[0] * Math.cos(a) + v[2] * Math.sin(a),
 const toV = (v: THREE.Vector3): V => [v.x, v.y, v.z];
 
 // 와이드(가로·세로)
-const WIDE: CamKey & { pos: V; look: V } = { t: T.wide, pos: [0, 4.2, 22.5], look: [0, 6.6, 0], fov: 40, focus: 20, aperture: 0 };
-const WIDE_END: V = [0, 4.25, 21.6];
-const WIDE_T: CamKey & { pos: V; look: V } = { t: T.wide, pos: [0, 8.6, 18.5], look: [0, 13.2, -12], fov: 76, focus: 24, aperture: 0 };
-const WIDE_T_END: V = [0, 8.65, 18.0];
-/** 받침 '2026' 띠를 비스듬히(왼쪽: 신상에서 날아오는 방향). 띠를 따라 0.32rad 돈다 */
+const WIDE: CamKey & { pos: V; look: V } = { t: T.wide, pos: [0, 8.6, 27.5], look: [0, 6.6, -6], fov: 40, focus: 30, aperture: 0 };
+const WIDE_END: V = [0, 8.5, 26.4];
+/** 세로: 석상 세 층 와이드 */
+const WIDE_T: CamKey & { pos: V; look: V } = { t: T.wide, pos: [0, 10.0, 30.5], look: [0, 5.4, 0], fov: 62, focus: 28, aperture: 0 };
+/** 세로: 92편 벽 정면(머리 위로 올라 본다) */
+const WALL_T: CamKey & { pos: V; look: V } = { t: T.riseEnd, pos: [0, 24.0, 16.5], look: [0, 23.8, -6], fov: 72, focus: 23, aperture: 0 };
+const WALL_T_END: V = [0, 24.0, 15.9];
+/** 받침 '2026' 띠를 비스듬히(왼쪽에서). 띠를 따라 0.32rad 돈다 */
 const BAND: CamKey & { pos: V; look: V } = { t: 0, pos: [-1.66, 1.92, 1.5], look: [-0.64, 1.76, 0.98], fov: 30, focus: 1.14, aperture: 0.0012 };
 
 /** 카드 평면 거리(m) */
@@ -131,98 +149,115 @@ interface Cache {
   portrait: boolean;
   path: CameraPath;
   layout: Slot[];
-  /** 고른 두 편 자리를 바꿨나(대진 키) */
   pairKey: string;
   cardsKey: string;
   cards: [Slot | null, Slot | null] | null;
   handCam: THREE.Vector3 | null;
-  rimHome: Map<StatueId, [THREE.Color, THREE.Color]>;
   keyHome: Map<StatueId, THREE.Vector3>;
   /** 신상 중심(월드) */
   idol: THREE.Vector3;
-  /** 출발 시 무대 카메라 */
   from: { pos: V; look: V; fov: number };
   lastT: number;
 }
 let cache: Cache | null = null;
 
-/** 신상 근접 카메라: 신상을 사이에 두고 트로피 반대편, 바깥으로 phi(rad)만큼 비껴(트로피가 신상 옆에 보이게). 거리 d */
-function idolCam(idol: THREE.Vector3, trophy: THREE.Vector3, phi: number, d: number, dy: number, side: number) {
-  const out = idol.clone().sub(trophy);
-  out.y = 0;
-  out.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), phi * side);
-  const pos = idol.clone().addScaledVector(out, d);
-  pos.y += dy;
-  return pos;
+/** 석상 몸 중심·위·아래(월드) */
+function statueSpan(s: StatueInstance) {
+  const sc = s.mesh?.scale.x ?? 1;
+  const base = s.group.position.clone();
+  base.y = s.plinthTop;
+  const top = base.clone();
+  top.y += s.def.height * sc;
+  return { base, top, mid: base.clone().lerp(top, 0.55), h: s.def.height * sc };
 }
 
-/** 신상·트로피가 화면에 함께 들어오는 바라볼 점: 신상 쪽으로 w만큼 */
-function idolLook(cam: THREE.Vector3, idol: THREE.Vector3, trophy: THREE.Vector3, w: number) {
-  const a = idol.clone().sub(cam).normalize();
-  const b = trophy.clone().sub(cam).normalize();
-  return cam.clone().addScaledVector(a.multiplyScalar(w).addScaledVector(b, 1 - w).normalize(), idol.distanceTo(cam));
+/** 석상 둘을 아래에서 올려다보는 짧은 컷(0.8초, 옆으로 미끄러지며 조금 다가간다). 컷 앞 키는 cut */
+function pairKeys(kit: OpeningKit, ids: [StatueId, StatueId], t0: number, t1: number, portrait: boolean, i: number): CamKey[] {
+  const a = kit.statues[ids[0]];
+  const b = kit.statues[ids[1]];
+  if (!a || !b) return [];
+  const A = statueSpan(a);
+  const B = statueSpan(b);
+  const mid = A.mid.clone().lerp(B.mid, 0.5);
+  // 보는 방향: 둘의 가운데에서 객석 쪽(트로피 쪽으로 조금)
+  // 안쪽 앞(무대 쪽)에서 비스듬히: 객석 쪽에서 보면 앞 석상이 뒤 석상을 가렸다
+  const viewer = new THREE.Vector3(0, 0, portrait ? 16 : 9);
+  const out = viewer.clone().sub(mid).setY(0).normalize();
+  if (i === 2) out.set(0, 0, 1);
+  const side = new THREE.Vector3(0, 1, 0).cross(out).normalize();
+  // 둘을 다 넣는 거리: 높이(세로 화각)와 옆 간격(가로 화각)
+  const vf = THREE.MathUtils.degToRad(portrait ? 56 : 38);
+  const aspect = portrait ? 0.46 : 2.05;
+  const hHalf = Math.tan(vf / 2);
+  const sep = Math.abs(A.mid.clone().sub(B.mid).dot(side)) + 3.2;
+  const tall = Math.max(A.top.y, B.top.y) - Math.min(A.base.y, B.base.y) + 0.8;
+  let d = Math.max(tall / (2 * hHalf) * 1.22, sep / (2 * hHalf * aspect) * 1.02);
+  if (i === 2) d = Math.max(d, 21);
+  const cam = mid.clone().addScaledVector(out, d);
+  cam.y = i === 2 ? 1.9 : Math.max(0.9, Math.min(A.base.y, B.base.y) + 0.3);
+  const look = mid.clone();
+  look.y = mix(Math.min(A.base.y, B.base.y), Math.max(A.top.y, B.top.y), 0.56);
+  const slide = side.clone().multiplyScalar(i === 1 ? -0.7 : 0.7);
+  const fov = portrait ? 56 : 38;
+  const c0 = cam.clone().addScaledVector(slide, -1).addScaledVector(out, 0.5);
+  const c1 = cam.clone().addScaledVector(slide, 1).addScaledVector(out, -0.6);
+  return [
+    { t: t0, pos: toV(c0), look: toV(look), fov, focus: d, aperture: 0, cut: true },
+    { t: t1, pos: toV(c1), look: toV(look.clone().addScaledVector(slide, 0.3)), fov, focus: d, aperture: 0, ease: EASE.linear },
+  ];
 }
 
 function buildPath(kit: OpeningKit, portrait: boolean, idol: THREE.Vector3, from: Cache['from']): CameraPath {
   const H = T.handoff;
   const keys: CamKey[] = [];
-  const trophyHead = new THREE.Vector3(0, 6.2, 0);
-  // 신상 근접: 트로피가 화면 오른쪽에 오는 쪽(side)으로 비껴 선다
-  const side = -1;
-  const dist = portrait ? 3.6 : 2.9;
-  const c0 = idolCam(idol, trophyHead, portrait ? 0.62 : 0.95, dist * 1.22, portrait ? 0.1 : -0.3, side);
-  const c1 = idolCam(idol, trophyHead, 0.5, dist * 0.88, -0.02, side);
-  const c2 = idolCam(idol, trophyHead, 0.3, dist * 0.8, 0.08, side);
-  const l0 = idolLook(c0, idol, trophyHead, 0.62);
-  const l1 = idolLook(c1, idol, trophyHead, 0.58);
-  const l2 = idolLook(c2, idol, trophyHead, 0.42);
-  const fovIdol = portrait ? 46 : 30;
-  const fIdol0 = c0.distanceTo(idol) - 0.1;
-  const fIdol1 = c1.distanceTo(idol) - 0.1;
-  const fTrophy = c2.distanceTo(new THREE.Vector3(0, 5.6, 0));
   keys.push({ t: 0, pos: from.pos, look: from.look, fov: from.fov, focus: 18, aperture: 0 });
   keys.push({ t: T.go, pos: from.pos, look: from.look, fov: from.fov, focus: 18, aperture: 0, ease: EASE.linear });
-  // 입장 자리 → 신상 곁(가속 → 감속 도착). 중간점은 신상 바깥 아래로 둘러 와 트로피를 가로지르지 않게
-  const mid = lerpV(from.pos, toV(c0), 0.55);
-  // 세로: 일라오이가 가까워(배치가 앞쪽) 옆으로 돌면 팔·몸을 뚫었다 → 머리 위로 넘어온다
-  if (portrait) mid[1] = Math.max(mid[1], idol.y + 1.2);
-  else {
-    mid[0] -= 2.2;
-    mid[1] = Math.max(mid[1], idol.y - 1.0);
-  }
-  keys.push({ t: (T.go + T.idol) / 2 + 0.1, pos: mid, look: lerpV(from.look, toV(l0), 0.75), fov: mix(from.fov, fovIdol, 0.7), focus: 6, aperture: 0.0004, ease: EASE.in });
-  keys.push({ t: T.idol, pos: toV(c0), look: toV(l0), fov: fovIdol, focus: fIdol0, aperture: 0.0011, ease: EASE.out });
-  // 신상 둘레 drift(트로피가 신상 쪽으로 미끄러져 온다)
-  keys.push({ t: T.pull, pos: toV(c1), look: toV(l1), fov: fovIdol, focus: fIdol1, aperture: 0.0011, ease: EASE.drift });
-  // 초점: 신상 → 트로피(카메라는 거의 선다)
-  keys.push({ t: T.pullEnd, pos: toV(c2), look: toV(l2), fov: fovIdol, focus: fTrophy, aperture: 0.0012, ease: EASE.inOut });
-  // 신상 곁을 지나 받침 띠로(신상 아래로 빠져 트로피 앞 왼쪽으로 내려간다)
+  // 신상 곁을 스친다: 카메라는 신상 오른쪽 아래를 지나고, 신상은 화면 왼쪽 위 1/4에 초점 밖으로(초점은 이미 트로피)
+  const trophyBand = new THREE.Vector3(0, 2.2, 0);
+  const passPos = portrait ? new THREE.Vector3(idol.x * 0.5 + 0.4, idol.y - 1.0, idol.z + 3.6) : new THREE.Vector3(idol.x * 0.6, idol.y - 0.9, idol.z + 4.0);
+  // 바라볼 점: 트로피 받침과 신상 사이(신상이 화면 왼쪽 가장자리)
+  const toIdol = idol.clone().sub(passPos).normalize();
+  const toBand = trophyBand.clone().sub(passPos).normalize();
+  const passLook = passPos.clone().addScaledVector(toBand.multiplyScalar(0.36).addScaledVector(toIdol, 0.64).normalize(), 10);
+  const fovPass = portrait ? 50 : 40;
+  keys.push({ t: T.pass, pos: toV(passPos), look: toV(passLook), fov: fovPass, focus: passPos.distanceTo(trophyBand), aperture: 0.0009, ease: EASE.inOut });
   const bandFov = portrait ? 50 : BAND.fov!;
-  const pass: V = lerpV(toV(c2), BAND.pos, 0.45);
-  pass[1] = mix(c2.y, BAND.pos[1], 0.62);
-  pass[2] += 1.2;
-  keys.push({ t: (T.pullEnd + T.band) / 2, pos: pass, look: lerpV(toV(l2), BAND.look, 0.6), fov: mix(fovIdol, bandFov, 0.5), focus: 4, aperture: 0.0006, ease: EASE.in });
+  const pre: V = lerpV(toV(passPos), BAND.pos, 0.6);
+  pre[1] = mix(passPos.y, BAND.pos[1], 0.75) + 0.3;
+  keys.push({ t: (T.pass + T.band) / 2 + 0.05, pos: pre, look: [-0.4, 2.9, 0.2], fov: mix(fovPass, bandFov, 0.6), focus: 3.2, aperture: 0.0008, ease: EASE.linear });
   keys.push({ ...BAND, t: T.band, fov: bandFov, ease: EASE.out });
   // 각인 띠 drift(띠를 따라 앞쪽으로 0.32rad)
   keys.push({ ...BAND, t: T.bandEnd, pos: orbitY(BAND.pos, 0.32), look: orbitY(BAND.look, 0.32), fov: bandFov, ease: EASE.drift });
   // 비틀린 기둥을 돌며 머리까지 오른다
-  const orb = macroOrbit([0, 4.4, 0], { t0: T.bandEnd + 0.25, t1: T.head, from: -22, to: -2, r0: 2.35, r1: 2.7, y0: 2.6, y1: 6.2, fov: portrait ? 52 : 36, aperture: 0.0011, steps: 6 });
+  const orb = macroOrbit([0, 4.4, 0], { t0: T.bandEnd + 0.2, t1: T.head, from: -22, to: -2, r0: 2.35, r1: 2.75, y0: 2.6, y1: 6.2, fov: portrait ? 52 : 36, aperture: 0.0011, steps: 6 });
   orb.forEach((k, i) => {
     const f = i / (orb.length - 1);
-    // 보는 점도 기둥을 따라 오른다(머리 쪽으로)
     k.look = [0, mix(3.0, 6.5, f), 0];
-    k.focus = 2.4 + 0.3 * f;
+    k.focus = 2.4 + 0.35 * f;
     if (i === 0) k.ease = EASE.inOut;
   });
   keys.push(...orb);
-  // 머리에서 물러나 와이드
+  // 머리(꿀붕이)에서 천천히 물러난다
+  keys.push({ t: T.headEnd, pos: [-0.25, 6.45, portrait ? 5.6 : 4.4], look: [0, 6.45, 0], fov: portrait ? 52 : 36, focus: portrait ? 5.6 : 4.4, aperture: 0.0008, ease: EASE.drift });
+  // 둘씩 세 컷
+  PAIRS.forEach((ids, i) => {
+    const t0 = CUT_AT[i];
+    const t1 = i < 2 ? CUT_AT[i + 1] - 0.001 : T.cut3 + 0.8;
+    keys.push(...pairKeys(kit, ids, t0, t1, portrait, i));
+  });
+  // 셋째 컷에서 크레인으로 올라 물러나 와이드
   const W = portrait ? WIDE_T : WIDE;
-  const WE = portrait ? WIDE_T_END : WIDE_END;
-  keys.push({ t: (T.head + T.wide) / 2 - 0.25, pos: [-0.4, 6.0, 8.8], look: [0, 6.3, 0], fov: mix(portrait ? 52 : 36, W.fov!, 0.6), focus: 9, aperture: 0.0002, ease: EASE.in });
-  keys.push({ ...W, t: T.wide, ease: EASE.out });
-  // 와이드 안의 아주 느린 밀기. 대진을 기다리면 rate가 이 구간을 늘린다
-  keys.push({ ...W, t: H, pos: WE, ease: EASE.linear });
-  keys.push({ ...W, t: H + 4, pos: lerpV(W.pos, WE, 1.6), ease: EASE.linear });
+  keys.push({ ...W, t: T.wide, ease: EASE.inOut });
+  if (portrait) {
+    // 석상 와이드 → 머리 위로 올라 92편 벽 정면
+    keys.push({ ...W, t: T.rise, pos: lerpV(W.pos, [0, 10.3, 29.4], 1), ease: EASE.linear });
+    keys.push({ ...WALL_T, t: T.riseEnd + 0.4, ease: EASE.inOut });
+    keys.push({ ...WALL_T, t: H, pos: WALL_T_END, ease: EASE.linear });
+    keys.push({ ...WALL_T, t: H + 4, pos: lerpV(WALL_T.pos, WALL_T_END, 1.6), ease: EASE.linear });
+  } else {
+    keys.push({ ...W, t: H, pos: WIDE_END, ease: EASE.linear });
+    keys.push({ ...W, t: H + 4, pos: lerpV(W.pos, WIDE_END, 1.6), ease: EASE.linear });
+  }
   return new CameraPath(keys);
 }
 
@@ -254,7 +289,7 @@ function cameraAt(kit: OpeningKit, path: CameraPath, t: number, aspect: number) 
   return cam;
 }
 
-/** 원통에서 카드 두 장 쪽에 가장 가까운(석상에 가리지 않는) 자리를 첫 판 두 편에 준다. 포스터가 보이기 전에만 부른다 */
+/** 벽에서 카드 두 장 쪽에 가까운 자리를 첫 판 두 편에 준다(화면 안쪽 판끼리 바꿔, 날아오는 판이 화면 밖에서 오지 않게). 포스터가 보이기 전에만 부른다 */
 function assignPair(c: Cache, kit: OpeningKit, pair: [number, number], rects: OpeningRun['rects']) {
   const aspect = rects ? rects.vw / rects.vh : kit.ctx.camera.aspect;
   const cam = cameraAt(kit, c.path, T.handoff0, aspect);
@@ -269,7 +304,9 @@ function assignPair(c: Cache, kit: OpeningKit, pair: [number, number], rects: Op
     c.layout.forEach((sl, i) => {
       if (used.has(i) || i === pair[1 - j]) return;
       const n = sl.p.clone().project(cam);
-      const d = Math.hypot(n.x - targets[j].x, n.y - targets[j].y * 0.3 - 0.35);
+      // 화면 가장자리 판은 피한다(세로: 왼쪽 판이 날아오다 잘렸다, 비평 8)
+      const edge = Math.max(0, Math.abs(n.x) - 0.6) * 4 + Math.max(0, Math.abs(n.y) - 0.7) * 4;
+      const d = Math.hypot((n.x - targets[j].x) * 0.8, n.y - targets[j].y * 0.3 - (kit.portrait ? 0 : 0.35)) + edge;
       if (d < bestD) {
         bestD = d;
         best = i;
@@ -283,26 +320,79 @@ function assignPair(c: Cache, kit: OpeningKit, pair: [number, number], rects: Op
   });
 }
 
+// ── 뒤 벽(92편이 걸리는 어두운 돌 벽, 바닥까지): 평평한 청록 하늘 대신 바닥에서 올라오는 옅은 안개(비평 6) ──
+const BACKWALL_FRAG = /* glsl */ `
+uniform float level;
+uniform vec3 tint;
+varying vec3 vW;
+float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void main() {
+  // 바닥 쪽 안개가 가장 짙고(무대 바닥에서 올라오는 연기) 위로 갈수록 어둡다. 가운데(트로피 뒤)가 조금 밝다
+  float fog = exp(-max(vW.y - 0.5, 0.0) * 0.16);
+  float mid = exp(-pow(vW.x / 22.0, 2.0));
+  float cl = 0.55 * n(vW * 0.09 + vec3(0.0, -0.0, 0.0)) + 0.3 * n(vW * 0.21 + 3.0) + 0.15 * n(vW * 0.5 + 7.0);
+  float a = fog * (0.45 + 0.55 * mid) * (0.5 + 0.8 * cl);
+  a += (h(gl_FragCoord.xyy) - 0.5) / 255.0;
+  gl_FragColor = vec4(tint * a * level, 1.0);
+}`;
+
+/** 무대에 뒤 벽을 더한다(키트 준비 전에 불러 예열에 들어가게). AwardsStage·실험 페이지가 키트를 만든 직후 부른다 */
+export function extendO414(kit: OpeningKit) {
+  const root = kit.backdrop.mesh.parent;
+  if (!root || root.getObjectByName('o414-backwall')) return;
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: true,
+    uniforms: { level: { value: 0 }, tint: { value: new THREE.Color(0.11, 0.1, 0.12) } },
+    vertexShader: 'varying vec3 vW;\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: BACKWALL_FRAG,
+  });
+  // 원통 안쪽(반지름 36, 중심 z 14): 92편 벽(반지름 30·34) 뒤에서 바닥부터 위까지
+  const geo = new THREE.CylinderGeometry(37, 37, 60, 96, 1, true, Math.PI * 0.5, Math.PI);
+  geo.translate(0, 30, 0);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(0, -0.05, 14);
+  m.name = 'o414-backwall';
+  m.renderOrder = -5;
+  m.visible = false;
+  root.add(m);
+  kit.backdrop.mesh.userData.o414Wall = m;
+}
+
+function backWall(kit: OpeningKit): THREE.Mesh | null {
+  return (kit.backdrop.mesh.userData.o414Wall as THREE.Mesh | undefined) ?? null;
+}
+
 /** 매 프레임. run은 앱이 채운다 */
 export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
   const portrait = kit.portrait;
-  // 시계가 되돌아가면(다시 시작) 출발 자리를 다시 잰다
   if (!cache || cache.kit !== kit || cache.portrait !== portrait || t < cache.lastT - 0.5) {
     const cam = kit.ctx.camera;
     const look = cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(20).add(cam.position);
     const from = { pos: toV(cam.position), look: toV(look), fov: cam.fov / (portrait ? kit.camera.portraitFov : 1) };
-    const rimHome = new Map<StatueId, [THREE.Color, THREE.Color]>();
     const keyHome = new Map<StatueId, THREE.Vector3>();
     for (const id of STATUE_ORDER) {
       const s = kit.statues[id];
       if (!s) continue;
       const rc = new THREE.Color(RIM_COLOR[id]);
-      rimHome.set(id, [rc.clone(), rc.clone().lerp(new THREE.Color(0xfff0dc), 0.4)]);
+      s.rim.color.copy(rc);
+      s.rim2.color.copy(rc);
+      // 림 원뿔을 넓혀 실루엣 전체를 감싸게(비평 3: 몸 한쪽 희미한 색으로만 남았다)
+      s.rim.angle = 0.38;
+      s.rim2.angle = 0.38;
+      s.rim.penumbra = 0.7;
+      s.rim2.penumbra = 0.7;
+      // 빛이 석상을 지나 바닥·계단에 색 웅덩이를 만들지 않게 닿는 거리를 줄인다
+      s.rim.distance = 13;
+      s.rim2.distance = 13;
       keyHome.set(id, s.key.position.clone());
       if (s.glow.material instanceof THREE.ShaderMaterial) s.glow.material.uniforms.color.value.copy(rc);
     }
     const il = kit.statues.illaoi;
-    const idol = il ? il.focus([-1.12, 4.95, 0.15]) : new THREE.Vector3(-7, 7, 7);
+    const idol = il ? il.focus([-1.12, 4.95, 0.15]) : new THREE.Vector3(-8, 6.5, 7);
     const n = kit.posters?.count ?? 0;
     cache = {
       kit,
@@ -313,7 +403,6 @@ export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
       cardsKey: '',
       cards: null,
       handCam: null,
-      rimHome,
       keyHome,
       idol,
       from,
@@ -324,32 +413,35 @@ export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
   c.lastT = t;
   const g = kit.ctx.gains;
 
-  // ── 무대(입장 재료): 0.6초 동안 내려간다 ──
+  // ── 구간 ──
   const down = smooth(0, T.down, t);
-  // 매크로 구간(신상·띠·기둥): 매크로 반사·노출. 와이드로 물러나며 풀린다
-  const macro = smooth(T.go + 0.4, T.idol - 0.2, t) * (1 - smooth(T.head + 0.2, T.wide - 0.5, t));
-  const wide = smooth(T.head + 0.4, T.wide, t);
-  g.wall = 1 - down;
-  g.beams = 1 - down;
-  g.dust = 1 - down;
+  const macro = smooth(T.pass, T.band - 0.2, t) * (1 - smooth(T.headEnd - 0.2, T.cut1, t));
+  const cuts = t >= T.cut1 ? 1 : 0;
+  const wide = smooth(T.cut3 + 0.4, T.wide, t);
+  const onTrophy = smooth(T.pass, T.band, t);
+  // 입장 재료: 빛줄기·입장 벽은 아주 옅게 남겨 매크로 뒤도 '빈 검정'이 아니게(비평 9). 와이드에서는 92편 벽이 입장 벽 자리를 넘겨받는다
+  const TP = portrait ? T.rise + 0.35 : T.posters;
+  const keepBack = 1 - smooth(TP - 0.6, TP + 0.4, t);
+  g.wall = mix(1, 0.3, down) * (1 - 0.45 * cuts) * keepBack;
+  g.beams = mix(1, 0.22, down) * (1 - 0.6 * cuts) * keepBack;
   g.halo = 1 - down;
-  g.haze = mix(1, 0.2, down) * (1 - macro) + 0.25 * wide;
-  // 트로피 조명: 신상 근접 0.03(트로피는 뒤 보케) → 띠·기둥 0.1 → 와이드 0.32
-  const onTrophy = smooth(T.pullEnd, T.band, t);
-  g.lights = mix(1, 0.03, down) * (1 - onTrophy) + 0.14 * onTrophy * (1 - wide) + 0.42 * wide * onTrophy;
-  kit.stairEdge = mix(1, 0, down) + 0.22 * wide;
-  kit.floorReflect = mix(1, 0, down) + 0.15 * wide;
-  kit.bloomThreshold = 1.05;
-  // 석상 비트 −0.5EV(매크로는 키트가 따로 −30%)
-  kit.exposure = mix(1, 0.72, down) * mix(1, 1.3, macro) + 0.16 * wide;
+  g.dust = mix(1, 0.55, down) + 0.5 * cuts;
+  g.haze = mix(1, 0.6, down) * (1 - 0.5 * macro) + 0.9 * cuts;
+  // 트로피 조명: 매크로 0.12(키트 매크로 키가 맡는다) → 컷 0.18(셋째 컷에서 계단 위 트로피) → 와이드 0.42
+  g.lights = mix(1, 0.05, down) * (1 - onTrophy) + 0.25 * smooth(T.go, T.pass + 0.3, t) * (1 - smooth(T.band, T.band + 0.4, t)) + 0.12 * onTrophy * (1 - cuts) + cuts * mix(0.2, 0.42, wide);
+  kit.stairEdge = mix(1, 0, down) + 0.25 * cuts;
+  kit.floorReflect = mix(1, 0.05, down) + 0.2 * cuts;
+  // bloom: 기둥 구간은 문턱을 크게 올린다(비평 2: 매크로 키 정반사가 흰 원반으로 번졌다)
+  const pillar = smooth(T.bandEnd - 0.5, T.bandEnd - 0.1, t) * (1 - smooth(T.head - 0.2, T.headEnd, t));
+  kit.bloomThreshold = mix(1.1, 1.8, pillar);
+  g.lights *= mix(1, 0.4, pillar);
+  kit.exposure = mix(1, 0.72, down) * mix(1, 1.2, macro) * (cuts ? 1.15 : 1) * mix(1, 1.3, pillar);
   kit.macro = macro;
-  kit.envLevel = mix(1, 0.4, down) * mix(1, 1.2, onTrophy * (1 - wide));
-  kit.marbleEnv = mix(mix(1, 0.35, down), 0.04, macro);
+  kit.envLevel = mix(1, 0.4, down) * mix(1, 1.15, onTrophy * (1 - cuts)) * mix(1, 4.5, pillar); // 기둥·머리: 매크로 키 대신 긴 라이트 카드 반사띠만(키 정반사가 흰 원반이 됐다, 비평 2)
+  kit.marbleEnv = mix(mix(1, 0.35, down), 0.04, macro) + 0.25 * cuts;
   kit.camera.portraitFov = 1;
-  // 매크로 키는 트로피(띠·기둥)에서만. 신상 근접은 일라오이 키가 신상만 좁게 비춘다
-  kit.macroKeyGain = onTrophy * mix(0.6, 0.08, smooth(T.bandEnd - 0.2, T.bandEnd + 0.5, t));
   kit.castLevel = mix(0.4, 1, smooth(T.band - 0.3, T.band + 0.3, t)) * (1 - smooth(T.bandEnd, T.bandEnd + 0.6, t) * 0.6);
-  kit.maxBlur = mix(0.012, 0.026, macro);
+  kit.maxBlur = mix(0.012, 0.024, macro);
   kit.macroKey.angle = 0.11;
   kit.macroKey.penumbra = 0.8;
   kit.ctx.halo.visible = t < T.down;
@@ -358,24 +450,18 @@ export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
   if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
   kit.fill.intensity = 0;
   kit.burst.intensity = 0;
-  // 뒤 하늘: 와이드에서만 수평선 쪽 아주 옅은 청록(일라오이 색이 무대 전체로 번진 결과)
-  kit.backdrop.low.setRGB(0.12, 0.3, 0.32);
-  kit.backdrop.high.setRGB(0.01, 0.012, 0.025);
-  kit.backdrop.sharp = 8;
-  kit.backdrop.level = 0.55 * wide;
+  kit.backdrop.level = 0;
+  const bw = backWall(kit);
+  if (bw) {
+    bw.visible = cuts > 0;
+    (bw.material as THREE.ShaderMaterial).uniforms.level.value = 0.55 + 0.45 * wide;
+  }
 
   // ── 카메라 ──
   kit.camera.path = c.path;
 
-  // 매크로 키: 신상 근접에서는 신상 뒤 위(트로피 쪽)에서 신상 가장자리로(금 윤곽 한 줄), 띠·기둥에서는 카메라 왼쪽 앞 위에서 보는 점 쪽으로
-  if (t < T.band) {
-    const back = new THREE.Vector3(0, 5.5, 0).sub(c.idol).setY(0).normalize();
-    kit.macroKey.position.copy(c.idol).addScaledVector(back, 2.6).add(new THREE.Vector3(0, 1.9, 0));
-    kit.macroKey.target.position.copy(c.idol);
-    kit.macroKey.target.updateMatrixWorld();
-    kit.macroKey.angle = 0.14;
-    kit.macroKeyGain = 0.55 * (1 - smooth(T.pullEnd, T.band - 0.2, t));
-  } else if (onTrophy > 0 && kit.camera.last) {
+  // 매크로 키: 띠에서는 카메라 왼쪽 앞 위, 기둥에서는 아주 낮게(정반사가 흰 원반이 됐다)
+  if (onTrophy > 0 && kit.camera.last) {
     const cp = kit.camera.last.pos;
     const lk = kit.camera.last.look;
     const a = Math.atan2(cp.x, cp.z) - 1.2;
@@ -383,72 +469,37 @@ export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
     kit.macroKey.target.position.copy(lk);
     kit.macroKey.target.updateMatrixWorld();
   }
+  kit.macroKeyGain = onTrophy * 0.6 * (1 - smooth(T.bandEnd - 0.45, T.bandEnd - 0.05, t)) * (1 - cuts);
 
   // ── 석상 ──
-  const sweep = portrait ? SWEEP_TALL : SWEEP;
-  const idolPhase = t < T.band;
   for (const id of STATUE_ORDER) {
     const s = kit.statues[id];
     if (!s) continue;
-    const rh = c.rimHome.get(id)!;
-    s.rim.color.copy(rh[0]);
-    s.rim2.color.copy(rh[1]);
     const home = c.keyHome.get(id)!;
-    if (id === 'illaoi') {
-      kit.showStatue(id, t > T.go * 0.5);
-      // 신상 근접: 키를 신상만 좁게(카메라 옆 70° 위에서 비껴). 와이드: 제자리 키 아주 약하게
-      if (idolPhase && kit.camera.last) {
-        const cp = kit.camera.last.pos;
-        const dir = cp.clone().sub(c.idol);
-        dir.y = 0;
-        dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.2);
-        const kp = c.idol.clone().addScaledVector(dir, 3.2);
-        kp.y += 1.6;
-        s.key.position.copy(s.group.worldToLocal(kp));
-        s.key.target.position.copy(s.group.worldToLocal(c.idol.clone()));
-        s.key.angle = 0.1;
-      } else {
-        s.key.position.copy(home);
-        s.key.target.position.set(0, s.plinthTop + s.def.height * 0.6 * (s.mesh?.scale.x ?? 1), 0);
-        s.key.angle = 0.34;
-      }
-      // 신상 근접 동안 금은 긴 라이트 카드 반사(반사띠가 신상 위로 흐른다)
-      const mat = s.mesh?.material as THREE.MeshStandardMaterial | undefined;
-      if (mat) {
-        const env = idolPhase ? kit.macroEnv : kit.env;
-        if (mat.envMap !== env) mat.envMap = env;
-        const uu = mat.userData.uniforms as { uGoldEnv: { value: number } } | undefined;
-        if (uu) uu.uGoldEnv.value = idolPhase ? 1.0 : 0.5;
-        mat.envMapIntensity = idolPhase ? 3.2 : 0.9;
-      }
-      s.key.target.updateMatrixWorld();
-      const rimOn = smooth(T.go, T.idol - 0.3, t);
-      s.rimLevel = rimOn * (RIM_TRIM.illaoi ?? 1) * mix(1, 0.75, smooth(T.pull, T.pullEnd, t)) * (1 - 0.4 * (1 - wide) * onTrophy);
-      s.keyLevel = idolPhase ? 0.32 * smooth(T.go + 0.4, T.idol, t) * (1 - smooth(T.pullEnd, T.band - 0.3, t)) : 0.22 * wide;
-      s.glowLevel = 0.03 * wide;
-    } else {
-      const i = sweep.indexOf(id);
-      const at = T.rims + 0.45 * i;
-      const on = smooth(at, at + 0.4, t);
-      kit.showStatue(id, t > T.head - 0.4);
-      s.key.position.copy(home);
-      s.key.target.position.set(0, s.plinthTop + s.def.height * 0.6 * (s.mesh?.scale.x ?? 1), 0);
-      s.key.angle = 0.34;
-      s.key.target.updateMatrixWorld();
-      s.rimLevel = on * 1.5 * (RIM_TRIM[id] ?? 1);
-      // 사람형은 와이드에서 키 0.25 이하(림·실루엣으로 읽힌다)
-      s.keyLevel = on * (id === 'steve' || id === 'spelunky' ? 0.45 : 0.25);
-      s.glowLevel = 0.06 * (s.def.glowGain ?? 1) * on;
-    }
+    const pi = PAIRS.findIndex((p) => p.includes(id));
+    const at = CUT_AT[pi] ?? T.cut1;
+    // 컷이 바뀌는 순간 그 둘의 림이 0.25초에 켜진다(사건). 일라오이는 첫머리 신상 곁을 지날 때 이미 옅게
+    const on = smooth(at - 0.02, at + 0.25, t);
+    const early = id === 'illaoi' ? smooth(T.go, T.pass, t) * (1 - smooth(T.pass + 0.2, T.band, t)) * 0.35 : 0;
+    // 세로 92편 벽 정면에서는 아래 가장자리에 머리만 걸려 숨긴다
+    kit.showStatue(id, (id === 'illaoi' ? t > T.go * 0.5 : t >= at - 0.01) && !(portrait && t > T.riseEnd + 0.1));
+    s.key.position.copy(home);
+    s.key.target.position.set(0, s.plinthTop + s.def.height * 0.55 * (s.mesh?.scale.x ?? 1), 0);
+    s.key.angle = 0.62;
+    s.key.penumbra = 1;
+    s.key.target.updateMatrixWorld();
+    // 와이드에서 림을 조금 낮춰 여섯이 한 화면에 고르게
+    s.rimLevel = Math.max(early, on * RIM_GAIN[id]);
+    s.keyLevel = Math.max(early * 1.2, on * KEY_GAIN[id] * mix(1, 1.7, wide));
+    s.glowLevel = on * mix(0.1, 0.06, wide);
     const u = (s.mesh?.material as THREE.MeshStandardMaterial | undefined)?.userData.uniforms as { uGoldRough: { value: number } } | undefined;
-    if (u) u.uGoldRough.value = id === 'illaoi' ? 0.3 : 0.24;
+    if (u) u.uGoldRough.value = 0.32;
   }
 
   // ── 92편 ──
   const f = kit.posters;
   if (f && c.layout.length === f.count) {
-    // 대진이 오면 고른 두 편을 카드 쪽 자리로(포스터가 켜지기 전에만: 바꾸는 순간이 보이지 않게)
-    if (run.pair && t < T.posters) {
+    if (run.pair && t < TP) {
       const key = run.pair.join(',') + (run.rects ? `:${run.rects.vw}` : '');
       if (c.pairKey !== key) {
         c.layout = posterLayout(f.count, portrait);
@@ -456,20 +507,21 @@ export function choreographO414(t: number, kit: OpeningKit, run: OpeningRun) {
         c.pairKey = key;
       }
     }
-    f.group.visible = t >= T.posters;
+    f.group.visible = t >= TP;
     f.blend(c.layout, c.layout, 1);
-    f.uniforms.sat.value = 0.9;
-    f.uniforms.keyMix.value = 0.5;
-    f.uniforms.keyPos.value.set(0, 10, 8);
-    f.uniforms.keyRange.value = 26;
-    f.uniforms.level.value = smooth(T.posters, T.posters + 0.5, t) * 1.25;
+    f.uniforms.sat.value = 0.92;
+    // 트로피 앞 위 점광 하나로 판을 비춘다: 가운데가 밝고 양 끝은 어둠에 잠긴다(깊이)
+    f.uniforms.keyMix.value = 0.55;
+    f.uniforms.keyPos.value.set(0, portrait ? 22 : 12, portrait ? 10 : 12);
+    f.uniforms.keyRange.value = portrait ? 34 : 40;
+    f.uniforms.level.value = smooth(TP, TP + 0.6, t) * 1.12;
     for (let i = 0; i < f.count; i++) f.frame[i] = 1;
     posterWave(f, t, {
-      t0: T.posters,
-      origin: portrait ? new THREE.Vector3(0, 30, -8) : new THREE.Vector3(-32, 10, -2),
-      speed: portrait ? 40 : 55,
+      t0: TP,
+      origin: portrait ? new THREE.Vector3(0, 24, -6) : new THREE.Vector3(0, 12, -16),
+      speed: portrait ? 50 : 30,
       base: 0.0,
-      peak: 0.3,
+      peak: 0.22,
       slots: c.layout,
     });
     handoff(t, kit, run, c, f);
@@ -487,13 +539,14 @@ function handoff(t: number, kit: OpeningKit, run: OpeningRun, c: Cache, f: NonNu
   const t0 = T.handoff0;
   const H = T.handoff;
   if (t < t0 - 0.5) return;
-  // 고른 두 장이 원통에서 먼저 밝아진다(0.5초)
+  // 고른 두 장이 벽에서 먼저 조금 밝아진다(0.5초). 하얗게 뜨지 않게 1.15까지만(비평 7)
   const pick = smooth(t0 - 0.5, t0, t);
+  const dim = smooth(t0 + 0.3, H, t);
   run.pair.forEach((idx, j) => {
     const to = c.cards?.[j];
     if (idx < 0 || !to) return;
     const from = c.layout[idx];
-    f.lit[idx] = Math.max(f.lit[idx], mix(1, 1.45, pick));
+    f.lit[idx] = Math.max(f.lit[idx], mix(1, 1.15, pick));
     const k0 = Math.min(Math.max((t - t0 - j * 0.12) / (H - t0 - 0.12), 0), 1);
     if (k0 <= 0) return;
     const k = 1 - Math.pow(1 - k0, 2.4);
@@ -510,20 +563,18 @@ function handoff(t: number, kit: OpeningKit, run: OpeningRun, c: Cache, f: NonNu
       .addScaledVector(to.p, k * k * k);
     f.slots[idx].p.copy(p);
     f.slots[idx].q.slerpQuaternions(from.q, to.q, smooth(0.1, 0.85, k));
-    // 화면에서 보이는 크기로 섞는다(가까워지며 커지기만)
     const camPos = c.handCam ?? (c.handCam = c.path.sample(H).pos.clone());
     const angFrom = from.s / Math.max(0.1, from.p.distanceTo(camPos));
     const angTo = to.s / Math.max(0.1, to.p.distanceTo(camPos));
     f.slots[idx].s = mix(angFrom, angTo, smooth(0, 1, k)) * Math.max(0.1, p.distanceTo(camPos));
-    f.lit[idx] = mix(mix(1, 1.45, pick), 1.0, smooth(0.5, 1, k)) / mix(1, 0.6, smooth(T.handoff0 + 0.3, T.handoff, t));
+    // 무대 노출이 내려가는 만큼만 되돌린다(이전: 1.45 ÷ 0.6 = 2.4배로 하얗게 떴다)
+    f.lit[idx] = mix(mix(1, 1.15, pick), 0.95, smooth(0.4, 1, k)) / mix(1, 0.8, dim);
     f.frame[idx] = mix(1, 0.89, smooth(0.6, 1, k));
   });
   f.uniforms.level.value = mix(f.uniforms.level.value, 1, smooth(t0, H, t));
   f.uniforms.sat.value = mix(f.uniforms.sat.value, 1, smooth(t0, H, t));
-  // 다른 판·무대는 이음 끝으로 갈수록 어둡게(카드 두 장만 남는다)
-  const dim = smooth(t0 + 0.3, H, t);
   for (let i = 0; i < f.count; i++) if (i !== run.pair[0] && i !== run.pair[1]) f.lit[i] *= mix(1, 0.25, dim);
-  kit.exposure *= mix(1, 0.6, dim);
+  kit.exposure *= mix(1, 0.8, dim);
 }
 
 /** 실험·녹화용: 1568×764·390×844 대결 화면에서 잰 카드 그림 상자(px). 앱은 실제로 잰 값을 쓴다 */

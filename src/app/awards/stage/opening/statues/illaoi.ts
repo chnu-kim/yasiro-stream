@@ -60,7 +60,7 @@ export function buildIllaoi(cell = 0.034): THREE.BufferGeometry {
   for (const t of tentacles) {
     const n = t.pts.length;
     const radii = t.pts.map((_, i) => t.r0 * Math.pow(1 - i / (n - 0.6), 1.15) + 0.03);
-    add(chain(t.pts, radii), 0.12, near(t.pts[n - 1], 0.4));
+    add(chain(t.pts, radii), 0.12, near(t.pts[n - 1], 0.62)); // 끝 금을 와이드에서 보이게 키웠다(O4-14 손질, 비평 3)
     // 빨판 줄(촉수 안쪽 작은 혹): 매끈한 관이 아니라 조각한 촉수로
     for (let i = 1; i < n - 1; i++) {
       const a = t.pts[i], b = t.pts[i + 1];

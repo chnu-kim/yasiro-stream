@@ -150,8 +150,8 @@ const MAP = /* glsl */ `
 `;
 
 const ROUGH = /* glsl */ `
-  // 돌 거칠기 0.42~0.9(잡음): 림 빛이 결 따라 은은하게 미끄러지는 '공단 돌'(r2: 균일 0.75 근처는 점토). 금 0.2~0.42
-  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.1 * (kFine - 0.5) + 0.03 * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.16, 0.62), kG);
+  // 돌 거칠기 0.6~0.96(O4-14 손질: 0.42~0.9 '공단 돌'은 젖은 점토·펠트로 읽혔다, 비평 4). 금은 매끈하게(망치 자국 셀 무늬가 악어가죽, r3 심사 2)
+  float roughnessFactor = mix(clamp(0.8 + 0.26 * (kMid - 0.5) + 0.22 * (kFine - 0.5) + 0.16 * (kSpeck - 0.5) - 0.08 * kWear + 0.2 * kCrLine, 0.6, 0.96), clamp(uGoldRough + 0.06 * (kFine - 0.5) + 0.04 * (kMid - 0.5), 0.16, 0.62), kG);
 `;
 
 const NORMAL = /* glsl */ `
@@ -159,8 +159,12 @@ const NORMAL = /* glsl */ `
   {
     // 결 노멀: 중간 결 + 고운 잡음 + 알갱이(가까울 때만) + 균열 홈 + 복셀 모서리. 금은 망치 자국 정도만
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
-    float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
-      + kG * 0.1 * smoothstep(0.0, 0.32, kHam) + kG * 0.08 * kFine;
+    // 고주파 돌 결(4~8배): 가까이서 돌 표면 알갱이가 서게(비평 4). 먼 곳은 평균으로
+    vec3 kHp = vKitPos * uGrain * 7.0;
+    float kHw = clamp(1.5 - length(fwidth(kHp)) * 1.1, 0.0, 1.0);
+    float kHF = mix(0.5, 0.6 * kNoise(kHp) + 0.4 * kNoise(kHp * 2.3 + 4.0), kHw);
+    float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear + kHF * 0.32) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
+      + kG * 0.02 * smoothstep(0.0, 0.32, kHam) + kG * 0.03 * kFine;
     vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }
@@ -173,6 +177,8 @@ const LIGHTS_END = /* glsl */ `
   reflectedLight.indirectSpecular *= kAo * mix(1.0, uGoldEnv, kG);
   // 균열 홈은 빛을 받지 않는다(r3a: 림을 받은 균열이 빛나는 선 = '네온 균열'로 읽혔다)
   reflectedLight.directSpecular *= 1.0 - 0.8 * min(1.0, kCrLine * 1.5);
+  // 금의 직접광 정반사를 줄인다(O4-14 손질: 진한 림을 받은 금 끝이 네온 막대로 날아갔다). 금은 환경 반사로 읽힌다
+  reflectedLight.directSpecular *= mix(1.0, 0.4, kG);
   reflectedLight.directDiffuse *= 1.0 - 0.25 * min(1.0, kCrLine * 1.5);
 `;
 
