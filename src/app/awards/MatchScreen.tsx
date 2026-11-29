@@ -46,7 +46,8 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  // 출발 3차 D3-04 시안: 부문 카드(2D 막간)는 띄우지 않는다. 출발은 3D 대진판(BracketLaunch)이 맡는다
+  const [card, setCard] = useState(() => run.picks.length < 0);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);

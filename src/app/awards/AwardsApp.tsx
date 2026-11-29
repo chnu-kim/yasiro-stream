@@ -7,8 +7,9 @@ import { PAGE_TITLE } from '@/lib/awards/labels';
 import { canRetrySubmit, classifyDraw, classifySubmit, drawFailureMessage, type DrawFailure, type SubmitStatus } from '@/lib/awards/client';
 import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
-import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
+import type { AwardEntry, Division, SizeChoice, TournamentState } from '@/lib/awards/types';
 import { awardsApi } from './awardsApi';
+import BracketLaunch from './BracketLaunch';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
 import SetupScreen from './SetupScreen';
@@ -20,9 +21,6 @@ import styles from './awards.module.css';
 // 진행 중인 대진(token + picks)은 localStorage에 저장해 새로고침해도 이어 한다(검증은 lib/awards/resume restoreRun).
 // 제출이 끝나거나(재시도할 수 없는 실패 포함) 처음으로 돌아가면 지운다.
 const noopSubscribe = () => () => {};
-/** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
-const LAUNCH_MS = 1500;
-const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
 // 그리고, AwardsGame은 첫 렌더에서 localStorage를 읽어 바로 이어 할 화면으로 시작한다(설정 화면이 깜빡이지 않게).
@@ -69,21 +67,30 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
+  // 출발 3차 D3-04: 누르는 순간 3D 대진판이 화면을 덮고, 대진이 오면 대결 화면을 바로 아래에 붙인다(무대가 끝에 비켜 준다)
+  const [launch, setLaunch] = useState<{ run: TournamentState | null } | null>(null);
   const start = async () => {
     if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
     drawing.current = true;
     setDraw({ kind: 'loading' });
-    const launchMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LAUNCH_MS;
-    const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) setLaunch({ run: null });
+    const res = await awardsApi.draw(division, sizeChoice, thirdRequested);
     drawing.current = false;
     const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
     if (outcome.ok) {
+      if (!reduced) setLaunch({ run: outcome.run });
       setDraw({ kind: 'idle' });
       dispatch({ type: 'start', run: outcome.run, token: outcome.token });
     } else {
+      setLaunch(null);
       setDraw({ kind: 'failed', reason: outcome.reason });
     }
   };
+  const launchLayer =
+    launch !== null && (launch.run === null ? screen.kind === 'setup' : screen.kind === 'play') ? (
+      <BracketLaunch key="launch" run={launch.run} byId={byId} />
+    ) : null;
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
   // 가짜 409로 성공 문구를 덮어쓰지 않게). 응답이 늦게 와도 지금 token의 것만 반영한다.
@@ -122,6 +129,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
 
   if (screen.kind === 'setup') {
     return (
+      <>
       <SetupScreen
         division={division}
         counts={counts}
@@ -136,10 +144,13 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
         onStart={start}
       />
+      {launchLayer}
+      </>
     );
   }
   if (screen.kind === 'play') {
     return (
+      <>
       <MatchScreen
         run={screen.run}
         byId={byId}
@@ -148,6 +159,8 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         onUndo={() => dispatch({ type: 'undo' })}
         onRestart={restart}
       />
+      {launchLayer}
+      </>
     );
   }
   return (

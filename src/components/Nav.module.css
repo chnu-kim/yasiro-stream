@@ -459,3 +459,8 @@
 :global(:root:has([data-nav-quiet])) .nav:not(:has(:focus-visible)) .livePill {
   border-color: rgba(255, 255, 255, 0.14);
 }
+
+/* 어워즈 출발 3차 D3-04 시안: 3D 대진판이 화면을 덮는 동안 Nav를 숨긴다(awards BracketLaunch data-bracket-front) */
+:global(:root:has([data-bracket-front])) .nav {
+  visibility: hidden;
+}
