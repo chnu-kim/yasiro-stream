@@ -9,6 +9,9 @@ import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import { awardsApi } from './awardsApi';
+import type { LaunchLink } from './AwardsStage';
+import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
+import { currentMatch } from '@/lib/awards/tournament';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
 import SetupScreen from './SetupScreen';
@@ -21,8 +24,7 @@ import styles from './awards.module.css';
 // 제출이 끝나거나(재시도할 수 없는 실패 포함) 처음으로 돌아가면 지운다.
 const noopSubscribe = () => () => {};
 /** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
-const LAUNCH_MS = 1500;
-const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+// D3-10 시안: 길이는 무대(stage/d3-10.ts DUEL_END)가 정하고, 끝나면 launchLink.done으로 알려 온다
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
 // 그리고, AwardsGame은 첫 렌더에서 localStorage를 읽어 바로 이어 할 화면으로 시작한다(설정 화면이 깜빡이지 않게).
@@ -69,20 +71,43 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
+  const launchLink = useRef<LaunchLink>({});
+  const [handoff, setHandoff] = useState<ReturnType<NonNullable<LaunchLink['snapshot']>>>(null);
   const start = async () => {
     if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
     drawing.current = true;
     setDraw({ kind: 'loading' });
-    const launchMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LAUNCH_MS;
-    const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
-    drawing.current = false;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const res = await awardsApi.draw(division, sizeChoice, thirdRequested);
     const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
-    if (outcome.ok) {
-      setDraw({ kind: 'idle' });
-      dispatch({ type: 'start', run: outcome.run, token: outcome.token });
-    } else {
+    if (!outcome.ok) {
+      drawing.current = false;
       setDraw({ kind: 'failed', reason: outcome.reason });
+      return;
     }
+    const link = launchLink.current;
+    if (!reducedMotion && link.setCast) {
+      const url = (id: string | null) => {
+        const e = id === null ? undefined : byId.get(id);
+        const it = e === undefined ? undefined : orbitItems([e], 1)[0];
+        return it === undefined ? null : stageTextureUrl(it.url);
+      };
+      const m = currentMatch(outcome.run)!;
+      const crowd = outcome.run.bracket.slots
+        .filter((id) => id !== null && id !== m.a && id !== m.b)
+        .map(url)
+        .filter((u): u is string => u !== null);
+      await new Promise<void>((resolve) => {
+        link.done = resolve;
+        window.setTimeout(resolve, 15000);
+        link.setCast?.({ pair: [url(m.a), url(m.b)], crowd });
+      });
+      link.done = undefined;
+      setHandoff(link.snapshot?.() ?? null);
+    }
+    drawing.current = false;
+    setDraw({ kind: 'idle' });
+    dispatch({ type: 'start', run: outcome.run, token: outcome.token });
   };
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
@@ -135,6 +160,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         drawing={draw.kind === 'loading'}
         drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
         onStart={start}
+        launchLink={launchLink}
       />
     );
   }
@@ -147,6 +173,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
         onUndo={() => dispatch({ type: 'undo' })}
         onRestart={restart}
+        handoff={handoff}
       />
     );
   }
