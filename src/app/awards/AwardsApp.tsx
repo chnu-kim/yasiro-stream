@@ -25,7 +25,7 @@ const noopSubscribe = () => () => {};
 /** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
 const LAUNCH_MS = 1500;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-/** 오프닝(시작하기 → 첫 판, stage/opening/O4-08): 키트가 아직 준비 중이면 이만큼 기다리고, 그래도 안 되면 지금 출발로 */
+/** 오프닝(시작하기 → 첫 판, stage/opening/O5): 키트가 아직 준비 중이면 이만큼 기다리고, 그래도 안 되면 지금 출발로 */
 const OPENING_WAIT_MS = 4000;
 /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 카메라가 느리게 미끄러지는 매크로 구간이라 마운트 멈춤이 덜 보인다 */
 const MOUNT_AT = 3.0;

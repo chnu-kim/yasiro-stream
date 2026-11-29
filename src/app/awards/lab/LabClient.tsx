@@ -30,15 +30,17 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
     let dispose = () => {};
     let cancelled = false;
     void (async () => {
-      const [{ createStage }, kitMod, demo, op, THREE] = await Promise.all([
+      const [{ createStage }, kitMod, demo, op, THREE, o5] = await Promise.all([
         import('../stage/createStage'),
         import('../stage/opening'),
         import('./demo'),
         import('../stage/opening/O4-08'),
         import('three'),
+        import('../stage/opening/O5'),
       ]);
       if (cancelled) return;
-      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : null;
+      const isO5 = qs.get('opening') === 'O5';
+      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : isO5 ? o5.O5 : null;
       const portraitGuess = window.innerWidth / window.innerHeight < 1.1;
       const run: import('../stage/opening/O4-08').OpeningRun = { pair: [0, 1], cards: null };
       let kit: import('../stage/opening').OpeningKit | null = null;
@@ -49,11 +51,11 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         reducedMotion: false,
         compact,
         extend: (ctx) => {
-          kit = kitMod.createOpeningKit(ctx, { posters, ...(opening ? { placement: opening.placement(portraitGuess) } : {}) });
-          kit.choreograph = demo.demoChoreography;
+          kit = kitMod.createOpeningKit(ctx, { posters, ...(opening ? { placement: opening.placement(portraitGuess) } : {}), ...(isO5 ? { statues: [], debris: 0 } : {}) });
+          kit.choreograph = isO5 ? null : demo.demoChoreography;
           return kit;
         },
-        onReady: () => void kit!.ready.then(() => {
+        onReady: () => void kit!.ready.then(() => (isO5 ? o5.O5.prepare(kit!) : undefined)).then(() => {
           const k = kit!;
           const still = qs.has('t') || qs.has('shot');
           if (still) stage.setPaused(true);
@@ -70,7 +72,8 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
             opening.idle(k);
             k.choreograph = null;
             stage.renderAt(99);
-            op.beginO408(k);
+            if (isO5) o5.beginO5(k);
+            else op.beginO408(k);
             const cam = opening.handoffCamera(k);
             const vw = { w: window.innerWidth, h: window.innerHeight };
             const rects = (window as unknown as { __cards?: Rect[] }).__cards ?? defaultCards(vw.w, vw.h);

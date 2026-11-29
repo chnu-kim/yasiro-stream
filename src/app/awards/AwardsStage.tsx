@@ -8,7 +8,7 @@ import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageContext, StageIntro } from './stage/createStage';
 import type { OpeningKit } from './stage/opening';
-import type { OpeningRun } from './stage/opening/O4-08';
+import type { OpeningRun } from './stage/opening/O5';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -105,7 +105,7 @@ export default function AwardsStage({
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    Promise.all([import('./stage/createStage'), withOpening ? Promise.all([import('./stage/opening'), import('./stage/opening/O4-08')]) : null])
+    Promise.all([import('./stage/createStage'), withOpening ? Promise.all([import('./stage/opening'), import('./stage/opening/O5')]) : null])
       .then(([{ createStage }, op]) => {
         if (disposed) return;
         const extend = op
@@ -113,12 +113,13 @@ export default function AwardsStage({
               const [kitMod, o4] = op;
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
-              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O4_08.placement(portrait) });
+              // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
+              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O5.placement(portrait), statues: [], debris: 0 });
               // 입장 동안: 입장 장면 그대로(석상·판은 늦게 읽혀도 매 프레임 숨긴다)
-              k.choreograph = (_t, kk) => o4.O4_08.idle(kk);
-              void k.ready.then(() => {
+              k.choreograph = (_t, kk) => o4.O5.idle(kk);
+              void k.ready.then(() => o4.O5.prepare(k)).then(() => {
                 if (disposed) return;
-                o4.O4_08.setup(k);
+                o4.O5.setup(k);
                 // 개발 확인용(셰이더 수·시계)
                 if (process.env.NODE_ENV !== 'production') (window as unknown as { __awardsKit?: OpeningKit }).__awardsKit = k;
                 warm(k, o4, () => {
@@ -187,7 +188,7 @@ export default function AwardsStage({
   return <canvas ref={canvasRef} className={styles.stageCanvas} aria-hidden="true" />;
 }
 
-type O4 = typeof import('./stage/opening/O4-08');
+type O4 = typeof import('./stage/opening/O5');
 
 /** 오프닝 셰이더 미리 만들기: 매크로(심도)·석상·92편·카드 이음 장면을 한 번씩 그린 뒤 같은 프레임 안에서 원래 장면을 다시 그린다
  *  (마지막 그림만 화면에 나가므로 보이지 않는다). 첫 매크로 프레임에서 심도 패스 셰이더를 만들며 멈추던 것을 막는다 */
@@ -201,8 +202,8 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
     const run: OpeningRun = { pair: [0, 1], cards: null };
     try {
       k.manual = true;
-      k.choreograph = (tt, kk) => o4.O4_08.choreograph(tt, kk, run);
-      for (const t of o4.O4_08.warmTimes) {
+      k.choreograph = (tt, kk) => o4.O5.choreograph(tt, kk, run);
+      for (const t of o4.O5.warmTimes) {
         k.time = t;
         k.update(0, 1 / 60);
         k.ctx.renderNow();
@@ -225,7 +226,7 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
 }
 
 function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): OpeningApi {
-  const O = o4.O4_08;
+  const O = o4.O5;
   const run: OpeningRun = { pair: null, cards: null };
   let eff = 0;
   let running = false;
@@ -236,7 +237,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
     handoffAt: O.handoffAt,
     pickableAt: O.pickableAt,
     begin() {
-      o4.beginO408(k);
+      o4.beginO5(k);
       run.pair = null;
       run.cards = null;
       shift = 0;
