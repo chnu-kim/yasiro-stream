@@ -202,7 +202,7 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
     try {
       k.manual = true;
       k.choreograph = (tt, kk) => o4.O4_01.choreograph(tt, kk, run);
-      for (const t of [2.8, 5.3, 8.4, 12.6]) {
+      for (const t of o4.O4_01.warmTimes) {
         k.time = t;
         k.update(0, 1 / 60);
         k.ctx.renderNow();
@@ -230,7 +230,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
   let eff = 0;
   let running = false;
   /** 대진(카드 자리)이 늦으면 와이드에서 시계를 늦춘다(두 판이 날아오기 직전에서 기다림). 카드가 오면 그 자리에서 이어 간다 */
-  const HOLD = 11.9;
+  const HOLD = O.holdAt;
   let shift = 0;
   return {
     handoffAt: O.handoffAt,

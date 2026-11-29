@@ -88,6 +88,9 @@ uniform float uCracks;
 uniform float uGoldRough;
 uniform float uGoldEnv;
 uniform float uHam;
+uniform vec3 uRimDir;
+uniform vec3 uRimCol;
+uniform float uRimAmt;
 varying float vGold;
 varying vec3 vKitPos;
 #ifdef KIT_AO
@@ -177,6 +180,17 @@ const LIGHTS_END = /* glsl */ `
   // 균열 홈은 빛을 받지 않는다(r3a: 림을 받은 균열이 빛나는 선 = '네온 균열'로 읽혔다)
   reflectedLight.directSpecular *= 1.0 - 0.8 * min(1.0, kCrLine * 1.5);
   reflectedLight.directDiffuse *= 1.0 - 0.25 * min(1.0, kCrLine * 1.5);
+  // 역광 윤곽(O4-01 손질): 등 뒤 림 방향(뷰 공간)을 향한 가장자리에만 선이 선다. 림 스포트의 넓은 확산 대신 WCS처럼 몸 윤곽에 또렷한 색 선.
+  // 금은 같은 빛을 더 날카롭게 받아 카메라가 움직이면 반짝임이 윤곽을 따라 흐른다
+  if (uRimAmt > 0.0) {
+    float kNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    float kEdgeF = pow(1.0 - kNdV, mix(3.6, 6.0, kG));
+    float kBack = clamp(dot(normal, uRimDir), 0.0, 1.0);
+    float kRimL = kEdgeF * pow(kBack, 0.7) * mix(0.8 + 0.4 * kFine, 0.5, kG) * (1.0 - 0.6 * min(1.0, kCrLine * 1.5));
+    // 금 끝 반짝임이 흰 점으로 날아가지 않게 한 화소 몫을 묶는다
+    kRimL = min(kRimL, mix(4.0, 0.12, kG) / max(uRimAmt, 1e-3) * 4.0);
+    reflectedLight.directSpecular += uRimCol * uRimAmt * kRimL * mix(kAo, 1.0, 0.4) * mix(vec3(1.0), uGold * 1.2, kG);
+  }
 `;
 
 /** 돌+금 재질. 정점 속성 gold(없으면 0 = 전부 돌)를 읽는다 */
@@ -195,6 +209,9 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
     uGoldRough: { value: opts.goldRoughness ?? 0.3 },
     uGoldEnv: { value: opts.goldEnv ?? 0.5 },
     uHam: { value: opts.hammer ?? 0.35 },
+    uRimDir: { value: new THREE.Vector3(0, 0, -1) },
+    uRimCol: { value: new THREE.Vector3(1, 1, 1) },
+    uRimAmt: { value: 0 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};

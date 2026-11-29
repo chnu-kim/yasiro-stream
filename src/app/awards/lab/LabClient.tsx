@@ -184,6 +184,7 @@ function checkFrame(THREE: typeof import('three'), k: import('../stage/opening')
     let inView = 0;
     let minPx = 1e9;
     let occluded = 0;
+    let topPx = 1e9;
     const occ: number[] = [];
     for (let i = 0; i < f.count; i++) {
       const s = f.slots[i];
@@ -201,6 +202,7 @@ function checkFrame(THREE: typeof import('three'), k: import('../stage/opening')
         rc.far = dist - 0.1;
         if (rc.intersectObjects(blockers, false).length > 0) hidden = true;
       }
+      for (const q of px) topPx = Math.min(topPx, q.y);
       if (all) inView++;
       if (hidden) {
         occluded++;
@@ -210,7 +212,7 @@ function checkFrame(THREE: typeof import('three'), k: import('../stage/opening')
       const hpx = Math.hypot(px[2].x - px[0].x, px[2].y - px[0].y);
       minPx = Math.min(minPx, wpx, hpx);
     }
-    Object.assign(out, { visible: f.group.visible, inView, count: f.count, minPx: Math.round(minPx), occluded, occ: occ.slice(0, 12) });
+    Object.assign(out, { visible: f.group.visible, inView, count: f.count, minPx: Math.round(minPx), topPx: Math.round(topPx), occluded, occ: occ.slice(0, 12) });
   }
   const st: Record<string, number> = {};
   for (const [id, s] of Object.entries(k.statues)) {
