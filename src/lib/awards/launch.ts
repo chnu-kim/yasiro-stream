@@ -1,4 +1,4 @@
-// 출발 연출 C안(카메라 여행, 2026-11-29 시안 v3). '시작하기' 뒤 3D 무대 안의 카메라·조명·재질만으로 첫 판까지 간다.
+﻿// 출발 연출 C안(카메라 여행, 2026-11-29 시안 v3). '시작하기' 뒤 3D 무대 안의 카메라·조명·재질만으로 첫 판까지 간다.
 // ① 클릭한 프레임에 글자를 모두 내리고 객석 조명이 내려간다 → ② 트로피 표면 매크로(곡면이 화면을 채우고 테 → 반사선 1 → 반사선 2 → 역광)
 // → ③ 한 번에 물러나 트로피 전체 → 제자리에서 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
 // → ④ 정지 0.6초 전 두 칸 둘레 빛 웅덩이만 남고, 정지 → ⑤ 3D 두 칸이 DOM 카드로 바뀌고 글자가 올라온다(무대는 뒤에 어둡게 남았다가 물러난다).
@@ -42,40 +42,126 @@ export const HANDOFF_FADE = 0.8;
 /** 뒤에 남은 무대가 물러나는 시간(CSS와 같은 값) */
 export const STAGE_FADE = 1.2;
 
-export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
-  // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
-  full: {
-    macroAt: 0.7,
-    beats: [1.3, 2.1, 2.9, 3.7],
-    pullAt: 4.4,
-    lightsAt: 6.3,
-    gatherAt: 6.6,
-    focusAt: 7.4,
-    focusEnd: 8.8,
-    poolAt: 10.8,
-    arriveAt: 11.4,
-    handoffAt: 11.5,
-    fadeAt: 13.2,
-    endAt: 14.4,
-    skipAt: 2,
-  },
-  // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
-  short: {
-    macroAt: -1,
-    beats: [],
-    pullAt: 0,
-    lightsAt: 0,
-    gatherAt: 0.2,
-    focusAt: 0,
-    focusEnd: 0,
-    poolAt: 1.5,
-    arriveAt: 2.1,
-    handoffAt: 2.15,
-    fadeAt: 2.25,
-    endAt: 3.0,
-    skipAt: 2,
-  },
+// 출발 3차 D3-03(추첨 케이지): 트로피가 가라앉고 금 와이어 케이지가 올라와 돌다가 멈추고 두 장을 배출한다.
+// 필드는 기존 이름을 빌려 쓴다: pullAt = 대기(응답이 늦으면 회전하며 기다림), gatherAt = 대진 16장 점등, poolAt = 배출 시작.
+const CAGE_TL: LaunchTimeline = {
+  macroAt: -1,
+  beats: [],
+  pullAt: 2.6,
+  lightsAt: 1.0,
+  gatherAt: 2.6,
+  focusAt: 3.2,
+  focusEnd: 3.8,
+  poolAt: 3.85,
+  arriveAt: 5.6,
+  handoffAt: 5.7,
+  fadeAt: 6.3,
+  endAt: 7.5,
+  skipAt: 1,
 };
+export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = { full: CAGE_TL, short: CAGE_TL };
+
+/** 케이지 연출 시각(초). t=0 '시작하기' */
+export const CAGE = {
+  /** 트로피가 가라앉고 케이지가 올라오는 구간 */
+  riseFrom: 0,
+  riseTo: 1.0,
+  /** 회전이 붙는 구간(가속) */
+  spinFrom: 0.55,
+  spinFull: 1.3,
+  /** 대진 16장 점등·나머지 회색으로 가라앉음 */
+  pickFrom: 2.6,
+  pickTo: 3.3,
+  /** 감속 정지 */
+  decelFrom: 3.2,
+  decelTo: 3.8,
+  /** 배출 문 열림 */
+  doorFrom: 3.55,
+  doorTo: 3.85,
+  /** 두 장 배출: k번째 장 시작 = dropAt + k * dropGap */
+  dropAt: 3.85,
+  dropGap: 0.18,
+  fall: 0.18,
+  slide: 0.8,
+  flip: 0.3,
+  settle: 0.25,
+  /** 두 장이 받침에 선 시각(= 타임라인 arriveAt) */
+  arriveAt: 5.6,
+  /** 회전 속도(rad/s) */
+  speed: 2.6,
+} as const;
+
+/** ∫0^x smootherstep */
+function smootherInt(x: number): number {
+  const k = Math.min(1, Math.max(0, x));
+  return k * k * k * k * (k * k - 3 * k + 2.5);
+}
+
+/** 회전 진행 시간(가속·감속을 적분한 '전속력 초'). raw - t(대기로 밀린 시간)만큼 전속력으로 더 돈다 */
+export function cageSpinTime(t: number, raw: number = t): number {
+  const ra = CAGE.spinFull - CAGE.spinFrom;
+  const de = CAGE.decelTo - CAGE.decelFrom;
+  const xr = span(t, CAGE.spinFrom, CAGE.spinFull);
+  const xd = span(t, CAGE.decelFrom, CAGE.decelTo);
+  return ra * smootherInt(xr) + Math.max(0, Math.min(t, CAGE.decelFrom) - CAGE.spinFull) + de * (xd - smootherInt(xd)) + Math.max(0, raw - t);
+}
+
+function hash(i: number, k: number): number {
+  const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export interface CagePose {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+
+/**
+ * 케이지 안 카드 i의 자리(케이지 중심 기준, 회전하지 않는 좌표). angle = 드럼 각(rad), sink = 회색 카드가 바닥에 가라앉은 정도(0~1),
+ * lift = 대진 카드가 위쪽 띠로 떠오른 정도(0~1), r = 케이지 반지름. 카드가 살 밖으로 나가지 않게 반지름 r - margin 안에 둔다
+ */
+export function cageTumble(i: number, angle: number, sink: number, lift: number, r: number, margin = 0.85): CagePose {
+  const a = hash(i, 1);
+  const b = hash(i, 2);
+  const c = hash(i, 3);
+  const d = hash(i, 4);
+  const inner = r - margin;
+  const rad = inner * (0.35 + 0.65 * a);
+  // 드럼과 함께 끌려 올라갔다가(앞쪽) 떨어진다: 카드마다 다른 속도로 x축을 돈다 + 중력 쪽으로 처짐
+  const th = angle * (0.55 + 0.6 * b) + c * Math.PI * 2;
+  let x = (d * 2 - 1) * inner * 0.7 + Math.sin(angle * 0.9 + i) * 0.25;
+  let y = Math.cos(th) * rad - 0.25 * inner * (1 + Math.cos(th)) * 0.5;
+  let z = Math.sin(th) * rad;
+  // 대진 카드: 가운데 높이 띠로(살 사이로 잘 보이게)
+  const ly = 0.2 * inner + Math.sin(angle * 0.7 + i * 1.7) * 0.35 * inner;
+  y += (ly - y) * lift * 0.6;
+  // 회색 카드: 바닥 더미
+  const px = (d * 2 - 1) * inner * 0.55;
+  const pz = (c * 2 - 1) * inner * 0.35;
+  const py = -inner * 0.82 + 0.3 * a;
+  x += (px - x) * sink;
+  y += (py - y) * sink;
+  z += (pz - z) * sink;
+  const len = Math.hypot(x, y, z);
+  if (len > inner) {
+    x *= inner / len;
+    y *= inner / len;
+    z *= inner / len;
+  }
+  const spinK = 1 - sink;
+  return {
+    x,
+    y,
+    z,
+    rx: (angle * (1.1 + b) + a * 6) * spinK + (-Math.PI / 2 + (a - 0.5) * 0.5) * sink,
+    ry: (angle * (0.7 * c - 0.35) + d * 6) * spinK + d * 6 * sink,
+    rz: (angle * 0.5 * (a - 0.5) + b * 6) * spinK + (b - 0.5) * 0.4 * sink,
+  };
+}
 
 /** 대결 화면 뒤에 남은 무대가 물러나는 시간(초). CSS --launch-fade */
 export function launchFade(kind: LaunchKind): number {

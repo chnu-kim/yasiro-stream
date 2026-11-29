@@ -27,6 +27,8 @@ const noopSubscribe = () => () => {};
 export interface LaunchState {
   kind: LaunchKind;
   pair: readonly [AwardEntry, AwardEntry] | null;
+  /** 대진 전체(케이지 연출) */
+  field?: readonly AwardEntry[];
   phase: LaunchPhase;
 }
 function readFlag(key: string): boolean {
@@ -116,7 +118,10 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     const a = m === null ? undefined : byId.get(m.a);
     const b = m === null ? undefined : byId.get(m.b);
     if (!motion || skipped.current || a === undefined || b === undefined) setLaunch(null);
-    else setLaunch((l) => (l === null ? l : { ...l, pair: [a, b] }));
+    else {
+      const field = outcome.run.bracket.slots.flatMap((id) => (id === null ? [] : [byId.get(id)].filter((e): e is AwardEntry => e !== undefined)));
+      setLaunch((l) => (l === null ? l : { ...l, pair: [a, b], field }));
+    }
   };
   const onLaunchPhase = (phase: LaunchPhase) => {
     if (phase === 'done') {

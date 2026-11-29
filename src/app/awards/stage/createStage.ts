@@ -25,6 +25,9 @@ import {
   knotProgress,
   LAUNCH_TIMELINES,
   launchClock,
+  CAGE,
+  cageSpinTime,
+  cageTumble,
   launchPhase,
   macroLevels,
   MACRO_LIGHT,
@@ -84,7 +87,7 @@ export interface Stage {
   /** 심사 시작(출발 연출 C안, lib/awards/launch). 대진은 setLaunchPair로 나중에 */
   startLaunch(kind: LaunchKind, hooks: LaunchHooks): void;
   /** 대진 응답의 첫 판 두 게임 */
-  setLaunchPair(a: StageItem | null, b: StageItem | null): void;
+  setLaunchPair(a: StageItem | null, b: StageItem | null, field?: readonly StageItem[]): void;
   /** 위촉장을 열 때: 출발에만 쓰는 후처리(피사계 심도)를 한 번 그려 셰이더를 미리 굽는다(클릭 뒤 첫 프레임 멈칫 방지) */
   prewarmLaunch(): void;
   /** 실패: 제자리로 */
@@ -841,6 +844,137 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     wall.add(mesh, box);
     return { mesh, box, u, photo: false, lift: HERO_LIFT_FALLBACK, img: null as { width?: number; height?: number } | null, ar: 0 };
   });
+  // ── 출발 3차 D3-03: 추첨 케이지. 트로피가 가라앉은 자리에 금 와이어 케이지가 올라와 돌고, 대진 16장만 색이 켜진 뒤
+  //    멈춰 배출 문으로 두 장을 내보낸다. 두 장은 앞쪽 금 레일을 미끄러져 받침에 부딪혀 서고, 그 자리가 곧 대결 카드 자리다 ──
+  const CAGE_R = 3;
+  const CAGE_Y = 6.9;
+  const CAGE_SINK = -13;
+  const CAGE_N = compact ? 20 : 40;
+  /** 케이지 안 카드 크기 배율(받침에 선 카드 대비) */
+  const CAGE_CARD = 0.5;
+  /** 고정 카메라(도착 자세). 수평으로 정면 */
+  const CAGE_CAM = new THREE.Vector3(0, 5.0, 19.8);
+  const cageRig = new THREE.Group();
+  cageRig.position.y = CAGE_SINK;
+  scene.add(cageRig);
+  const drum = new THREE.Group();
+  drum.position.set(0, CAGE_Y, 0);
+  cageRig.add(drum);
+  const wireGeo = track(new THREE.TorusGeometry(CAGE_R, 0.035, 8, 160));
+  for (let k = 0; k < 8; k++) {
+    const m = new THREE.Mesh(wireGeo, goldEdge);
+    m.rotation.x = (k * Math.PI) / 8;
+    drum.add(m);
+  }
+  for (const lat of [-0.75, 0, 0.75]) {
+    const rr = CAGE_R * Math.cos(lat);
+    const g = track(new THREE.TorusGeometry(rr, lat === 0 ? 0.07 : 0.055, 10, 160));
+    const m = new THREE.Mesh(g, goldEdge);
+    m.rotation.y = Math.PI / 2;
+    m.position.x = CAGE_R * Math.sin(lat);
+    drum.add(m);
+  }
+  {
+    // 축·허브·기둥(고정)
+    const axle = new THREE.Mesh(track(new THREE.CylinderGeometry(0.13, 0.13, CAGE_R * 2 + 1.8, 20)), goldEdge);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, CAGE_Y, 0);
+    cageRig.add(axle);
+    const postGeo = track(new THREE.CylinderGeometry(0.16, 0.22, CAGE_Y - STAGE_TOP, 20));
+    const hubGeo = track(new THREE.SphereGeometry(0.32, 24, 16));
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(postGeo, goldEdge);
+      post.position.set(sx * (CAGE_R + 0.9), (CAGE_Y + STAGE_TOP) / 2, 0);
+      const hub = new THREE.Mesh(hubGeo, goldEdge);
+      hub.position.set(sx * (CAGE_R + 0.9), CAGE_Y, 0);
+      cageRig.add(post, hub);
+    }
+  }
+  // 배출구: 케이지 앞 아래로 비스듬히 튀어나온 금 통 + 위에 경첩이 달린 문
+  const chuteDir = new THREE.Vector3(0, -0.5, 0.866);
+  const chuteUp = new THREE.Vector3(0, 0.866, 0.5);
+  const goldInside = track(goldMatte.clone());
+  goldInside.side = THREE.DoubleSide;
+  const chuteC = new THREE.Vector3(0, CAGE_Y, 0).addScaledVector(chuteDir, CAGE_R + 0.45);
+  const chuteMouth = new THREE.Vector3(0, CAGE_Y, 0).addScaledVector(chuteDir, CAGE_R + 1.15);
+  {
+    const chute = new THREE.Mesh(track(new THREE.CylinderGeometry(0.95, 0.95, 1.4, 40, 1, true)), goldInside);
+    chute.position.copy(chuteC);
+    chute.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), chuteDir);
+    const lip = new THREE.Mesh(track(new THREE.TorusGeometry(0.97, 0.07, 10, 48)), goldEdge);
+    lip.position.copy(chuteMouth);
+    lip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), chuteDir);
+    cageRig.add(chute, lip);
+  }
+  const doorPivot = new THREE.Group();
+  doorPivot.position.copy(chuteMouth).addScaledVector(chuteUp, 0.97);
+  const doorBaseQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), chuteUp, chuteDir));
+  doorPivot.quaternion.copy(doorBaseQ);
+  {
+    const door = new THREE.Mesh(track(new THREE.CylinderGeometry(0.97, 0.97, 0.08, 40)), goldMatte);
+    door.rotation.x = Math.PI / 2;
+    door.position.set(0, -0.97, 0);
+    doorPivot.add(door);
+  }
+  cageRig.add(doorPivot);
+  const doorQ = new THREE.Quaternion();
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  // 케이지 안 카드: 포스터는 발광(빛만 낮추고 색은 uCardSat로 빼서 회색)
+  const blankTex = track(new THREE.DataTexture(new Uint8Array([40, 36, 32, 255]), 1, 1));
+  blankTex.needsUpdate = true;
+  const cardGeo = track(new THREE.PlaneGeometry(TILE_W * CAGE_CARD, TILE_H * CAGE_CARD));
+  const cageCards = Array.from({ length: CAGE_N }, (_, i) => {
+    const sat = { value: 0.5 };
+    const mat = track(
+      new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0xffffff, emissiveIntensity: 0.6, emissiveMap: blankTex, roughness: 0.32, metalness: 0, side: THREE.DoubleSide }),
+    );
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uCardSat = sat;
+      sh.fragmentShader =
+        'uniform float uCardSat;\n' +
+        sh.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          [
+            '#ifdef USE_EMISSIVEMAP',
+            '  vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv );',
+            '  float cl = dot(emissiveColor.rgb, vec3(0.299, 0.587, 0.114));',
+            '  emissiveColor.rgb = mix(vec3(cl) * vec3(1.0, 0.95, 0.88), emissiveColor.rgb, uCardSat);',
+            '  totalEmissiveRadiance *= emissiveColor.rgb;',
+            '#endif',
+          ].join('\n'),
+        );
+    };
+    mat.customProgramCacheKey = () => 'cage-card';
+    const mesh = new THREE.Mesh(cardGeo, mat);
+    cageRig.add(mesh);
+    return { mesh, mat, sat, entrant: false, i };
+  });
+  // 레일(두 장마다 금 막대 두 줄)과 받침. 레일 모양은 카드 자리를 잰 뒤에 만든다
+  const railMeshes: THREE.Mesh[] = [];
+  const pedestals = [0, 1].map(() => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(boxGeo, stoneBlack);
+    const top = new THREE.Mesh(boxGeo, goldEdge);
+    const stop = new THREE.Mesh(boxGeo, goldEdge);
+    g.add(body, top, stop);
+    cageRig.add(g);
+    return { g, body, top, stop };
+  });
+  let railKey = '';
+  const railPaths: THREE.CatmullRomCurve3[] = [];
+  // 케이지 빛: 위 앞에서 내리꽂는 강한 키 + 케이지 속 따뜻한 점광(카드와 살 안쪽을 밝힌다) + 뒤 역광
+  const cageKey = new THREE.SpotLight(0xffe4b8, 0, 60, 0.42, 0.45, 1.2);
+  cageKey.position.set(0, 22, 13);
+  cageKey.target.position.set(0, CAGE_Y, 0);
+  scene.add(cageKey, cageKey.target);
+  const cageCore = new THREE.PointLight(0xffc27a, 0, 10, 2);
+  cageCore.position.set(0, CAGE_Y, 0);
+  scene.add(cageCore);
+  const cageRim = new THREE.SpotLight(0xffd59a, 0, 50, 0.5, 0.6, 1.2);
+  cageRim.position.set(0, 14, -14);
+  cageRim.target.position.set(0, CAGE_Y, 0);
+  scene.add(cageRim, cageRim.target);
+
   // 벽 피사계 심도: 빛줄기·안개·금가루처럼 깊이를 쓰지 않는 반투명 물체는 깊이 그림에서 뺀다(안개 막의 깊이가 링·벽 초점을 흐트렸다)
   let noDepth: THREE.Object3D[] | null = null;
   {
@@ -915,15 +1049,18 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   /** 벽이 밝아지는 배율: 트로피가 화면을 떠나기 전에 먼저 올린다(초점 밝기가 떨어지지 않게) */
   function launchWallGain(l: Launch): number {
+    if (CAGE_MODE) return 1;
     const k = l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 0.6)) : smoother(span(l.lt, 0, 0.6));
     return 1 + 2.4 * k;
   }
   /** 벽 포스터가 색을 되찾는 진행(0~1). 회색 필터가 아니라 어두운 방: 색은 그대로 두고 빛만 낮다 */
   function launchColor(l: Launch): number {
+    if (CAGE_MODE) return 0;
     return l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 1.2)) : smoother(span(l.lt, 0, 0.6));
   }
   /** 두 칸에 빛이 모이는 진행(0~1). 정지 때 다 모인다 */
   function launchGather(l: Launch): number {
+    if (CAGE_MODE) return smoother(span(l.lt, l.tl.arriveAt - 0.6, l.tl.arriveAt));
     return smoother(span(l.lt, l.tl.gatherAt, l.tl.poolAt + 0.3));
   }
 
@@ -1137,6 +1274,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       l.hooks.onPhase(phase);
     }
     trophy.rotation.y = l.rotY;
+    if (CAGE_MODE) return applyCage(l, lt);
     if (lt < tl.arriveAt || l.arrive === null) computeArrive(l);
     const portrait = fovScale > 1;
     const full = l.kind === 'full';
@@ -1343,6 +1481,286 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       s.box.position.set(0, -30, 0);
     }
     if (bloom) bloom.strength = BRIGHTNESS.bloomStrength;
+    resetCage();
+  }
+
+  // ── D3-03 추첨 케이지 동작(시각은 lib/awards/launch CAGE) ──
+  const CAGE_MODE = true as boolean;
+  const cageCenter = new THREE.Vector3(0, CAGE_Y, 0);
+  const cTmp = new THREE.Vector3();
+  const cTmp2 = new THREE.Vector3();
+  const cQ = new THREE.Quaternion();
+  const cQ2 = new THREE.Quaternion();
+  const camIdentity = new THREE.Quaternion();
+  interface CageTarget {
+    center: THREE.Vector3;
+    bottom: THREE.Vector3;
+    w: number;
+    h: number;
+  }
+  /** 대결 카드 rect(px) → 고정 카메라 앞 두 카드 자리(월드) */
+  function computeCageTargets(l: Launch): CageTarget[] {
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    const got = l.hooks.cards();
+    const rectH = Math.min(h * 0.53, 440);
+    const rectW = rectH * 0.75;
+    const rects = got ?? {
+      a: { left: w / 2 - 38 - rectW, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
+      b: { left: w / 2 + 38, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
+    };
+    const tiles = pairLayout(rects.a, rects.b, TILE_H);
+    const pa = cardPlacement(rects.a, { width: w, height: h }, FOV_WIDE * fovScale, TILE_H);
+    const ca = CAGE_CAM.clone().add(new THREE.Vector3(pa.right, pa.up, -pa.distance));
+    return tiles.map((t, k) => {
+      const s = pairSlots[k];
+      const r = k === 0 ? rects.a : rects.b;
+      s.u.uRound.value.set(4 / r.width, 4 / r.height);
+      const ar = r.width / r.height;
+      if (s.img !== null && Math.abs(ar - s.ar) > 0.002) {
+        s.ar = ar;
+        const c = coverCrop(s.img.width ?? 0, s.img.height ?? 0, s.photo ? PHOTO_ASPECT : ar);
+        s.u.uXf.value.set(c.repeatX, c.repeatY, c.offsetX, c.offsetY);
+        const band = s.photo ? Math.min(1, ar / PHOTO_ASPECT) : 1;
+        s.u.uBand.value.set(0.5 - band / 2, 0.5 + band / 2);
+      }
+      const center = ca.clone().add(new THREE.Vector3(t.dx - tiles[0].dx, t.dy - tiles[0].dy, 0));
+      return { center, bottom: center.clone().add(new THREE.Vector3(0, -t.h / 2, 0)), w: t.w, h: t.h };
+    });
+  }
+  /** 레일 곡선(카드 앞 모서리가 지나는 길)과 레일 막대·받침을 카드 자리에 맞춰 만든다 */
+  function buildRails(targets: CageTarget[]) {
+    const key = targets.map((t) => `${t.bottom.x.toFixed(1)},${t.bottom.y.toFixed(1)},${t.bottom.z.toFixed(1)},${t.w.toFixed(1)}`).join('|');
+    if (key === railKey) return;
+    railKey = key;
+    for (const m of railMeshes) {
+      m.geometry.dispose();
+      cageRig.remove(m);
+    }
+    railMeshes.length = 0;
+    railPaths.length = 0;
+    const start = chuteMouth.clone().add(new THREE.Vector3(0, -0.55, 0.35));
+    targets.forEach((t, k) => {
+      const B = t.bottom;
+      const path = new THREE.CatmullRomCurve3(
+        [
+          start.clone().add(new THREE.Vector3(B.x * 0.08, 0, 0)),
+          new THREE.Vector3(B.x * 0.55, start.y * 0.45 + B.y * 0.55 + 0.1, start.z * 0.4 + (B.z - 2.4) * 0.6),
+          B.clone().add(new THREE.Vector3(0, 0.02, -2.4)),
+          B.clone(),
+        ],
+        false,
+        'centripetal',
+      );
+      railPaths[k] = path;
+      for (const side of [-1, 1]) {
+        const pts: THREE.Vector3[] = [];
+        for (let j = 0; j <= 40; j++) {
+          const u = j / 40;
+          const E = path.getPoint(u);
+          const T = path.getTangent(u);
+          const right = new THREE.Vector3().crossVectors(UP, T).normalize();
+          const N = new THREE.Vector3().crossVectors(T, right);
+          const sc = railScale(u);
+          pts.push(E.addScaledVector(right, side * t.w * 0.5 * sc * 0.82).addScaledVector(N, -0.06).addScaledVector(T, -t.h * sc * 0.5 * (j === 0 ? 0 : 0)));
+        }
+        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.05, 8, false);
+        const m = new THREE.Mesh(g, goldEdge);
+        cageRig.add(m);
+        railMeshes.push(m);
+      }
+      const p = pedestals[k];
+      p.g.position.copy(B);
+      p.body.scale.set(t.w + 0.3, 0.32, 0.7);
+      p.body.position.set(0, -0.2, 0.15);
+      p.top.scale.set(t.w + 0.36, 0.05, 0.76);
+      p.top.position.set(0, -0.025, 0.15);
+      p.stop.scale.set(t.w + 0.3, 0.22, 0.09);
+      p.stop.position.set(0, 0.09, 0.45);
+    });
+  }
+  /** 레일 위 카드 배율: 배출구에서 케이지 카드 크기, 받침에 닿기 전에 제 크기 */
+  function railScale(u: number): number {
+    return CAGE_CARD + (1 - CAGE_CARD) * smootherstepK(Math.min(1, u / 0.75));
+  }
+  function smootherstepK(x: number): number {
+    const k = Math.min(1, Math.max(0, x));
+    return k * k * k * (k * (k * 6 - 15) + 10);
+  }
+  /** 레일 위 누운 카드 자세: 그림 아래 모서리가 앞(카메라 쪽), 그림 면이 위 */
+  function lyingQuat(path: THREE.CatmullRomCurve3, u: number, out: THREE.Quaternion) {
+    const T = path.getTangent(Math.min(1, Math.max(0, u)));
+    const right = cTmp.crossVectors(UP, T).normalize();
+    const N = cTmp2.crossVectors(T, right);
+    const m = mTmp.makeBasis(right, T.clone().negate(), N);
+    return out.setFromRotationMatrix(m);
+  }
+  function setPair(k: number, center: THREE.Vector3, q: THREE.Quaternion, w: number, h: number) {
+    const s = pairSlots[k];
+    s.mesh.position.copy(center).sub(wall.position);
+    s.mesh.quaternion.copy(q);
+    s.mesh.scale.set(w, h, 1);
+    const n = cTmp.set(0, 0, 1).applyQuaternion(q);
+    s.box.position.copy(center).sub(wall.position).addScaledVector(n, -0.045);
+    s.box.quaternion.copy(q);
+    s.box.scale.set(Math.max(0.01, w - 0.04), Math.max(0.01, h - 0.04), 0.07);
+  }
+
+  function applyCage(l: Launch, lt: number): boolean {
+    const C = CAGE;
+    const raw = l.raw;
+    const portrait = fovScale > 1;
+    bokeh.enabled = false;
+    const targets = computeCageTargets(l);
+    if (lt < C.dropAt) buildRails(targets);
+
+    // 0~1.0: 트로피가 가라앉고 케이지(배출구·레일·받침 포함)가 올라온다
+    const sinkT = smoother(span(lt, 0, 0.85));
+    trophy.position.y = STAGE_TOP - 9.5 * sinkT * sinkT;
+    contactShadow.visible = sinkT < 0.3;
+    const rise = smoother(span(lt, 0.1, 1.0));
+    cageRig.position.y = CAGE_SINK * (1 - rise);
+    haloMat.color.multiplyScalar(1 - sinkT);
+
+    // 회전(가속 → [대기 중에도 계속] → 감속 정지)
+    const ang = C.speed * cageSpinTime(lt, raw);
+    drum.rotation.x = ang;
+    const pick = l.pairAt === null ? 0 : smoother(span(lt, C.pickFrom, C.pickTo));
+    const toChute = smoother(span(lt, C.decelFrom + 0.2, C.dropAt));
+    const inner = cTmp2.copy(cageCenter).addScaledVector(chuteDir, CAGE_R - 1.0);
+    for (const c of cageCards) {
+      const p = cageTumble(c.i, ang, c.entrant ? 0 : pick, c.entrant ? pick : 0, CAGE_R);
+      c.mesh.position.set(p.x, p.y + CAGE_Y, p.z);
+      c.mesh.rotation.set(p.rx, p.ry, p.rz);
+      if (c.i < 2 && c.entrant) {
+        // 멈출 즈음 두 장이 배출구 안쪽으로 모인다
+        c.mesh.position.lerp(cTmp.copy(inner).add(new THREE.Vector3(c.i === 0 ? -0.3 : 0.3, c.i * 0.15, 0)), toChute);
+        lyingQuat(railPaths[c.i] ?? new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), 0, cQ);
+        cQ2.setFromEuler(c.mesh.rotation);
+        c.mesh.quaternion.copy(cQ2.slerp(cQ, toChute));
+        c.mesh.visible = lt < C.dropAt + c.i * C.dropGap;
+      } else c.mesh.visible = true;
+      const on = c.entrant ? pick : 0;
+      const off = c.entrant ? 0 : pick;
+      c.sat.value = 0.45 + 0.55 * on - 0.45 * off;
+      c.mat.emissiveIntensity = 1.1 + 1.6 * on - 0.9 * off;
+    }
+    // 배출 문
+    const door = smoother(span(lt, C.doorFrom, C.doorTo));
+    doorPivot.quaternion.copy(doorBaseQ).multiply(doorQ.setFromAxisAngle(xAxis, -1.9 * door));
+
+    // 두 장: 배출구에서 떨어져 레일을 미끄러지고, 받침 턱에 부딪혀 일어선다
+    const g = smoother(span(lt, C.arriveAt - 0.6, C.arriveAt));
+    targets.forEach((t, k) => {
+      const s = pairSlots[k];
+      const path = railPaths[k];
+      const t0 = C.dropAt + k * C.dropGap;
+      const t1 = t0 + C.fall;
+      const t2 = t1 + C.slide;
+      const t3 = t2 + C.flip;
+      const t4 = t3 + C.settle;
+      s.u.uSat.value = 1;
+      s.u.uLevel.value = 0.95 * (1 - g) + g;
+      s.u.uExact.value = g;
+      s.u.uLift.value = Math.pow(s.lift, 2.2);
+      s.u.uSpec.value = 1 - smoother(span(lt, C.arriveAt - 0.8, C.arriveAt - 0.2));
+      const stood = smoother(span(lt, t2, t3 + 0.2));
+      pairSpots[k].position.copy(t.center).add(new THREE.Vector3(t.center.x * 0.3, 7.5, 5.5));
+      pairSpots[k].target.position.copy(t.center).add(new THREE.Vector3(0, -0.25, 0));
+      pairSpots[k].angle = Math.atan((Math.max(t.w, t.h) * 0.72) / 9.3);
+      pairSpots[k].intensity = 110 * stood;
+      if (path === undefined || lt < t0 || s.u.uHas.value < 0.5) {
+        s.mesh.position.set(0, -30, 0);
+        s.box.position.set(0, -30, 0);
+        return;
+      }
+      if (lt < t1) {
+        const x = span(lt, t0, t1);
+        const from = cTmp2.copy(inner).add(new THREE.Vector3(k === 0 ? -0.3 : 0.3, k * 0.15, 0));
+        const E = path.getPoint(0);
+        lyingQuat(path, 0, cQ);
+        const top = new THREE.Vector3(0, 1, 0).applyQuaternion(cQ);
+        const to = E.addScaledVector(top, (t.h * CAGE_CARD) / 2);
+        setPair(k, from.lerp(to, x * x), cQ, t.w * CAGE_CARD, t.h * CAGE_CARD);
+        return;
+      }
+      if (lt < t2) {
+        const x = span(lt, t1, t2);
+        const u = x * x * (2 - x);
+        const sc = railScale(u);
+        lyingQuat(path, u, cQ);
+        const top = new THREE.Vector3(0, 1, 0).applyQuaternion(cQ);
+        setPair(k, path.getPoint(u).addScaledVector(top, (t.h * sc) / 2), cQ, t.w * sc, t.h * sc);
+        return;
+      }
+      // 일어서기: 앞 모서리(받침 턱)를 축으로 누운 자세 → 선 자세, 지나쳤다가 돌아온다
+      const f = Math.pow(span(lt, t2, t3), 1.4);
+      lyingQuat(path, 1, cQ);
+      cQ.slerp(camIdentity, f);
+      const over = lt < t3 ? 0 : 0.13 * Math.sin(span(lt, t3, t4) * Math.PI) * (1 - 0.3 * span(lt, t3, t4));
+      cQ.multiply(cQ2.setFromAxisAngle(xAxis, over));
+      const top = new THREE.Vector3(0, 1, 0).applyQuaternion(cQ);
+      setPair(k, t.bottom.clone().addScaledVector(top, t.h / 2), cQ, t.w, t.h);
+    });
+    backingMat.color.setScalar(0);
+
+    // 빛: 트로피 쪽 빛은 물러나고, 케이지에 강한 위 키·속 점광·뒤 역광. 레일이 앞에서 금으로 빛나게 환경 반사를 올린다
+    const lightUp = smoother(span(lt, 0.15, 1.0));
+    for (const s of [key, poolSpot, pinSpot, back, ...rims]) s.intensity *= 1 - 0.85 * sinkT;
+    tipLight.intensity = 0;
+    const slideDim = smoother(span(lt, C.dropAt, C.arriveAt));
+    cageKey.intensity = 70 * lightUp * (1 - 0.5 * slideDim);
+    cageCore.intensity = (2.5 + 4 * pick) * lightUp * (1 - 0.6 * slideDim);
+    cageRim.intensity = 90 * lightUp * (1 - 0.5 * slideDim);
+    scene.environmentIntensity = 0.3 + 0.2 * lightUp;
+    if (portrait) poolSpot.intensity *= 0.3;
+    for (const b of beams) (b.mat.uniforms.strength as { value: number }).value *= 1 - 0.6 * lightUp;
+    dustMat.opacity *= 1 - 0.5 * lightUp;
+    if (bloom) bloom.strength = (BRIGHTNESS.bloomStrength + 0.05 * lightUp) * (1 - g);
+
+    // 카메라: 지금 자리에서 0.9초에 고정 자세로(수평 정면), 그 뒤 움직이지 않는다
+    const kc = smoother(span(lt, 0, 0.9));
+    if (Math.abs(camera.near - 0.1) > 1e-4) {
+      camera.near = 0.1;
+      camera.updateProjectionMatrix();
+    }
+    if (kc < 1) {
+      lPos.lerpVectors(l.from.pos, CAGE_CAM, kc);
+      lLook.lerpVectors(l.from.look, cTmp.copy(CAGE_CAM).add(new THREE.Vector3(0, 0, -10)), kc);
+      camera.position.copy(lPos);
+      camera.lookAt(lLook);
+    } else {
+      lPos.copy(CAGE_CAM);
+      lLook.copy(CAGE_CAM).add(new THREE.Vector3(0, 0, -10));
+      camera.position.copy(CAGE_CAM);
+      camera.quaternion.copy(camIdentity);
+    }
+    smoothPos.copy(camera.position);
+    smoothLook.copy(lLook);
+    const fov = FOV_WIDE * fovScale;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    return true;
+  }
+  /** 케이지 카드 그림: 대진이 오기 전에는 벽 포스터에서 아무거나, 오면 0·1번 = 첫 판 두 장, 나머지 대진 */
+  function setCageCardTex(c: (typeof cageCards)[number], tex: THREE.Texture | null) {
+    c.mat.emissiveMap = tex ?? blankTex;
+  }
+  function resetCage() {
+    cageRig.position.y = CAGE_SINK;
+    trophy.position.y = STAGE_TOP;
+    contactShadow.visible = true;
+    drum.rotation.x = 0;
+    doorPivot.quaternion.copy(doorBaseQ);
+    cageKey.intensity = 0;
+    cageCore.intensity = 0;
+    cageRim.intensity = 0;
+    for (const c of cageCards) {
+      c.entrant = false;
+      c.mesh.visible = true;
+    }
   }
 
   // ── 결과 장면 배치: ResultFrame(px) → 월드. 카메라는 수평으로 포스터를 정면에서 보고, 포스터가 frame 자리(높이·세로 위치)에
@@ -1875,6 +2293,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         resume();
       }
       L = newLaunch(kind, hooks);
+      resetCage();
+      {
+        const loaded = itemTex.filter((x): x is THREE.Texture => x !== null);
+        cageCards.forEach((c, i) => setCageCardTex(c, loaded.length > 0 ? loaded[(i * 7 + 3) % loaded.length] : null));
+      }
       for (const s of pairSlots) {
         s.u.uHas.value = 0;
         s.img = null;
@@ -1883,10 +2306,33 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       // 무대가 아직 출발 전이거나 멈춤·동작 줄이기면 연출 없이 바로 넘긴다
       if (!started || reduced) hooks.onPhase('done');
     },
-    setLaunchPair(a, b) {
+    setLaunchPair(a, b, field = []) {
       const l = L;
       if (l === null || l.pairAt !== null) return;
       l.pairAt = l.raw;
+      {
+        // 케이지: 0·1번 카드 = 첫 판 두 장, 그다음 대진 나머지(모바일은 절반까지)
+        const list = [a, b, ...field.filter((f) => f.id !== a?.id && f.id !== b?.id)].filter((x): x is StageItem => x !== null);
+        const cap = Math.min(16, compact ? CAGE_N / 2 : CAGE_N);
+        list.slice(0, cap).forEach((it, k) => {
+          const c = cageCards[k];
+          c.entrant = true;
+          const idx = items.findIndex((x) => x.id === it.id);
+          const got = idx >= 0 ? itemTex[idx] : null;
+          if (got) setCageCardTex(c, got);
+          else
+            loader.load(it.url, (tex) => {
+              if (L !== l) return;
+              tex.colorSpace = THREE.SRGBColorSpace;
+              const im = tex.image as { width?: number; height?: number };
+              const cc = coverCrop(im.width ?? 0, im.height ?? 0, TILE_W / TILE_H);
+              tex.repeat.set(cc.repeatX, cc.repeatY);
+              tex.offset.set(cc.offsetX, cc.offsetY);
+              disposables.push(tex);
+              setCageCardTex(c, tex);
+            });
+        });
+      }
       l.banned = [a, b].map((it) => (it === null ? -1 : items.findIndex((x) => x.id === it.id))).filter((i) => i >= 0);
       [a, b].forEach((it, k) => {
         if (it === null) return;

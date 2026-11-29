@@ -32,7 +32,7 @@ export default function AwardsStage({
   entries: readonly AwardEntry[];
   intro: StageIntro;
   /** 출발 연출(C안): 시작하면 kind, 대진 응답이 오면 첫 판 두 게임. 없으면 null */
-  launch: { kind: LaunchKind; pair: readonly [AwardEntry, AwardEntry] | null } | null;
+  launch: { kind: LaunchKind; pair: readonly [AwardEntry, AwardEntry] | null; field?: readonly AwardEntry[] } | null;
   /** 출발 단계 알림(무대 시계 기준). 무대가 없으면 바로 'done' */
   onLaunchPhase?: (phase: LaunchPhase) => void;
   /** 위촉장을 열 때 올린다(출발 셰이더 미리 굽기) */
@@ -136,14 +136,16 @@ export default function AwardsStage({
     return () => stageRef.current?.stopLaunch();
   }, [launchKind]);
   const pair = launch?.pair ?? null;
+  const field = launch?.field;
   useEffect(() => {
     if (pair === null) return;
     const item = (e: AwardEntry): StageItem | null => {
       const it = orbitItems([e], 1)[0];
       return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(e).kind === 'photo' };
     };
-    stageRef.current?.setLaunchPair(item(pair[0]), item(pair[1]));
-  }, [pair]);
+    const list = (field ?? []).map(item).filter((x): x is StageItem => x !== null);
+    stageRef.current?.setLaunchPair(item(pair[0]), item(pair[1]), list);
+  }, [pair, field]);
 
   useEffect(() => {
     if (heroFrame) stageRef.current?.setHeroFrame(heroFrame);
