@@ -407,6 +407,12 @@
   display: none;
 }
 
+/* 오프닝(4차, 시작하기 → 첫 판): 무대만 보인다. 이음(data-handoff)부터 대결 화면과 함께 천천히 나타난다 */
+:global(:root:has([data-opening]:not([data-handoff]))) .nav {
+  opacity: 0;
+  pointer-events: none;
+}
+
 :global(:root:has([data-ceremony][data-playing])) .nav:not(:focus-within) {
   opacity: 0;
   pointer-events: none;

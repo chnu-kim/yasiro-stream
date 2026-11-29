@@ -1519,6 +1519,49 @@
   transition: opacity 0.5s ease;
 }
 
+/* 오프닝(4차, '시작하기' → 첫 판): 무대를 화면에 고정하고(대결 화면이 밑에 마운트돼도 그대로) UI는 모두 걷는다.
+   이음 시각(data-handoff)에 캔버스가 0.5초 동안 걷히며 밑의 대결 카드와 겹친다 */
+.ceremony[data-opening] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  margin: 0;
+  height: auto;
+  min-height: 0;
+  transition: opacity 0.5s ease;
+}
+
+.ceremony[data-opening] .ceremonyTop,
+.ceremony[data-opening] .ceremonyBottom,
+.ceremony[data-opening] .stageControl,
+.ceremony[data-opening] .letterbox,
+.ceremony[data-opening] .preparing {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+
+.ceremony[data-handoff] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 오프닝에서 넘어온 대결 화면: 캔버스가 걷힐 때까지 숨겨 두었다가 카드 0.3초, 머리말·도구 0.4초로 들어온다 */
+.match[data-entering] .matchHeader,
+.match[data-entering] .versus,
+.match[data-entering] .tools {
+  opacity: 0;
+}
+
+.match[data-entered] .versus {
+  transition: opacity 0.3s ease;
+}
+
+.match[data-entered] .matchHeader,
+.match[data-entered] .tools {
+  transition: opacity 0.4s ease 0.1s;
+}
+
 /* 대결 화면은 암전에서 밝아지며 열린다 */
 @keyframes fadeFromBlack {
   to {

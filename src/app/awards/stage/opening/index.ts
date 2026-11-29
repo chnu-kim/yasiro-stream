@@ -155,6 +155,8 @@ export interface OpeningKit extends StageExtension {
   floorReflect: number;
   /** 단 계단 금선 밝기 배율(0~1, 기본 1). 매크로에서는 0 */
   stairEdge: number;
+  /** 노출 배율(1 = 무대 값). 석상 비트는 0.72(−0.5EV, r3 심사 3) */
+  exposure: number;
   /** 지금 화면이 세로(가로/세로 < 1.1)인가 */
   readonly portrait: boolean;
   camera: {
@@ -372,6 +374,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   let engraving: THREE.Mesh | null = null;
   if (typeof document !== 'undefined') {
     engraving = createEngraving();
+    (engraving.material as THREE.MeshStandardMaterial).envMap = macroEnv;
     ctx.trophy.add(engraving);
     const eg = engraving;
     disposables.push(eg.geometry, eg.material as THREE.Material, eg.userData.tex as THREE.Texture, { dispose: () => ctx.trophy.remove(eg) });
@@ -517,7 +520,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   });
 
   // 트로피 금: 매크로 때 거칠기·반사를 바꾸려고 원래 값을 적어 둔다(트로피는 무대가 늦게 읽으므로 처음 쓸 때 찾는다)
-  type GoldRec = { m: THREE.MeshStandardMaterial; rough: number; envI: number; obc: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] };
+  type GoldRec = { m: THREE.MeshStandardMaterial; rough: number; envI: number; env0: THREE.Texture | null; obc: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] };
   let trophyGold: GoldRec[] | null = null;
   // 매크로 때 트로피 금 표면에 주조 결(거칠기 잡음 + 아주 약한 노멀): 매끈한 노란 플라스틱으로 보였다(r2 심사 6)
   const castGrain = { value: 0 };
@@ -531,7 +534,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
         const s = m as THREE.MeshStandardMaterial;
         if (seen.has(m) || !s.isMeshStandardMaterial || s.metalness < 0.9) continue;
         seen.add(m);
-        out.push({ m: s, rough: s.roughness, envI: s.envMapIntensity, obc: s.onBeforeCompile, key: s.customProgramCacheKey });
+        out.push({ m: s, rough: s.roughness, envI: s.envMapIntensity, env0: s.envMap, obc: s.onBeforeCompile, key: s.customProgramCacheKey });
         const prev = s.onBeforeCompile;
         s.onBeforeCompile = (sh, r) => {
           prev.call(s, sh, r);
@@ -585,6 +588,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24) },
     floorReflect: 0.35,
     stairEdge: 1,
+    exposure: 1,
     get portrait() {
       return ctx.camera.aspect < 1.1;
     },
@@ -623,11 +627,18 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           g.m.envMapIntensity = g.envI * (1 + 0.4 * mk);
         }
       castGrain.value = mk;
-      // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
-      scene.environment = mk > 0.01 ? macroEnv : stageEnv;
-      if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
+      // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%.
+      // 라이트 카드는 트로피 금·각인 띠에만 비춘다(O4-03: 장면 전체 환경으로 바꾸면 검은 받침·단 윗면이 카드를 비춰
+      // 매크로 1 왼쪽에 초점 밖 회색 기둥, 아래에 흰 줄이 생겼다). envMap 유무만 바뀌고 같은 CubeUV라 재컴파일은 없다
+      const macroOn = mk > 0.01;
+      if (trophyGold)
+        for (const g of trophyGold) {
+          g.m.envMap = macroOn ? macroEnv : g.env0;
+          if (macroOn) g.m.envMapIntensity = g.envI * (1 + 0.4 * mk) * (0.7 + 0.5 * mk);
+        }
+      if (engraving) (engraving.material as THREE.MeshStandardMaterial).envMapIntensity = 0.7 + 0.5 * mk;
       macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -671,6 +682,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
         for (const g of trophyGold) {
           g.m.roughness = g.rough;
           g.m.envMapIntensity = g.envI;
+          g.m.envMap = g.env0;
           g.m.onBeforeCompile = g.obc;
           g.m.customProgramCacheKey = g.key;
           g.m.needsUpdate = true;
