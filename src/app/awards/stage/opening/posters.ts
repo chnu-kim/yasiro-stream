@@ -1,0 +1,397 @@
+// 올해 작품 전부(92편)를 한 번에 보이는 포스터 판. 그림은 아틀라스 한 장(그림 없는 게임은 이름 칸)으로 모아
+// 판 = 인스턴스 2개(그림 면 + 돌 판(옆면 금 테))라 그리기 호출 2번이다. 자리는 배치 함수(layouts)가 정하고 update가 섞는다.
+import * as THREE from 'three';
+import { stoneGoldMaterial } from './stoneGold';
+
+export interface PosterItem {
+  id: string;
+  name: string;
+  /** 탐험 번호 등 작은 글자(그림 없는 칸) */
+  no?: string;
+  /** 텍스처 주소(stageTextureUrl을 거친 값). 없으면 이름 칸 */
+  url?: string | null;
+}
+
+export interface Slot {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+  /** 판 폭(m). 높이는 4/3배 */
+  s: number;
+}
+
+export const POSTER_ASPECT = 3 / 4;
+
+/** 아틀라스: 데스크톱 4096²(칸 340×453), 모바일 2048² */
+async function buildAtlas(items: readonly PosterItem[], load: (url: string) => Promise<THREE.Texture | null>, compact: boolean) {
+  const size = compact ? 2048 : 4096;
+  const cols = 12;
+  const rows = Math.max(1, Math.ceil(items.length / cols));
+  const cw = Math.floor(size / cols);
+  const ch = Math.min(Math.floor(cw / POSTER_ASPECT), Math.floor(size / rows));
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#0b0a09';
+  g.fillRect(0, 0, size, size);
+  const texes = await Promise.all(items.map((it) => (it.url ? load(it.url) : Promise.resolve(null))));
+  items.forEach((it, i) => {
+    const x = (i % cols) * cw;
+    const y = Math.floor(i / cols) * ch;
+    const img = texes[i]?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+    if (img && img.width > 0) {
+      const a = img.width / img.height;
+      const t = cw / ch;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (a > t) {
+        sw = img.height * t;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / t;
+        sy = (img.height - sh) / 2;
+      }
+      try {
+        g.drawImage(img, sx, sy, sw, sh, x, y, cw, ch);
+        return;
+      } catch {
+        // 그리기 실패는 이름 칸으로
+      }
+    }
+    // 이름 칸: 짙은 돌 바탕 + 상아 이름
+    const grd = g.createLinearGradient(x, y, x, y + ch);
+    grd.addColorStop(0, '#24211d');
+    grd.addColorStop(1, '#141210');
+    g.fillStyle = grd;
+    g.fillRect(x, y, cw, ch);
+    g.strokeStyle = 'rgba(201,162,78,0.55)';
+    g.lineWidth = Math.max(2, cw * 0.012);
+    g.strokeRect(x + cw * 0.06, y + cw * 0.06, cw * 0.88, ch - cw * 0.12);
+    g.fillStyle = '#e9e0cf';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const fs = Math.round(cw * 0.12);
+    g.font = `${fs}px Jua, "Noto Sans KR", sans-serif`;
+    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * 0.78, fs * 1.25);
+    if (it.no) {
+      g.fillStyle = 'rgba(233,224,207,0.55)';
+      g.font = `${Math.round(fs * 0.62)}px Fredoka, sans-serif`;
+      g.fillText(`NO.${it.no}`, x + cw / 2, y + ch - cw * 0.2);
+    }
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  return { tex, cols, rows, cellU: cw / size, cellV: ch / size, size };
+}
+
+function wrap(g: CanvasRenderingContext2D, text: string, cx: number, cy: number, maxW: number, lh: number) {
+  const words = text.split(/(\s+)/);
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    const next = line + w;
+    if (g.measureText(next).width > maxW && line.trim()) {
+      lines.push(line.trim());
+      line = w.trimStart();
+    } else line = next;
+  }
+  if (line.trim()) lines.push(line.trim());
+  // 한 단어가 너무 길면 글자 단위로
+  const out: string[] = [];
+  for (const l of lines) {
+    if (g.measureText(l).width <= maxW) {
+      out.push(l);
+      continue;
+    }
+    let cur = '';
+    for (const ch of l) {
+      if (g.measureText(cur + ch).width > maxW) {
+        out.push(cur);
+        cur = ch;
+      } else cur += ch;
+    }
+    if (cur) out.push(cur);
+  }
+  const shown = out.slice(0, 4);
+  shown.forEach((l, i) => g.fillText(l, cx, cy + (i - (shown.length - 1) / 2) * lh));
+}
+
+export interface PosterField {
+  group: THREE.Group;
+  count: number;
+  /** 지금 자리(update가 섞어 놓는다) */
+  slots: Slot[];
+  /** 판마다 밝기(0 = 꺼짐 ~ 1). 켜지는 순서 연출용 */
+  lit: Float32Array;
+  /** 전체 밝기·채도(0 흑백 ~ 1 원색) */
+  uniforms: { level: { value: number }; sat: { value: number } };
+  /** from → to 자리를 t(0~1)로 섞는다. stagger: 판마다 늦춤(0~1, 순서 = 배열 순) */
+  blend(from: readonly Slot[], to: readonly Slot[], t: number, stagger?: number, ease?: (x: number) => number): void;
+  /** slots·lit을 GPU로 */
+  commit(): void;
+  dispose(): void;
+}
+
+const SLAB_DEPTH = 0.06;
+
+export async function createPosterField(
+  items: readonly PosterItem[],
+  load: (url: string) => Promise<THREE.Texture | null>,
+  compact: boolean,
+): Promise<PosterField> {
+  const atlas = await buildAtlas(items, load, compact);
+  const n = items.length;
+  const group = new THREE.Group();
+  // 그림 면
+  const face = new THREE.PlaneGeometry(1, 1 / POSTER_ASPECT);
+  const cell = new Float32Array(n * 2);
+  const lit = new Float32Array(n).fill(1);
+  items.forEach((_, i) => {
+    const c = i % atlas.cols;
+    const r = Math.floor(i / atlas.cols);
+    cell[i * 2] = c * atlas.cellU;
+    cell[i * 2 + 1] = 1 - (r + 1) * atlas.cellV;
+  });
+  face.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 2));
+  const litAttr = new THREE.InstancedBufferAttribute(lit, 1);
+  litAttr.setUsage(THREE.DynamicDrawUsage);
+  face.setAttribute('aLit', litAttr);
+  const uniforms = { level: { value: 1 }, sat: { value: 1 }, cellSize: { value: new THREE.Vector2(atlas.cellU, atlas.cellV) } };
+  const faceMat = new THREE.MeshBasicMaterial({ map: atlas.tex, color: 0xffffff });
+  faceMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLevel = uniforms.level;
+    sh.uniforms.uSat = uniforms.sat;
+    sh.uniforms.uCellSize = uniforms.cellSize;
+    sh.vertexShader =
+      'attribute vec2 aCell;\nattribute float aLit;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying vec2 vFaceUv;\n' +
+      sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = uv * uCellSize + aCell;\n  vLit = aLit;\n  vFaceUv = uv;');
+    sh.fragmentShader =
+      'uniform float uLevel;\nuniform float uSat;\nvarying float vLit;\nvarying vec2 vFaceUv;\n' +
+      sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, uSat);
+  // 가장자리 살짝 그늘(판에 끼운 그림처럼)
+  vec2 e = min(vFaceUv, 1.0 - vFaceUv);
+  float vig = smoothstep(0.0, 0.06, min(e.x, e.y * 0.75));
+  diffuseColor.rgb *= uLevel * vLit * (0.78 + 0.22 * vig);`,
+      );
+  };
+  faceMat.customProgramCacheKey = () => 'kit-poster-face';
+  const faces = new THREE.InstancedMesh(face, faceMat, n);
+  faces.frustumCulled = false;
+  // 돌 판(옆면 금)
+  const slabGeo = new THREE.BoxGeometry(1.06, 1.06 / POSTER_ASPECT, SLAB_DEPTH);
+  slabGeo.deleteAttribute('uv');
+  const sg = new Float32Array(slabGeo.attributes.position.count);
+  const nor = slabGeo.attributes.normal;
+  for (let i = 0; i < sg.length; i++) sg[i] = Math.abs(nor.getZ(i)) < 0.5 ? 1 : 0;
+  slabGeo.setAttribute('gold', new THREE.BufferAttribute(sg, 1));
+  const slabMat = stoneGoldMaterial({ grain: 3, cracks: 0.5 });
+  const slabs = new THREE.InstancedMesh(slabGeo, slabMat, n);
+  slabs.frustumCulled = false;
+  group.add(slabs, faces);
+  const slots: Slot[] = items.map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 1 }));
+  const m = new THREE.Matrix4();
+  const sc = new THREE.Vector3();
+  const off = new THREE.Vector3();
+  return {
+    group,
+    count: n,
+    slots,
+    lit,
+    uniforms,
+    blend(from, to, t, stagger = 0, ease = (x) => x * x * (3 - 2 * x)) {
+      for (let i = 0; i < n; i++) {
+        const d = stagger * (n > 1 ? i / (n - 1) : 0);
+        const k = ease(Math.min(Math.max((t - d) / Math.max(1 - stagger, 1e-3), 0), 1));
+        const a = from[i] ?? to[i];
+        const b = to[i] ?? from[i];
+        slots[i].p.lerpVectors(a.p, b.p, k);
+        slots[i].q.slerpQuaternions(a.q, b.q, k);
+        slots[i].s = a.s + (b.s - a.s) * k;
+      }
+    },
+    commit() {
+      for (let i = 0; i < n; i++) {
+        const s = slots[i];
+        sc.setScalar(s.s);
+        m.compose(s.p, s.q, sc);
+        slabs.setMatrixAt(i, m);
+        // 그림 면은 판 앞면보다 조금 앞
+        off.set(0, 0, (SLAB_DEPTH / 2 + 0.004)).applyQuaternion(s.q).multiplyScalar(s.s);
+        sc.set(s.s * 0.94, s.s * 0.94, s.s);
+        m.compose(off.add(s.p), s.q, sc);
+        faces.setMatrixAt(i, m);
+      }
+      slabs.instanceMatrix.needsUpdate = true;
+      faces.instanceMatrix.needsUpdate = true;
+      litAttr.needsUpdate = true;
+    },
+    dispose() {
+      face.dispose();
+      faceMat.dispose();
+      slabGeo.dispose();
+      slabMat.dispose();
+      atlas.tex.dispose();
+    },
+  };
+}
+
+// ── 배치 함수: 모두 결정적. 판 앞면(+z)이 look 쪽을 본다 ──
+
+const UP = new THREE.Vector3(0, 1, 0);
+const lookQ = (from: THREE.Vector3, to: THREE.Vector3) => {
+  const m = new THREE.Matrix4().lookAt(to, from, UP); // 판 +z가 to를 향하게
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+};
+const hash = (i: number, s: number) => {
+  const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** 원형 계단(객석): 트로피 뒤 호 모양 계단 줄. 줄마다 한 단 높고 멀다. 모든 판이 look을 본다 */
+export function layoutAmphitheater(
+  n: number,
+  o: { center?: THREE.Vector3; look?: THREE.Vector3; rows?: number; r0?: number; rowGap?: number; rise?: number; y0?: number; arc?: number; size?: number; facing?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 0, 0);
+  const look = o.look ?? new THREE.Vector3(0, 4, 20);
+  const rows = o.rows ?? 4;
+  const r0 = o.r0 ?? 10;
+  const rowGap = o.rowGap ?? 2.2;
+  const rise = o.rise ?? 2.4;
+  const y0 = o.y0 ?? 1.6;
+  const arc = o.arc ?? Math.PI * 0.95;
+  const size = o.size ?? 1.5;
+  // 줄마다 길이(반지름)에 비례해 나눈다
+  const lens = Array.from({ length: rows }, (_, r) => (r0 + r * rowGap) * arc);
+  const total = lens.reduce((a, b) => a + b, 0);
+  const counts = lens.map((l) => Math.floor((n * l) / total));
+  let left = n - counts.reduce((a, b) => a + b, 0);
+  for (let r = rows - 1; left > 0; r = (r - 1 + rows) % rows, left--) counts[r]++;
+  const out: Slot[] = [];
+  counts.forEach((cnt, r) => {
+    const R = r0 + r * rowGap;
+    for (let i = 0; i < cnt; i++) {
+      const a = -arc / 2 + (arc * (i + 0.5)) / cnt + (r % 2 ? 0.5 : 0) * (arc / cnt) * 0.0;
+      const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + r * rise + (size / POSTER_ASPECT) / 2, center.z - Math.cos(a) * R);
+      const toward = o.facing === undefined ? look : new THREE.Vector3(center.x, p.y, center.z);
+      out.push({ p, q: lookQ(p, new THREE.Vector3(toward.x, p.y + (look.y - p.y) * 0.15, toward.z)), s: size });
+    }
+  });
+  return out;
+}
+
+/** 둘레 링: 트로피를 감싼 원기둥 줄(rows). 판은 바깥을 본다(앞쪽 반은 그림, 뒤쪽 반은 돌 판 뒷면) — 카메라가 돌 때 쓴다 */
+export function layoutRing(
+  n: number,
+  o: { center?: THREE.Vector3; radius?: number; rows?: number; rowGap?: number; y0?: number; size?: number; inward?: boolean; phase?: number; tilt?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 0, 0);
+  const R = o.radius ?? 6;
+  const rows = o.rows ?? 3;
+  const size = o.size ?? 0.9;
+  const rowGap = o.rowGap ?? (size / POSTER_ASPECT) * 1.12;
+  const y0 = o.y0 ?? 2.4;
+  const per = Math.ceil(n / rows);
+  const out: Slot[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / per);
+    const k = i % per;
+    const cnt = Math.min(per, n - r * per);
+    const a = (o.phase ?? 0) + (Math.PI * 2 * (k + (r % 2) * 0.5)) / cnt;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + r * rowGap, center.z + Math.cos(a) * R);
+    const out2 = new THREE.Vector3(center.x + Math.sin(a) * R * 2, p.y, center.z + Math.cos(a) * R * 2);
+    const q = lookQ(p, o.inward ? new THREE.Vector3(center.x, p.y, center.z) : out2);
+    if (o.tilt) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), o.tilt));
+    out.push({ p, q, s: size });
+  }
+  return out;
+}
+
+/** 호 벽: 트로피 뒤 원호 위 격자(rows × cols). 모든 판이 look을 본다. 92편이 정면에서 한 화면에 다 들어오는 기본형 */
+export function layoutArcWall(
+  n: number,
+  o: { center?: THREE.Vector3; look?: THREE.Vector3; radius?: number; rows?: number; arc?: number; y0?: number; gap?: number; size?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 0, 4);
+  const look = o.look ?? new THREE.Vector3(0, 5, 20);
+  const R = o.radius ?? 26;
+  const rows = o.rows ?? 5;
+  const cols = Math.ceil(n / rows);
+  const size = o.size ?? 1.5;
+  const gap = o.gap ?? 0.14;
+  const h = size / POSTER_ASPECT;
+  const arc = o.arc ?? ((size + gap) * cols) / R;
+  const y0 = o.y0 ?? 2.2;
+  const out: Slot[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const inRow = Math.min(cols, n - r * cols);
+    const a = -arc / 2 + (arc * (c + 0.5 + (cols - inRow) / 2)) / cols;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + h / 2 + r * (h + gap), center.z - Math.cos(a) * R);
+    out.push({ p, q: lookQ(p, new THREE.Vector3(look.x, p.y + (look.y - p.y) * 0.25, look.z)), s: size });
+  }
+  return out;
+}
+
+/** 떠 있는 판: 트로피 둘레 껍질(반구 앞쪽을 비운 띠)에 흩어져 떠 있다. 결정적 흔들림·기울기. 모두 look을 본다 */
+export function layoutFloating(
+  n: number,
+  o: { center?: THREE.Vector3; look?: THREE.Vector3; radius?: number; depth?: number; yMin?: number; yMax?: number; spread?: number; size?: number; seed?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 5, -2);
+  const look = o.look ?? new THREE.Vector3(0, 5, 20);
+  const R = o.radius ?? 11;
+  const depth = o.depth ?? 6;
+  const yMin = o.yMin ?? 1.5;
+  const yMax = o.yMax ?? 13;
+  const spread = o.spread ?? Math.PI * 0.9;
+  const size = o.size ?? 1.1;
+  const seed = o.seed ?? 1;
+  const out: Slot[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    // 해바라기 배치로 고르게, 가운데(트로피 앞) 세로 띠는 비운다
+    const f = (i + 0.5) / n;
+    let a = -spread / 2 + spread * ((i * golden) / (Math.PI * 2) % 1);
+    const y = yMin + (yMax - yMin) * f;
+    const gapA = 0.22 * (1 - Math.min(1, Math.abs(y - 6) / 6));
+    if (Math.abs(a) < gapA) a = Math.sign(a || 1) * (gapA + Math.abs(a));
+    const rr = R + (hash(i, seed) - 0.5) * depth;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * rr, y + (hash(i, seed + 3) - 0.5) * 0.8, center.z - Math.cos(a) * rr);
+    const q = lookQ(p, look);
+    q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((hash(i, seed + 5) - 0.5) * 0.35, (hash(i, seed + 7) - 0.5) * 0.5, (hash(i, seed + 9) - 0.5) * 0.3)));
+    out.push({ p, q, s: size * (0.85 + 0.3 * hash(i, seed + 11)) });
+  }
+  return out;
+}
+
+/** 나선 계단: 트로피 둘레를 돌며 올라가는 판(원형 계단 디딤판처럼 거의 눕혀 바깥 위를 본다) */
+export function layoutHelix(
+  n: number,
+  o: { center?: THREE.Vector3; radius?: number; y0?: number; rise?: number; turns?: number; size?: number; lean?: number } = {},
+): Slot[] {
+  const center = o.center ?? new THREE.Vector3(0, 0, 0);
+  const R = o.radius ?? 5.5;
+  const y0 = o.y0 ?? 1.0;
+  const rise = o.rise ?? 11;
+  const turns = o.turns ?? 2.25;
+  const size = o.size ?? 0.95;
+  const lean = o.lean ?? 0.35;
+  const out: Slot[] = [];
+  for (let i = 0; i < n; i++) {
+    const f = i / Math.max(1, n - 1);
+    const a = f * turns * Math.PI * 2;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + f * rise, center.z + Math.cos(a) * R);
+    const q = lookQ(p, new THREE.Vector3(center.x + Math.sin(a) * R * 3, p.y, center.z + Math.cos(a) * R * 3));
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lean));
+    out.push({ p, q, s: size });
+  }
+  return out;
+}

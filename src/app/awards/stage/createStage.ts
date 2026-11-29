@@ -17,6 +17,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import type { Pass } from 'three/addons/postprocessing/Pass.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -50,6 +51,38 @@ export interface StageOptions {
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각(초). 0 이하 = 연출 시작 전) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 같은 장면에 얹는 확장(오프닝 키트 등). 무대를 다 만든 뒤 한 번 부른다. 확장의 ready는 셰이더 예열 전에 기다린다 */
+  extend?: (ctx: StageContext) => StageExtension;
+}
+
+/** 확장이 받는 무대 손잡이. 무대를 갈아엎지 않고 장면·카메라·후처리에 얹는다 */
+export interface StageContext {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  compact: boolean;
+  /** 단 위 트로피 그룹(원점 = 받침 바닥 가운데, 단 꼭대기 높이에 있다) */
+  trophy: THREE.Group;
+  halo: THREE.Group;
+  wall: THREE.Group;
+  /** 단 꼭대기 높이(월드 y) */
+  stageTop: number;
+  /** 기존 무대 요소 밝기 배율(0~1, 기본 1). 확장이 오프닝 동안 낮추거나 끈다. lights = 트로피 조명 전부 */
+  gains: { wall: number; beams: number; halo: number; dust: number; haze: number; lights: number };
+  /** 같은 주소는 한 번만 읽는다(벽과 공유). 실패하면 null */
+  loadTexture(url: string): Promise<THREE.Texture | null>;
+  /** 출력(OutputPass) 앞에 후처리 패스를 끼운다 */
+  insertPass(pass: Pass): void;
+  /** 무대가 dispose할 때 같이 정리 */
+  track<T extends { dispose(): void }>(x: T): T;
+}
+
+export interface StageExtension {
+  /** 매 프레임, 무대가 조명·카메라를 놓은 뒤(카메라를 덮어써도 된다). t = 무대 시계(초) */
+  update(t: number, dt: number): void;
+  /** 모델 생성 등 준비. 무대는 이것까지 기다린 뒤 셰이더를 예열하고 시계를 출발시킨다 */
+  ready?: Promise<unknown>;
+  dispose(): void;
 }
 
 export interface Stage {
@@ -62,6 +95,8 @@ export interface Stage {
   setReducedMotion(on: boolean): void;
   /** 결과 화면 배치가 바뀌면(창 크기·글자 높이) 카메라·링·트로피를 다시 맞춘다 */
   setHeroFrame(frame: ResultFrame): void;
+  /** 실험용: 무대 시각 t의 한 장을 그린다(멈춘 상태에서 정지 프레임 찍기) */
+  renderAt(t: number): void;
   dispose(): void;
 }
 
@@ -387,6 +422,30 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 스크린 벽: 무대 뒤 곡면에 후보 포스터(낮은 밝기, 흑백). 줄마다 번갈아 반대로 아주 천천히 흐르며(띠) 올해 한 게임이 끊김 없이 차례로 지나간다 ──
   const loader = new THREE.TextureLoader();
   loader.setCrossOrigin('anonymous');
+  /** 주소별 텍스처(벽과 확장이 같이 쓴다) */
+  const texCache = new Map<string, Promise<THREE.Texture | null>>();
+  const loadTexture = (url: string) => {
+    let p = texCache.get(url);
+    if (!p) {
+      p = new Promise<THREE.Texture | null>((resolve) => {
+        loader.load(
+          url,
+          (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            renderer.initTexture(tex); // GPU에 미리 올려 첫 표시 때 끊기지 않게
+            disposables.push(tex);
+            resolve(tex);
+          },
+          undefined,
+          () => resolve(null),
+        );
+      });
+      texCache.set(url, p);
+    }
+    return p;
+  };
+  /** 기존 무대 요소 밝기 배율(확장이 바꾼다) */
+  const gains = { wall: 1, beams: 1, halo: 1, dust: 1, haze: 1, lights: 1 };
   const items = compact ? opts.items.slice(0, 24) : opts.items;
   const wallCols = compact ? 9 : 15;
   const wallRows = 4;
@@ -584,7 +643,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   if (!compact) composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), BRIGHTNESS.bloomStrength, 0.18, 0.88));
-  composer.addPass(new OutputPass());
+  const outputPass = new OutputPass();
+  composer.addPass(outputPass);
   // 톤매핑 뒤 화면 공간 계단 완화: MSAA는 톤매핑 전(HDR)에 섞어서, 아주 밝은 금속 테두리는 배경과 섞여도 압축 뒤 거의 최대 밝기라
   // 윤곽이 계단으로 남았다(11-27, 기둥 가장자리 픽셀이 배경 33 → 130~169로 중간값 없이 뜀)
   composer.addPass(new SMAAPass());
@@ -748,7 +808,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
       // 결과 장면은 공개 뒤 벽을 HERO_WALL_DIM배로(벽 포스터 제목이 읽혀 오래 보면 피곤했다, 결과 3차 심사 1의 6)
       const dim = 1 - (1 - HERO_WALL_DIM) * still;
-      const level = on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
+      const level = gains.wall * on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
@@ -802,6 +862,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 결과 장면: 단 금선을 끈다(이름·목록 뒤를 가로지르는 가로선이 됐다. 금은 링·트로피만)
     edgeMat.color.copy(edgeOn).multiplyScalar(heroMode ? 0 : B.edge * edgeK);
     scene.environmentIntensity = B.envBase * envB + B.envImpact * envI;
+    if (gains.lights !== 1) {
+      for (const l of [pinSpot, poolSpot, back, rims[0], rims[1], key, fill, tipLight]) l.intensity *= gains.lights;
+    }
   }
 
   /** 결과 장면 포스터: 처음 0.3초에 흑백 ×0.55로 떠오르고, HERO_AT부터 0.9초에 색·적응형 밝기로 공개된다(재질 색 곱).
@@ -824,15 +887,15 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     applyHero(t);
 
     // 링(결정 3): 왼쪽 끝부터 RING_DRAW초에 걸쳐 그어진다
-    haloMat.color.copy(haloOn).multiplyScalar(BRIGHTNESS.halo * 0.85 * ramp(t, tl.impact, 0.12));
+    haloMat.color.copy(haloOn).multiplyScalar(gains.halo * BRIGHTNESS.halo * 0.85 * ramp(t, tl.impact, 0.12));
     ringReveal.value = easeInOutCubic((t - tl.impact) / ringDraw);
     // 결과 장면은 이름이 링 밖(포스터 아래)이라 꼭대기를 흐리지 않는다
     ringTitle.value = heroMode ? 0 : easeInOutCubic((t - tl.title + 0.3) / 0.8);
     const titleDuck = 1 - 0.4 * easeInOutCubic((t - tl.title) / 0.8);
-    dustMat.opacity = 0.55 * ramp(t, tl.open, 1.5) * titleDuck * (heroMode ? 0.5 : 1);
+    dustMat.opacity = gains.dust * 0.55 * ramp(t, tl.open, 1.5) * titleDuck * (heroMode ? 0.5 : 1);
     for (const m of hazeMats) {
       (m.uniforms.time as { value: number }).value = t;
-      (m.uniforms.level as { value: number }).value = BRIGHTNESS.hazeAlpha * ramp(t, tl.open, 1.5);
+      (m.uniforms.level as { value: number }).value = gains.haze * BRIGHTNESS.hazeAlpha * ramp(t, tl.open, 1.5);
     }
 
     // 서치라이트: 처음부터 트로피로 모인 채 가운데부터 0.12초 간격, 워시·역광 빔은 0.4초 뒤, 위 빔은 위 조명을 따른다.
@@ -859,7 +922,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         b.aim.set(Math.sign(b.seed) * (10 + Math.sin(t * 0.25) * 1.5), 7, 22);
       }
       aimBeam(b.mesh, b.origin, b.aim, tmp, b.widen);
-      (b.mat.uniforms.strength as { value: number }).value = on * beamScale(b.kind);
+      (b.mat.uniforms.strength as { value: number }).value = gains.beams * on * beamScale(b.kind);
       (b.mat.uniforms.time as { value: number }).value = t;
     }
   }
@@ -945,8 +1008,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     applyHeroFrame();
     applyLights(t);
     layoutWall(dt, hovered, t);
+    wall.visible = gains.wall > 0;
     updateConfetti(dt, t);
     placeCamera(t, dt);
+    ext?.update(t, dt);
 
     // 연출 중에는 돌지 않고(빛이 움직인다) 버튼 뒤 0에서 천천히 붙는다
     // 좌우 약 ±20°(11-27: ±10°에서 늘림. 무광 금 위로 하이라이트가 흐르고 비틀린 기둥 옆면이 보인다)
@@ -980,6 +1045,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     applyLights(t);
     layoutWall(1, -1, t, 0);
     placeCamera(t, 1);
+    ext?.update(t, 1);
     composer.render();
   }
 
@@ -1008,8 +1074,27 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     else resume();
   }
 
+  // ── 확장(오프닝 키트 등): 같은 장면에 얹는다 ──
+  const ext: StageExtension | null = opts.extend
+    ? opts.extend({
+        scene,
+        camera,
+        renderer,
+        compact,
+        trophy,
+        halo,
+        wall,
+        stageTop: STAGE_TOP,
+        gains,
+        loadTexture,
+        insertPass: (pass) => composer.insertPass(pass, composer.passes.indexOf(outputPass)),
+        track,
+      })
+    : null;
+  if (ext) disposables.push(ext);
+
   // ── 포스터·트로피 읽기(다 읽거나 실패하면 연출 시계 출발) ──
-  let pending = items.length + 1 + (opts.hero ? 1 : 0);
+  let pending = items.length + 1 + (opts.hero ? 1 : 0) + (ext?.ready ? 1 : 0);
   const settled = () => {
     pending -= 1;
     if (pending === 0) void begin();
@@ -1029,16 +1114,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     else void begin();
   };
   items.forEach((item, i) => {
-    loader.load(
-      item.url,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
+    void loadTexture(item.url).then((tex) => {
+        if (tex === null) return settled(); // 못 읽은 그림은 빈 칸으로 남긴다
+        if (disposed) return;
         const img = tex.image as { width?: number; height?: number };
         const c = coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
         tex.repeat.set(c.repeatX, c.repeatY);
         tex.offset.set(c.offsetX, c.offsetY);
         tex.anisotropy = 4;
-        renderer.initTexture(tex); // GPU에 미리 올려 첫 표시 때 끊기지 않게
         itemTex[i] = tex;
         for (const w of wallTiles) {
           if (w.item === i) {
@@ -1046,14 +1129,12 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
             w.mat.needsUpdate = true;
           }
         }
-        disposables.push(tex);
         if (started && (reduced || paused)) renderStill();
         settled();
-      },
-      undefined,
-      settled, // 못 읽은 그림은 빈 칸으로 남긴다
-    );
+    });
   });
+
+  if (ext?.ready) ext.ready.then(settled, settled);
 
   if (opts.hero) {
     loader.load(
@@ -1205,6 +1286,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     setHeroFrame(frame) {
       heroFrame = frame;
       if (started && (reduced || paused)) renderStill();
+    },
+    renderAt(t) {
+      lastT = t;
+      applyHeroFrame();
+      applyLights(t);
+      layoutWall(1 / 60, -1, t, 0);
+      wall.visible = gains.wall > 0;
+      placeCamera(t, 1);
+      ext?.update(t, 1 / 60);
+      composer.render(1 / 60);
     },
     dispose() {
       disposed = true;
