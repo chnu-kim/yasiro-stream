@@ -140,6 +140,10 @@ export interface PosterField {
   slots: Slot[];
   /** 판마다 밝기(0 = 꺼짐 ~ 1). 켜지는 순서 연출용 */
   lit: Float32Array;
+  /** 판마다 돌 판 테두리 줄이기(0 = 그대로 ~ 1 = 그림 면 크기). 이음 때 판 테두리가 DOM 카드보다 커 보였다(O4-07) */
+  trim: Float32Array;
+  /** 만든 순서의 작품 목록(현장 사진 여부 등) */
+  items: readonly PosterItem[];
   /** 전체 밝기·채도(0 흑백 ~ 1 원색) */
   /** keyPos·keyMix·keyRange: 점광 한 개(예: 트로피 앞)로 판을 비춘다. keyMix 0 = 고르게(r2), 1 = 빛 쪽만 밝고 멀수록 어둡게 */
   uniforms: {
@@ -170,6 +174,7 @@ export async function createPosterField(
   const face = new THREE.PlaneGeometry(1, 1 / POSTER_ASPECT);
   const cell = new Float32Array(n * 2);
   const lit = new Float32Array(n).fill(1);
+  const trim = new Float32Array(n);
   items.forEach((_, i) => {
     const c = i % atlas.cols;
     const r = Math.floor(i / atlas.cols);
@@ -249,6 +254,8 @@ export async function createPosterField(
     count: n,
     slots,
     lit,
+    trim,
+    items,
     uniforms,
     blend(from, to, t, stagger = 0, ease = (x) => x * x * (3 - 2 * x)) {
       for (let i = 0; i < n; i++) {
@@ -264,7 +271,8 @@ export async function createPosterField(
     commit() {
       for (let i = 0; i < n; i++) {
         const s = slots[i];
-        sc.setScalar(s.s);
+        const tr = 1 - (1 - 0.94 / 1.06) * trim[i];
+        sc.set(s.s * tr, s.s * tr, s.s);
         m.compose(s.p, s.q, sc);
         slabs.setMatrixAt(i, m);
         // 그림 면은 판 앞면보다 조금 앞

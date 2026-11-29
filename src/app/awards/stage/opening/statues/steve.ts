@@ -88,7 +88,7 @@ export function buildSteve(): THREE.BufferGeometry {
     if (front && ly <= 1 && x >= -3 && x <= 2) return -0.2;
     return 0.55;
   };
-  const headGold = (x: number, y: number, z: number) => (z === 3 && y - 24 === 4 && (x === -3 || x === -2 || x === 1 || x === 2) ? 1 : 0);
+  const headGold = (_x: number, _y: number, _z: number) => 0;
   const head = voxelMesh(chip(box(-4, 4, 24, 32, -4, 4), 17, (c) => headGold(c[0], c[1], c[2]) > 0 || c[2] === 3), P, { tone: headTone, gold: headGold, relief: RELIEF, toneJitter: 0.7 });
   head.applyMatrix4(new THREE.Matrix4().makeRotationY(-0.12));
   parts.push(head);

@@ -1,7 +1,7 @@
 // 스타크래프트 2 해병: 부푼 파워 아머(거대한 어깨 갑옷·통 같은 가슴·두꺼운 장갑 다리), 둥근 투구, 가우스 소총을 비스듬히 든다.
 // 금: 투구 바이저, 어깨 갑옷 아래 테, 총구, 무릎 보호대 가장자리. 실루엣은 어깨 갑옷이 맡는다.
 import * as THREE from 'three';
-import { capsule, cone, ellipsoid, meshParts, roundBox, segBox, sphere, type Part } from '../sdf';
+import { capsule, cone, ellipsoid, meshParts, roundBox, segBox, sphere, torus, type Part } from '../sdf';
 
 export function buildMarine(cell = 0.036): THREE.BufferGeometry {
   const parts: Part[] = [];
@@ -22,14 +22,21 @@ export function buildMarine(cell = 0.036): THREE.BufferGeometry {
   for (const sd of [-1, 1]) add(capsule([sd * 0.25, 3.0, -0.66], [sd * 0.28, 3.55, -0.7], 0.08), 0.03, (_x: number, y: number) => (y > 3.45 ? 1 : 0));
   // 거대한 어깨 갑옷(아래 테 금)
   // r3: 각진 판 두 겹(r2의 타원체는 '풍선'으로 읽혔다, 심사 2). 아래 판 끝단만 금
+  // O4-07 손질: 상자 판은 블록아웃으로 읽혔다(회고 4 금지 항목) → 부푼 돔 두 겹(큰 돔 + 위 작은 돔, 이음은 날카롭게)
+  // + 아래 굵은 금 테. 아랫면은 깎아 껍데기처럼 테가 서게 한다(r2 '풍선'은 테·겹 없는 매끈한 타원체였다)
   for (const sd of [-1, 1]) {
-    add(roundBox([sd * 0.86, 3.2, 0], [0.46, 0.25, 0.52], 0.08, [0, 0, -sd * 0.3]), 0.025, (_x: number, y: number) => (y < 2.99 ? 1 : 0));
-    add(roundBox([sd * 0.92, 3.44, 0], [0.36, 0.07, 0.44], 0.03, [0, 0, -sd * 0.3]), 0.008);
-    add(roundBox([sd * 1.18, 3.12, 0], [0.05, 0.2, 0.46], 0.02, [0, 0, -sd * 0.3]), 0.006);
+    const cx = sd * 0.9;
+    add(ellipsoid([cx, 3.16, 0.0], [0.56, 0.42, 0.6]), 0.03);
+    add(ellipsoid([cx + sd * 0.05, 3.42, -0.02], [0.4, 0.2, 0.44]), 0.01);
+    // 몸통 옆은 깎지 않게 바깥쪽(|x| > 0.62)만
+    const hollow = ellipsoid([cx, 2.82, 0.0], [0.5, 0.26, 0.54]);
+    parts.push({ d: (x, y, z) => Math.max(hollow(x, y, z), 0.62 - sd * x), k: 0.015, op: 'sub' });
+    add(torus([cx, 2.93, 0.0], 0.5, 0.06, [0, 0, -sd * 0.1]), 0.008, 1);
   }
   // 투구 + 금 바이저
   add(ellipsoid([0, 3.5, 0.06], [0.3, 0.33, 0.33]), 0.08);
-  add(roundBox([0, 3.52, 0.34], [0.22, 0.095, 0.06], 0.045), 0.02, 1);
+  // 바이저는 돌(금 바이저가 노란 발광 사각으로 읽혔다, r3 심사 3)
+  add(roundBox([0, 3.52, 0.34], [0.22, 0.095, 0.06], 0.045), 0.02);
   // 팔: 어깨 아래에서 소총을 받친다
   add(cone([0.82, 3.02, 0], [0.74, 2.42, 0.32], 0.24, 0.2), 0.05);
   add(roundBox([0.55, 2.3, 0.58], [0.17, 0.16, 0.3], 0.08, [0.2, 0.6, 0]), 0.05);

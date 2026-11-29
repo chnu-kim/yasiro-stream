@@ -52,7 +52,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     // r3: 근접은 부분만(얼굴 없는 머리를 가운데 두지 않는다, r2 심사 2·10). face = 높이 든 금 신상과 팔을 아래에서
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
-    material: { hammer: 0.6 },
+    material: { hammer: 0.12, goldRoughness: 0.42 },
     rim2Gain: 0.45,
     load: (c) => buildOffThread('illaoi', c),
   },
@@ -160,7 +160,7 @@ function workers(): Worker[] {
 
 // ── 만든 석상 지오메트리 캐시(IndexedDB): 끌 자국 SDF 메시화가 석상마다 수 초라 재방문은 읽기만 한다.
 //    석상 모양(builders)을 고치면 GEO_CACHE_VERSION을 올린다. 막혀 있으면(사생활 보호 모드 등) 그냥 만든다 ──
-const GEO_CACHE_VERSION = 'r3';
+const GEO_CACHE_VERSION = 'r4o7b';
 const DB_NAME = 'yasiro-awards-statues';
 type GeoRecord = { attrs: Record<string, { array: Float32Array; itemSize: number }>; index: Uint32Array | Uint16Array | null };
 let dbp: Promise<IDBDatabase | null> | null = null;

@@ -65,8 +65,9 @@ export function buildSpelunky(): THREE.BufferGeometry {
   parts.push(extrude(circle(0, 2.45, 0.56), 0.5, Z, 0, 0, 0.16));
   // 모자: 챙(넓은 납작 타원) + 머리통(사다리꼴), 모자 띠 금
   const brim = new THREE.Shape();
-  brim.absellipse(0, 2.86, 0.95, 0.13, 0, Math.PI * 2, false, 0);
-  parts.push(extrude(brim, 0.42, Z + 0.3, 1, 1, 0.06));
+  brim.absellipse(0, 2.86, 0.98, 0.075, 0, Math.PI * 2, false, 0);
+  // 챙은 얇게, 끝(옆면·깎은 모서리)만 금(두꺼운 금 소시지로 읽혔다)
+  parts.push(extrude(brim, 0.3, Z + 0.36, 0, 1, 0.035));
   parts.push(extrude(poly([[-0.48, 2.9], [0.48, 2.9], [0.4, 3.32], [0.16, 3.42], [-0.16, 3.42], [-0.4, 3.32]]), 0.48, Z + 0.1, 0, 0, 0.1));
   parts.push(extrude(poly([[-0.47, 2.93], [0.47, 2.93], [0.44, 3.06], [-0.44, 3.06]]), 0.06, Z + 0.62, 0, 0, 0.02));
   // 목도리 끝(바람에 날림, 왼쪽으로)
@@ -93,7 +94,7 @@ export function buildSpelunky(): THREE.BufferGeometry {
     ],
     roundedTaper(0.06, 0.018, 0.04, 0.04),
     // 채찍은 전부 금(r2: 무광 돌 관에 주황 림이 묻어 '주황 튜브'로 읽혔다)
-    { seg: 80, radial: 12, gold: () => 1 },
+    { seg: 80, radial: 12, gold: (t) => (t > 0.72 ? 1 : 0) },
   );
   parts.push(whip);
   // 받침 단(비석 아래 금 띠 있는 돌 턱)

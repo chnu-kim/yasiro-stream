@@ -164,8 +164,15 @@ const NORMAL = /* glsl */ `
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
     float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
       + kG * 0.35 * uHam * smoothstep(0.0, 0.32, kHam);
+    // 고운 결(4~8배 주파수, 가까울 때만): 저주파 얼룩뿐이라 젖은 점토·펠트로 읽혔다(r3 심사 4)
+    vec3 kGp = vKitPos * uGrain * 9.0;
+    float kGw2 = clamp(1.5 - length(fwidth(kGp)) * 1.1, 0.0, 1.0);
+    kH += (kNoise(kGp) * 0.6 + kNoise(kGp * 2.3 + 3.0) * 0.4) * 0.16 * kGw2 * (1.0 - kG);
     vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
+    // 모서리 마모: 곡률(화면 공간 노멀 변화 / 위치 변화)이 큰 곳의 돌을 조금 밝게(닳은 모서리)
+    float kCurv = clamp(length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-4) * 0.06, 0.0, 1.0);
+    diffuseColor.rgb *= 1.0 + 0.4 * kCurv * (1.0 - kG);
   }
 `;
 
@@ -194,7 +201,7 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
     uCracks: { value: opts.cracks ?? 1 },
     uGoldRough: { value: opts.goldRoughness ?? 0.3 },
     uGoldEnv: { value: opts.goldEnv ?? 0.5 },
-    uHam: { value: opts.hammer ?? 0.35 },
+    uHam: { value: opts.hammer ?? 0.15 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};
