@@ -10,6 +10,9 @@ export interface PosterItem {
   no?: string;
   /** 텍스처 주소(stageTextureUrl을 거친 값). 없으면 이름 칸 */
   url?: string | null;
+  /** 그림 종류(대결 카드 AwardArt와 같은 모양으로 그린다: 이음 순간 판 -> DOM 카드에서 그림이 바뀌지 않게).
+   *  'photo' = 검은 면 가운데 16:9 현장 사진, 없거나 'poster' = 3:4 꽉 채움 */
+  kind?: 'poster' | 'photo';
 }
 
 export interface Slot {
@@ -39,7 +42,28 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
     const x = (i % cols) * cw;
     const y = Math.floor(i / cols) * ch;
     const img = texes[i]?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
-    if (img && img.width > 0) {
+    if (img && img.width > 0 && it.kind === 'photo') {
+      // 대결 카드 현장 사진(.artShot): 거의 검은 면(#0b0a0e) 세로 가운데에 폭을 채운 16:9(cover)
+      g.fillStyle = '#0b0a0e';
+      g.fillRect(x, y, cw, ch);
+      const ph = Math.round((cw * 9) / 16);
+      const a = img.width / img.height;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (a > 16 / 9) {
+        sw = img.height * (16 / 9);
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / (16 / 9);
+        sy = (img.height - sh) / 2;
+      }
+      try {
+        g.drawImage(img, sx, sy, sw, sh, x, y + Math.round((ch - ph) / 2), cw, ph);
+        return;
+      } catch {
+        // 그리기 실패는 이름 칸으로
+      }
+    }
+    if (img && img.width > 0 && it.kind !== 'photo') {
       const a = img.width / img.height;
       const t = cw / ch;
       let sx = 0, sy = 0, sw = img.width, sh = img.height;
@@ -57,26 +81,24 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
         // 그리기 실패는 이름 칸으로
       }
     }
-    // 이름 칸: 짙은 돌 바탕 + 상아 이름
+    // 이름 칸: 대결 카드 '그림 없음'(.art[data-kind='none'])과 같은 모양 = 검은 면 + 위에서 떨어지는 아주 옅은 빛 + 명조 이름
+    // (이음 순간 판 -> DOM 카드에서 그림이 바뀌지 않게. 예전 금 테·Jua 이름 칸은 카드와 달랐다)
     const grd = g.createLinearGradient(x, y, x, y + ch);
-    grd.addColorStop(0, '#24211d');
-    grd.addColorStop(1, '#141210');
+    grd.addColorStop(0, '#131217');
+    grd.addColorStop(1, '#0b0a0e');
     g.fillStyle = grd;
     g.fillRect(x, y, cw, ch);
-    g.strokeStyle = 'rgba(201,162,78,0.55)';
-    g.lineWidth = Math.max(2, cw * 0.012);
-    g.strokeRect(x + cw * 0.06, y + cw * 0.06, cw * 0.88, ch - cw * 0.12);
-    g.fillStyle = '#e9e0cf';
+    const top = g.createRadialGradient(x + cw / 2, y - ch * 0.1, 0, x + cw / 2, y - ch * 0.1, ch * 0.7);
+    top.addColorStop(0, 'rgba(236,224,196,0.06)');
+    top.addColorStop(1, 'rgba(236,224,196,0)');
+    g.fillStyle = top;
+    g.fillRect(x, y, cw, ch);
+    g.fillStyle = 'rgba(233,226,210,0.82)';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const fs = Math.round(cw * 0.12);
-    g.font = `${fs}px Jua, "Noto Sans KR", sans-serif`;
-    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * 0.78, fs * 1.25);
-    if (it.no) {
-      g.fillStyle = 'rgba(233,224,207,0.55)';
-      g.font = `${Math.round(fs * 0.62)}px Fredoka, sans-serif`;
-      g.fillText(`NO.${it.no}`, x + cw / 2, y + ch - cw * 0.2);
-    }
+    const fs = Math.round(cw * 0.08);
+    g.font = `800 ${fs}px "Nanum Myeongjo", serif`;
+    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * 0.8, fs * 1.32);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

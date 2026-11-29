@@ -73,6 +73,7 @@ export function createOpeningExtension(ctx: StageContext, opening: Opening, post
     kit.bloomThreshold = null;
     kit.floorReflect = 1;
     kit.stairEdge = 1;
+    kit.stepGloss = 1;
     kit.backdrop.level = 0;
     kit.camera.path = null;
     kit.choreograph = null;

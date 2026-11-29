@@ -65,7 +65,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     () =>
       nominees.map((e) => {
         const m = stillMedia(e);
-        return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+        return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url), kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const) };
       }),
     [nominees],
   );

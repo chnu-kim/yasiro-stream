@@ -19,7 +19,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         .filter((e) => e.divisions.includes('2026'))
         .map((e) => {
           const m = stillMedia(e);
-          return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+          return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url), kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const) };
         }),
     [entries],
   );
@@ -189,6 +189,7 @@ async function runOpeningLab(
             let all = true;
             let minPx = 1e9;
             let hidden = 0;
+            let byTrophy = 0;
             const meshes = Object.values(k.statues).flatMap((s) => (s?.mesh ? [s.mesh] : []));
             const rc = new THREE.Raycaster();
             const dir = new THREE.Vector3();
@@ -201,8 +202,20 @@ async function runOpeningLab(
               rc.set(cam.position, dir.normalize());
               rc.far = d - 0.3;
               if (rc.intersectObjects(meshes, false).length > 0) hidden++;
+              // 트로피에 가린 판(판 네 귀퉁이 중 하나라도)
+              for (const [x, y] of [[-0.4, -0.55], [0.4, -0.55], [0.4, 0.55], [-0.4, 0.55]] as const) {
+                const corner = new THREE.Vector3(x * s.s, y * s.s, 0).applyQuaternion(s.q).add(s.p);
+                dir.copy(corner).sub(cam.position);
+                const dc = dir.length();
+                rc.set(cam.position, dir.normalize());
+                rc.far = dc - 0.3;
+                if (rc.intersectObject(k.ctx.trophy, true).length > 0) {
+                  byTrophy++;
+                  break;
+                }
+              }
             }
-            return { all, minPx: Math.round(minPx), hidden };
+            return { all, minPx: Math.round(minPx), hidden, byTrophy };
           },
           play() {
             begin();

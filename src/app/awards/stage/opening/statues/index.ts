@@ -53,7 +53,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
     rim2Gain: 0.45,
-    material: { hammer: 0.45 },
+    material: { hammer: 0.2 }, // O4-03: 우상 셀 무늬가 근접에서 악어가죽으로 읽혔다(0.45 -> 0.2)
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {
