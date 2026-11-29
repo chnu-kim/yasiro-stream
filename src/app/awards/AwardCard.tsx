@@ -111,7 +111,7 @@ export default function AwardCard({
         onContextMenu={(e) => e.preventDefault()}
       >
         <span key={matchKey} className={styles.cardInner}>
-          <span className={styles.cardCover} aria-hidden="true">
+          <span className={styles.cardCover} aria-hidden="true" data-cover="">
             <AwardArt entry={entry} />
             <span className={styles.holdBar} />
           </span>

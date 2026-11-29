@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { stillMedia } from '@/lib/awards/media';
+import { photoCaption, stillMedia } from '@/lib/awards/media';
 import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageIntro } from './stage/createStage';
+import type { OpeningController } from './openingController';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -25,6 +26,7 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  opening,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -38,6 +40,8 @@ export default function AwardsStage({
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 오프닝(시작하기 → 첫 판)을 이 무대에서 이어 갈 때. 입장 동안 키트(석상·92편 판)를 미리 만들어 둔다(동작 줄이기면 만들지 않는다) */
+  opening?: OpeningController;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -63,15 +67,54 @@ export default function AwardsStage({
   });
   // 첫 값만 쓴다(연출 방식이 중간에 바뀌어 장면을 다시 만들지 않게)
   const [introMode] = useState(intro);
+  // 오프닝 키트의 92편: 2026 부문 전부(그림 없는 게임은 이름 칸). entries가 곧 올해 후보다
+  const openingPosters = useMemo(
+    () =>
+      entries
+        .filter((e) => e.divisions.includes('2026'))
+        .map((e) => {
+          const m = stillMedia(e);
+          return {
+            id: e.id,
+            name: e.name,
+            no: e.no,
+            url: m.kind === 'specimen' ? null : stageTextureUrl(m.url),
+            kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const),
+            caption: m.kind === 'photo' ? photoCaption(m.date, e.firstPlayed) : undefined,
+          };
+        }),
+    [entries],
+  );
+  const openingRef = useRef(opening);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    import('./stage/createStage')
-      .then(({ createStage }) => {
+    const ctrl = openingRef.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const withOpening = ctrl !== undefined && !reduced && heroItem === undefined && openingPosters.length >= 2;
+    let kit: import('./stage/opening').OpeningKit | null = null;
+    Promise.all([
+      import('./stage/createStage'),
+      withOpening ? import('./stage/opening') : Promise.resolve(null),
+      withOpening ? import('./stage/opening/O4-14') : Promise.resolve(null),
+    ])
+      .then(([{ createStage }, kitMod, o414]) => {
         if (disposed) return;
-        stageRef.current = createStage(canvas, {
+        const stage: Stage = createStage(canvas, {
+          ...(kitMod && o414 && ctrl
+            ? {
+                extend: (ctx) => {
+                  const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
+                  kit = kitMod.createOpeningKit(ctx, { posters: openingPosters, placement: o414.placementFor(portrait) });
+                  ctrl.attach(kit, o414.choreographO414, () => stage.setPaused(false));
+                  // 녹화·확인용 표시: 키트 준비 끝(석상·92편·셰이더 예열)
+                  void kit.ready.then(() => canvas.setAttribute('data-opening-ready', ''));
+                  return kit;
+                },
+              }
+            : {}),
           items,
           intro: introMode,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -81,6 +124,7 @@ export default function AwardsStage({
           heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
         });
+        stageRef.current = stage;
       })
       .catch(() => {
         if (disposed) return;
@@ -90,10 +134,11 @@ export default function AwardsStage({
       });
     return () => {
       disposed = true;
+      if (kit && ctrl) ctrl.detach(kit);
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem]);
+  }, [items, introMode, heroItem, openingPosters]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);

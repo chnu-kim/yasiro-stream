@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
@@ -30,6 +30,8 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  entering,
+  onArtRects,
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -37,6 +39,10 @@ export default function MatchScreen({
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
+  /** 오프닝에서 이어 들어올 때: hidden = 무대 밑에서 자리만 잡음(보이지 않음), reveal = 3D 두 판 위에 겹쳐 나타남. 없으면 기존 진입 */
+  entering?: 'hidden' | 'reveal';
+  /** 오프닝: 두 카드 그림 상자(화면 좌표). 마운트·창 크기 변경 때 */
+  onArtRects?: (a: DOMRect, b: DOMRect) => void;
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
@@ -46,7 +52,9 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  // 오프닝에서 왔으면 부문 카드·암전 열기를 그리지 않는다(무대의 두 판이 곧 이 카드가 된다)
+  const [fromOpening] = useState(() => entering !== undefined);
+  const [card, setCard] = useState(() => run.picks.length === 0 && !fromOpening);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -126,10 +134,37 @@ export default function MatchScreen({
     confirmRef.current?.showModal();
   };
 
+  // 오프닝: 두 카드 그림 상자를 무대에 알린다
+  const versusRef = useRef<HTMLDivElement>(null);
+  const artRectsRef = useRef(onArtRects);
+  useEffect(() => {
+    artRectsRef.current = onArtRects;
+  });
+  const measuring = entering === 'hidden';
+  useLayoutEffect(() => {
+    if (!measuring) return;
+    const send = () => {
+      const covers = versusRef.current?.querySelectorAll<HTMLElement>('[data-cover]');
+      if (!covers || covers.length < 2) return;
+      artRectsRef.current?.(covers[0].getBoundingClientRect(), covers[1].getBoundingClientRect());
+    };
+    send();
+    window.addEventListener('resize', send);
+    return () => window.removeEventListener('resize', send);
+  }, [measuring]);
+  // 고를 수 있는 시각: 나타난 뒤 0.5초(겹쳐 나타나는 동안 잘못 누르지 않게)
+  const [armedAt, setArmedAt] = useState<'hidden' | 'reveal' | undefined>(entering === 'reveal' ? undefined : entering);
+  useEffect(() => {
+    if (entering !== 'reveal') return;
+    const t = window.setTimeout(() => setArmedAt(undefined), 500);
+    return () => window.clearTimeout(t);
+  }, [entering]);
+  const locked = entering === 'hidden' || (entering === 'reveal' && armedAt !== undefined);
+
   return (
-    <div className={styles.match} data-screen="match" data-hide-footer="">
+    <div className={styles.match} data-screen="match" data-hide-footer="" data-entering={entering} data-ready={!locked || undefined}>
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {!fromOpening && <div className={styles.fromBlack} aria-hidden="true" />}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -155,7 +190,9 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        ref={versusRef}
+        inert={locked}
+        className={fromOpening ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >
@@ -195,7 +232,7 @@ export default function MatchScreen({
         )}
       </div>
 
-      <div className={styles.tools}>
+      <div className={styles.tools} inert={locked}>
         <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} onClick={undo}>
           <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기

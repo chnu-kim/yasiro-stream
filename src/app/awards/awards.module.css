@@ -2495,3 +2495,54 @@
     margin-top: 18px;
   }
 }
+/* ─── 오프닝(시작하기 → 첫 판, stage/opening/O4-14): 입장 무대가 화면에 고정된 채 대결 화면 밑에 남는다 ─── */
+.ceremony[data-opening] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  height: auto;
+  min-height: 0;
+  z-index: 0;
+}
+
+.ceremony[data-opening] .ceremonyTop,
+.ceremony[data-opening] .ceremonyBottom,
+.ceremony[data-opening] .stageControl,
+.ceremony[data-opening] .preparing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+/* 이음: DOM 카드가 3D 두 판 위에 겹쳐 나타나는 동안 무대가 0.5초에 걷힌다(바탕은 둘 다 짙은 색) */
+.ceremony[data-opening='handoff'] {
+  background: transparent;
+}
+
+.ceremony[data-opening='handoff'] .stageCanvas,
+.ceremony[data-opening='handoff'] .vignette {
+  opacity: 0;
+  transition: opacity 0.5s ease 0.1s;
+}
+
+/* 대결 화면: 무대 밑에서 자리만 잡고(보이지 않음) 이음 때 나타난다. 카드 0.3초, 머리말·도구 0.4초 */
+.match[data-entering] {
+  z-index: 1;
+}
+
+.match[data-entering] .matchHeader,
+.match[data-entering] .versus,
+.match[data-entering] .tools {
+  transition: opacity 0.4s ease;
+}
+
+.match[data-entering] .versus {
+  transition-duration: 0.3s;
+}
+
+.match[data-entering='hidden'] .matchHeader,
+.match[data-entering='hidden'] .versus,
+.match[data-entering='hidden'] .tools {
+  opacity: 0;
+}
+

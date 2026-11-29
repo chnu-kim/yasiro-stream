@@ -2,7 +2,7 @@
 // 등 뒤로 굵은 땋은 머리(금 고리·금 끝), 발치에서 촉수 셋이 솟는다(끝만 금). 얼굴은 깎지 않는다(자세·소품·머리 실루엣으로 읽힌다).
 import * as THREE from 'three';
 import { braid, mergeKit } from '../geom';
-import { capsule, chain, cone, ellipsoid, meshParts, roundBox, segBox, sphere, torus, type Part } from '../sdf';
+import { capsule, chain, cone, cylinder, ellipsoid, meshParts, roundBox, segBox, sphere, torus, type Part } from '../sdf';
 
 type V = [number, number, number];
 
@@ -48,13 +48,7 @@ export function buildIllaoi(cell = 0.034): THREE.BufferGeometry {
   add(cone([-0.98, 3.56, 0.05], [-1.06, 4.14, 0.12], 0.13, 0.09), 0.05);
   add(sphere([-1.07, 4.24, 0.13], 0.11), 0.04);
   add(torus([-1.05, 4.06, 0.11], 0.1, 0.032, [0.15, 0, 0.1]), 0.01, 1);
-  // 신상(우상): 손잡이 + 큰 알 몸통 + 비스듬한 고리 + 꼭대기 촉수 관(전부 금)
-  add(capsule([-1.07, 4.2, 0.13], [-1.1, 4.5, 0.14], 0.06), 0.03, 1);
-  add(ellipsoid([-1.12, 4.95, 0.15], [0.38, 0.47, 0.38]), 0.05, 1);
-  add(torus([-1.12, 4.95, 0.15], 0.44, 0.045, [1.2, 0.3, 0.35]), 0.02, 1);
-  add(cone([-1.12, 5.35, 0.15], [-1.0, 5.7, 0.1], 0.13, 0.03), 0.06, 1);
-  add(cone([-1.22, 5.3, 0.15], [-1.45, 5.55, 0.12], 0.08, 0.02), 0.05, 1);
-  add(cone([-1.02, 5.3, 0.18], [-0.82, 5.56, 0.2], 0.08, 0.02), 0.05, 1);
+  // 신상(우상)은 따로 더 고운 칸으로 만든다(buildIdol, O4-14: 신상 근접 매크로가 2.5초)
   // 촉수 셋(발판에서 솟아 끝이 말린다. 끝 0.35m만 금)
   // 촉수 넷: 등 뒤에서 어깨 위로 크게 솟아 휘는 둘(실루엣의 주인공), 옆으로 뻗는 하나, 발치에서 말리는 하나(r1: 화면에 안 들어와 '땋은 머리 여자'로 읽혔다)
   const tentacles: { pts: V[]; r0: number }[] = [
@@ -107,20 +101,72 @@ export function buildIllaoi(cell = 0.034): THREE.BufferGeometry {
       ),
     );
   }
-  // 어깨 앞으로 넘어온 두 가닥
-  for (const s of [-1, 1]) {
-    braids.push(
-      braid(
-        [
-          [s * 0.17, 3.74, 0.05],
-          [s * 0.3, 3.5, 0.18],
-          [s * 0.36, 3.1, 0.28],
-          [s * 0.34, 2.75, 0.33],
-        ],
-        0.065,
-        { turns: 4, rings: [0.5], tipGold: 0.86, seg: 18, radial: 6 },
-      ),
-    );
+  // 어깨 앞으로 넘어온 두 가닥은 뺐다(림을 통째로 받아 발광 띠가 됐다, O4-07)
+  return mergeKit([body, buildIdol(cell), ...braids]);
+}
+
+/** 일라오이의 금 신상(나가카보로스 우상): 둥근 몸통에 눈에서 풀려 나가는 나선 돋을새김, 카메라 쪽을 보는 큰 눈 돋을새김, 옆·뒤에서 올라
+ *  정수리 위로 말리는 촉수 왕관. 전부 금. O4-14 매크로용으로 몸 칸의 0.42배 칸에서 만든다(손잡이 달린 알로 보였다, O4-04 비평) */
+export function buildIdol(bodyCell = 0.034): THREE.BufferGeometry {
+  const C: V = [-1.12, 4.95, 0.15];
+  const at = (dx: number, dy: number, dz: number): V => [C[0] + dx, C[1] + dy, C[2] + dz];
+  const parts: Part[] = [];
+  const add = (d: Part['d'], k = 0.02, op: Part['op'] = 'add') => parts.push({ d, k, gold: 1, op });
+  // 손잡이(주먹 위) + 아래 깃
+  add(capsule([-1.07, 4.2, 0.13], at(0.01, -0.38, -0.01), 0.058), 0.01);
+  add(torus(at(0, -0.4, 0), 0.13, 0.04), 0.03);
+  add(cone(at(0, -0.44, 0), at(0, -0.3, 0), 0.1, 0.2), 0.03);
+  // 몸통
+  const R: V = [0.36, 0.42, 0.35];
+  add(ellipsoid(C, R), 0.03);
+  // 카메라 쪽(거울 배치에서 바깥 앞)을 보는 큰 눈: 테 고리 + 눈꺼풀 둘 + 가운데 볼록한 눈동자, 둘레를 얕게 판다
+  const e = new THREE.Vector3(0.9, 0.03, -0.42).normalize();
+  const ae = Math.atan2(e.z, e.x);
+  const beta = Math.atan2(-e.z, e.x) + Math.PI;
+  const E = (d: number, up = 0): V => at(e.x * d, e.y * d + up, e.z * d);
+  add(ellipsoid(E(0.38), [0.17, 0.13, 0.17]), 0.02, 'sub');
+  add(torus(E(0.31), 0.14, 0.024, [0, beta, Math.PI / 2]), 0.012);
+  // 눈동자: 납작한 원판(둥근 구는 키 반사가 큰 흰 점이 됐다)
+  add(cylinder(E(0.25), 0.085, 0.03, 0.02, [0, beta, Math.PI / 2]), 0.015);
+  add(ellipsoid(E(0.27, 0.095), [0.11, 0.03, 0.11]), 0.01);
+  add(ellipsoid(E(0.27, -0.095), [0.11, 0.026, 0.11]), 0.01);
+  // 눈에서 풀려 나가는 나선 돋을새김(나가카보로스의 나선): 눈 둘레에서 시작해 몸통 뒤까지 감긴다
+  {
+    const u = new THREE.Vector3(0, 1, 0).cross(e).normalize();
+    const v = e.clone().cross(u).normalize();
+    const pts: V[] = [];
+    const radii: number[] = [];
+    const n = 48;
+    for (let j = 0; j < n; j++) {
+      const f = j / (n - 1);
+      const th = 0.62 + f * 1.75;
+      const ph = 0.6 + f * Math.PI * 2.6;
+      const dir = e.clone().multiplyScalar(Math.cos(th)).addScaledVector(u, Math.sin(th) * Math.cos(ph)).addScaledVector(v, Math.sin(th) * Math.sin(ph));
+      const rr = 1 / Math.sqrt((dir.x / R[0]) ** 2 + (dir.y / R[1]) ** 2 + (dir.z / R[2]) ** 2);
+      pts.push(at(dir.x * rr, dir.y * rr, dir.z * rr));
+      radii.push(0.038 * (1 - f) + 0.016);
+    }
+    add(chain(pts, radii), 0.012);
   }
-  return mergeKit([body, ...braids]);
+  // 촉수 왕관: 옆·뒤 셋이 몸통을 타고 올라 정수리 위에서 바깥으로 말린다(눈 앞을 가리지 않게 눈 반대쪽 반원에서)
+  for (const da of [1.75, Math.PI, -1.75]) {
+    const a0 = ae + da;
+    const pts: V[] = [];
+    const radii: number[] = [];
+    const n = 10;
+    for (let j = 0; j < n; j++) {
+      const f = j / (n - 1);
+      const a = a0 + f * 0.5 * Math.sign(da || 1);
+      const lift = Math.sin(Math.min(f, 0.75) / 0.75 * Math.PI * 0.5);
+      const rad = (R[0] + 0.03) * Math.cos(lift * 1.15) + 0.02 + Math.max(0, f - 0.7) * 0.9;
+      const y = -0.15 + lift * 0.62 + Math.max(0, f - 0.7) * 0.15 - Math.max(0, f - 0.88) * 1.6;
+      pts.push(at(Math.cos(a) * rad, y, Math.sin(a) * rad));
+      radii.push(0.07 * (1 - f) + 0.014);
+    }
+    add(chain(pts, radii), 0.03);
+  }
+  // 정수리 촉수 관(짧게 솟음)
+  add(cone(at(0, 0.36, 0), at(0.04, 0.6, -0.02), 0.1, 0.022), 0.03);
+  const cell = Math.max(0.012, bodyCell * 0.42);
+  return meshParts(parts, { cell, min: at(-0.75, -0.8, -0.75), max: at(0.75, 0.8, 0.75) });
 }

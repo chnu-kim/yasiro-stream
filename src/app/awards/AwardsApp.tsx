@@ -7,8 +7,10 @@ import { PAGE_TITLE } from '@/lib/awards/labels';
 import { canRetrySubmit, classifyDraw, classifySubmit, drawFailureMessage, type DrawFailure, type SubmitStatus } from '@/lib/awards/client';
 import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
+import { currentMatch } from '@/lib/awards/tournament';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import { awardsApi } from './awardsApi';
+import { OpeningController, type OpeningPhase } from './openingController';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
 import SetupScreen from './SetupScreen';
@@ -69,18 +71,48 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
+  // 오프닝(시작하기 → 첫 판, 약 13초): 입장 무대가 미리 만든 키트(석상·92편 판) 위에서 이어 간다. 대진은 동시에 받는다.
+  // 키트가 4초 안에 준비되지 않거나(무대 실패 포함) 동작 줄이기면 기존 출발(카메라 날아듦 → 암전)로 간다
+  const [opening] = useState(() => new OpeningController());
+  const [openingPhase, setOpeningPhase] = useState<OpeningPhase>('off');
+  useEffect(
+    () =>
+      opening.listen(
+        () => setOpeningPhase((p) => (p === 'running' ? 'handoff' : p)),
+        () => setOpeningPhase('off'),
+      ),
+    [opening],
+  );
+
   const start = async () => {
     if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
     drawing.current = true;
-    setDraw({ kind: 'loading' });
-    const launchMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LAUNCH_MS;
-    const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const drawP = awardsApi.draw(division, sizeChoice, thirdRequested);
+    let withOpening = false;
+    if (!reduced && opening.available) {
+      setOpeningPhase('waiting');
+      withOpening = (await opening.whenReady(4000)) && opening.start();
+      setOpeningPhase(withOpening ? 'running' : 'off');
+    }
+    if (!withOpening) setDraw({ kind: 'loading' });
+    const [res] = await Promise.all([drawP, wait(withOpening || reduced ? 0 : LAUNCH_MS)]);
     drawing.current = false;
     const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
     if (outcome.ok) {
       setDraw({ kind: 'idle' });
+      if (withOpening) {
+        // 첫 판 두 편의 포스터 인덱스(무대 포스터 = nominees 중 2026 부문, 같은 순서)
+        const ids = nominees.filter((e) => e.divisions.includes('2026')).map((e) => e.id);
+        const first = currentMatch(outcome.run);
+        opening.setPair(first ? [ids.indexOf(first.a), ids.indexOf(first.b)] : [-1, -1]);
+      }
       dispatch({ type: 'start', run: outcome.run, token: outcome.token });
     } else {
+      if (withOpening) {
+        opening.stop();
+        setOpeningPhase('off');
+      }
       setDraw({ kind: 'failed', reason: outcome.reason });
     }
   };
@@ -120,34 +152,51 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     prevScreen.current = screen;
   }, [screen]);
 
-  if (screen.kind === 'setup') {
-    return (
+  // 오프닝 동안은 입장 무대(SetupScreen)를 대결 화면 밑에 그대로 둔다. 두 화면 모두 같은 Fragment의 같은 자리라
+  // 설정 → 대결로 바뀌어도 무대가 다시 만들어지지 않는다
+  const setupNode =
+    screen.kind === 'setup' || openingPhase !== 'off' ? (
       <SetupScreen
         division={division}
         counts={counts}
         nominees={nominees}
         sizeChoice={sizeChoice}
         thirdRequested={thirdRequested}
-        headingRef={headingRef}
+        headingRef={screen.kind === 'setup' ? headingRef : null}
         onDivision={changeDivision}
         onSize={setSizeChoice}
         onThird={setThirdRequested}
         drawing={draw.kind === 'loading'}
         drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
         onStart={start}
+        opening={opening}
+        openingPhase={openingPhase}
       />
+    ) : null;
+  if (screen.kind === 'setup') {
+    return (
+      <>
+        {setupNode}
+        {null}
+      </>
     );
   }
   if (screen.kind === 'play') {
+    const entering = openingPhase === 'handoff' ? 'reveal' : openingPhase === 'off' ? undefined : 'hidden';
     return (
-      <MatchScreen
-        run={screen.run}
-        byId={byId}
-        headingRef={headingRef}
-        onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
-        onUndo={() => dispatch({ type: 'undo' })}
-        onRestart={restart}
-      />
+      <>
+        {setupNode}
+        <MatchScreen
+          run={screen.run}
+          byId={byId}
+          headingRef={headingRef}
+          onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
+          onUndo={() => dispatch({ type: 'undo' })}
+          onRestart={restart}
+          entering={entering}
+          onArtRects={(a, b) => opening.setRects(toCardRect(a), toCardRect(b), window.innerWidth, window.innerHeight)}
+        />
+      </>
     );
   }
   return (
@@ -181,4 +230,9 @@ function writeSaved(value: string | null): void {
   } catch {
     // 저장 실패는 무시한다
   }
+}
+
+/** 화면 사각형 → 오프닝 카드 자리(캔버스가 화면 전체에 고정돼 있어 화면 좌표 = 캔버스 좌표) */
+function toCardRect(r: DOMRect) {
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
