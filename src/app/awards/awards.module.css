@@ -2495,3 +2495,30 @@
     margin-top: 18px;
   }
 }
+/* 출발 3차 D3-04 거친 시안: 3D 대진판 층. 앞(front)에서는 화면 전체를 덮고, 인계 뒤(back)에는 대결 화면 뒤 배경이 된다
+   (.page가 isolation: isolate라 z-index −1이 .page 바탕 위·대결 글자 아래에 놓인다) */
+.bracketLaunch {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #0b0908;
+}
+
+.bracketLaunch[data-phase='back'] {
+  z-index: -1;
+}
+
+.bracketLaunch canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.match {
+  transition: opacity 0.5s ease;
+}
+
+:global(:root:has([data-bracket-front])) .match {
+  opacity: 0;
+  transition: none;
+}
