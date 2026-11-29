@@ -45,18 +45,19 @@ export const STAGE_FADE = 1.2;
 export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
   // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
   full: {
-    macroAt: 0.7,
-    beats: [1.3, 2.1, 2.9, 3.7],
-    pullAt: 4.4,
-    lightsAt: 6.3,
-    gatherAt: 6.6,
-    focusAt: 7.4,
-    focusEnd: 8.8,
-    poolAt: 10.8,
-    arriveAt: 11.4,
-    handoffAt: 11.5,
-    fadeAt: 13.2,
-    endAt: 14.4,
+    // D3-13 탁상 모형: 0.5 딸깍 → 1.0~4.8 물러나며 내려옴 → 6.0 인계
+    macroAt: -1,
+    beats: [],
+    pullAt: 1.0,
+    lightsAt: 0.5,
+    gatherAt: 3.6,
+    focusAt: 0,
+    focusEnd: 0,
+    poolAt: 3.6,
+    arriveAt: 4.8,
+    handoffAt: 6.0,
+    fadeAt: 6.6,
+    endAt: 7.8,
     skipAt: 2,
   },
   // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
@@ -84,7 +85,8 @@ export function launchFade(kind: LaunchKind): number {
 }
 
 export function launchKind(seen: boolean): LaunchKind {
-  return seen ? 'short' : 'full';
+  void seen;
+  return 'full'; // D3-13 시안: 언제나 첫 방문 판
 }
 
 /**

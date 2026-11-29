@@ -285,9 +285,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   // ── 바닥: 반사판 + 반투명 검은 막 ──
   const floorGeo = track(new THREE.CircleGeometry(70, 96));
+  let floorMirror: THREE.Object3D | null = null;
   if (!compact) {
     const mirror = new Reflector(floorGeo, { textureWidth: 1024, textureHeight: 1024, color: 0x6a6052, clipBias: 0.003 });
     mirror.rotation.x = -Math.PI / 2;
+    floorMirror = mirror;
     scene.add(mirror);
     disposables.push({ dispose: () => mirror.dispose() });
   }
@@ -841,6 +843,193 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     wall.add(mesh, box);
     return { mesh, box, u, photo: false, lift: HERO_LIFT_FALLBACK, img: null as { width?: number; height?: number } | null, ar: 0 };
   });
+  // ── 출발 3차 D3-13: 무대는 탁상 모형이었다. 입장 무대(그대로) 둘레에 약 50배 책상 세계를 짓는다.
+  //    무대 바닥(y 0)은 책 두 권 위에 얹힌 모형 받침, 책상 윗면은 DESK_Y. 스탠드 갓이 무대 바로 위 어둠 속에 있고,
+  //    뒤 코르크판에 표본 카드 14장, 앞 책상 위에 실물 크기 첫 판 두 장(금 테 액자)이 서 있다 ──
+  const DESK_Y = -65;
+  /** 실물 크기 카드 높이(월드). 모형(무대 지름 약 60)이 손바닥만 할 때 트레이딩 카드 크기 */
+  const CARD_H = 44;
+  /** 두 카드가 서는 깊이(모형 앞) */
+  const CARD_Z = 62;
+  const deskRig = new THREE.Group();
+  deskRig.visible = false;
+  scene.add(deskRig);
+  const blankTex = track(new THREE.DataTexture(new Uint8Array([46, 40, 34, 255]), 1, 1));
+  blankTex.needsUpdate = true;
+  const wood = track(new THREE.MeshStandardMaterial({ color: 0x7a4e2c, roughness: 0.55, metalness: 0 }));
+  const woodDark = track(new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.6, metalness: 0 }));
+  const leather = track(new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.75, metalness: 0 }));
+  const rubber = track(new THREE.MeshStandardMaterial({ color: 0x15130f, roughness: 0.5, metalness: 0.1 }));
+  const glass = track(new THREE.MeshStandardMaterial({ color: 0x1b2a2e, roughness: 0.25, metalness: 0.2 }));
+  const cork = track(new THREE.MeshStandardMaterial({ color: 0xa8784a, roughness: 0.95, metalness: 0 }));
+  const lampPaint = track(new THREE.MeshStandardMaterial({ color: 0x1f3a2c, roughness: 0.35, metalness: 0.4, side: THREE.DoubleSide }));
+  const bookRed = track(new THREE.MeshStandardMaterial({ color: 0x6e1f1a, roughness: 0.7 }));
+  const bookGreen = track(new THREE.MeshStandardMaterial({ color: 0x1a2238, roughness: 0.7 }));
+  const paper = track(new THREE.MeshStandardMaterial({ color: 0xe9dcc2, roughness: 0.9 }));
+  const pinRed = track(new THREE.MeshStandardMaterial({ color: 0xb0261c, roughness: 0.3 }));
+  const bulbMat = track(new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, parent: THREE.Object3D = deskRig) => {
+    const m = new THREE.Mesh(boxGeo, mat);
+    m.scale.set(w, h, d);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  // 책상(윗면 DESK_Y)과 모형을 받친 책 두 권(위 권 윗면이 무대 바닥 y 0)
+  box(wood, 1800, 20, 1100, 0, DESK_Y - 10, -100);
+  // 책: 위아래 표지 + 종이 묶음(세 면이 안으로 들어간 흰 단면) + 등
+  const book = (cover: THREE.Material, w: number, h: number, d: number, x: number, y0: number, z: number, rot: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, y0, z);
+    g.rotation.y = rot;
+    box(cover, w, 3, d, 0, 1.5, 0, g);
+    box(cover, w, 3, d, 0, h - 1.5, 0, g);
+    box(cover, 4, h, d, -w / 2 + 2, h / 2, 0, g);
+    box(paper, w - 7, h - 6, d - 5, 1.5, h / 2, 0, g);
+    deskRig.add(g);
+  };
+  book(bookRed, 104, 32, 86, 2, DESK_Y, 4, 0.06);
+  book(bookGreen, 92, DESK_Y * -1 - 32 - 2.6, 80, -1, DESK_Y + 32, 3, -0.04);
+  // 모형 받침: 무대 바닥 아래 검은 원판(책 위)
+  {
+    const base = new THREE.Mesh(track(new THREE.CylinderGeometry(34, 35, 2.5, 64)), stoneBlack);
+    base.position.set(0, -1.32, 0);
+    deskRig.add(base);
+  }
+  // 스탠드: 받침·두 마디 팔·갓(안쪽이 무대 위 어둠)·전구. 빛은 실제 SpotLight
+  const LAMP_HEAD = new THREE.Vector3(-30, 210, -10);
+  const LAMP_AIM = new THREE.Vector3(0, -10, 14);
+  {
+    const lb = new THREE.Mesh(track(new THREE.CylinderGeometry(55, 62, 12, 48)), lampPaint);
+    lb.position.set(-260, DESK_Y + 6, -200);
+    deskRig.add(lb);
+    const elbow = new THREE.Vector3(-230, 260, -170);
+    const rod = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const len = a.distanceTo(b);
+      const m = new THREE.Mesh(track(new THREE.CylinderGeometry(5, 5, len, 16)), goldMatte);
+      m.position.copy(a).lerp(b, 0.5);
+      m.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+      deskRig.add(m);
+    };
+    const foot = new THREE.Vector3(-260, DESK_Y + 12, -200);
+    rod(foot, elbow);
+    const neck = LAMP_HEAD.clone().addScaledVector(LAMP_HEAD.clone().sub(LAMP_AIM).normalize(), 50);
+    rod(elbow, neck);
+    const joint = new THREE.Mesh(track(new THREE.SphereGeometry(10, 20, 14)), goldMatte);
+    joint.position.copy(elbow);
+    deskRig.add(joint);
+    const dir = LAMP_AIM.clone().sub(LAMP_HEAD).normalize();
+    // 갓: 위가 좁고 아래가 넓은 원뿔 통(양면). 축이 빛 방향
+    const shade = new THREE.Mesh(track(new THREE.CylinderGeometry(16, 62, 70, 48, 1, true)), lampPaint);
+    shade.quaternion.setFromUnitVectors(UP, dir.clone().negate());
+    shade.position.copy(LAMP_HEAD).addScaledVector(dir, -10);
+    deskRig.add(shade);
+    const bulb = new THREE.Mesh(track(new THREE.SphereGeometry(13, 24, 16)), bulbMat);
+    bulb.position.copy(LAMP_HEAD).addScaledVector(dir, -14);
+    deskRig.add(bulb);
+  }
+  const lampSpot = new THREE.SpotLight(0xffd29a, 0, 0, 0.6, 0.5, 0);
+  lampSpot.position.copy(LAMP_HEAD);
+  lampSpot.target.position.copy(LAMP_AIM);
+  scene.add(lampSpot, lampSpot.target);
+  /** 방의 낮은 빛(스탠드 원 바깥이 아주 검게 꺼지지 않게) */
+  const roomFill = new THREE.PointLight(0xffc89a, 0, 0, 0);
+  roomFill.position.set(120, 260, 420);
+  scene.add(roomFill);
+  // 고글(오른쪽 앞): 황동 테 둘 + 어두운 유리 + 다리 + 가죽 끈
+  {
+    const g = new THREE.Group();
+    g.position.set(118, DESK_Y + 9, 18);
+    g.rotation.set(-1.15, -0.35, 0);
+    const rimGeo = track(new THREE.TorusGeometry(19, 5.5, 16, 48));
+    const lensGeo = track(new THREE.CircleGeometry(19, 40));
+    for (const sx of [-1, 1]) {
+      const r = new THREE.Mesh(rimGeo, goldMatte);
+      r.position.set(sx * 25, 0, 0);
+      const cup = new THREE.Mesh(track(new THREE.CylinderGeometry(20, 22, 12, 40, 1, true)), leather);
+      cup.rotation.x = Math.PI / 2;
+      cup.position.set(sx * 25, 0, -7);
+      const lens = new THREE.Mesh(lensGeo, glass);
+      lens.position.set(sx * 25, 0, 1);
+      g.add(r, cup, lens);
+    }
+    box(goldMatte, 14, 5, 5, 0, 4, 0, g);
+    const strap = new THREE.Mesh(track(new THREE.TorusGeometry(62, 3.5, 8, 64, Math.PI * 1.2)), leather);
+    strap.rotation.set(0, 0, Math.PI * -0.1);
+    strap.scale.set(1, 0.55, 1);
+    strap.position.set(0, -6, -12);
+    g.add(strap);
+    deskRig.add(g);
+  }
+  // 쌍안경(왼쪽 앞): 몸통 둘 + 접안 링 + 이음 다리
+  {
+    const g = new THREE.Group();
+    g.position.set(-128, DESK_Y + 17, 30);
+    g.rotation.set(0, 0.5, 0);
+    const bodyGeo = track(new THREE.CylinderGeometry(15, 17, 62, 32));
+    const ringGeo = track(new THREE.TorusGeometry(15.5, 2.4, 10, 36));
+    for (const sx of [-1, 1]) {
+      const b = new THREE.Mesh(bodyGeo, rubber);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(sx * 18, 0, 0);
+      const r1 = new THREE.Mesh(ringGeo, goldMatte);
+      r1.position.set(sx * 18, 0, 31);
+      const r2 = new THREE.Mesh(ringGeo, goldMatte);
+      r2.position.set(sx * 18, 0, -31);
+      const eye = new THREE.Mesh(track(new THREE.CircleGeometry(13, 32)), glass);
+      eye.position.set(sx * 18, 0, 31.5);
+      g.add(b, r1, r2, eye);
+    }
+    box(goldMatte, 22, 8, 26, 0, 6, 0, g);
+    deskRig.add(g);
+  }
+  // 파우치(오른쪽 뒤): 가죽 몸통 + 덮개 + 황동 단추
+  {
+    const g = new THREE.Group();
+    g.position.set(170, DESK_Y, -70);
+    g.rotation.y = -0.4;
+    box(leather, 96, 52, 40, 0, 26, 0, g);
+    const flap = box(leather, 98, 6, 34, 0, 50, 8, g);
+    flap.rotation.x = 0.5;
+    const btn = new THREE.Mesh(track(new THREE.SphereGeometry(5, 16, 12)), goldMatte);
+    btn.position.set(0, 40, 21);
+    g.add(btn);
+    deskRig.add(g);
+  }
+  // 코르크판(뒤, 책상에 기대 선다): 나무 틀 + 코르크 + 표본 카드 14장 + 빨간 핀
+  const CORK = { w: 520, h: 260, z: -270, y: DESK_Y + 175 };
+  const corkCards: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; j: number }[] = [];
+  {
+    const g = new THREE.Group();
+    g.position.set(0, CORK.y, CORK.z);
+    g.rotation.x = -0.12;
+    box(woodDark, CORK.w + 24, CORK.h + 24, 10, 0, 0, -4, g);
+    box(cork, CORK.w, CORK.h, 4, 0, 0, 2, g);
+    const cardGeo = track(new THREE.PlaneGeometry(42, 56));
+    const pinGeo = track(new THREE.SphereGeometry(4, 12, 10));
+    for (let j = 0; j < 14; j++) {
+      const col = j % 7;
+      const row = Math.floor(j / 7);
+      const mat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, map: blankTex, roughness: 0.6, metalness: 0 }));
+      const m = new THREE.Mesh(cardGeo, mat);
+      m.position.set((col - 3) * 66 + (row ? 10 : -6), row === 0 ? 52 : -52, 5);
+      m.rotation.z = (((j * 37) % 11) - 5) * 0.012;
+      const back = box(paper, 46, 60, 0.6, m.position.x, m.position.y, 4.4, g);
+      back.rotation.z = m.rotation.z;
+      const pin = new THREE.Mesh(pinGeo, pinRed);
+      pin.position.set(m.position.x, m.position.y + 25, 9);
+      g.add(m, pin);
+      corkCards.push({ mesh: m, mat, j });
+    }
+    deskRig.add(g);
+  }
+  // 첫 판 두 표본 카드의 받침대(검은 나무 턱). 카드·금 테는 pairSlots(DOM 카드와 같은 색)를 쓴다
+  const cardFeet = [0, 1].map(() => {
+    const m = new THREE.Mesh(boxGeo, woodDark);
+    deskRig.add(m);
+    return m;
+  });
+
   // 벽 피사계 심도: 빛줄기·안개·금가루처럼 깊이를 쓰지 않는 반투명 물체는 깊이 그림에서 뺀다(안개 막의 깊이가 링·벽 초점을 흐트렸다)
   let noDepth: THREE.Object3D[] | null = null;
   {
@@ -915,15 +1104,18 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   /** 벽이 밝아지는 배율: 트로피가 화면을 떠나기 전에 먼저 올린다(초점 밝기가 떨어지지 않게) */
   function launchWallGain(l: Launch): number {
+    if (TABLE_MODE) return 1 + 1.6 * smoother(span(l.lt, 0.5, 0.6));
     const k = l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 0.6)) : smoother(span(l.lt, 0, 0.6));
     return 1 + 2.4 * k;
   }
   /** 벽 포스터가 색을 되찾는 진행(0~1). 회색 필터가 아니라 어두운 방: 색은 그대로 두고 빛만 낮다 */
   function launchColor(l: Launch): number {
+    if (TABLE_MODE) return smoother(span(l.lt, 0.5, 1.2));
     return l.kind === 'full' ? smoother(span(l.lt, l.tl.pullAt + 1.4, l.tl.gatherAt + 1.2)) : smoother(span(l.lt, 0, 0.6));
   }
   /** 두 칸에 빛이 모이는 진행(0~1). 정지 때 다 모인다 */
   function launchGather(l: Launch): number {
+    if (TABLE_MODE) return 0;
     return smoother(span(l.lt, l.tl.gatherAt, l.tl.poolAt + 0.3));
   }
 
@@ -1137,6 +1329,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       l.hooks.onPhase(phase);
     }
     trophy.rotation.y = l.rotY;
+    if (TABLE_MODE) return applyTable(l, lt);
     if (lt < tl.arriveAt || l.arrive === null) computeArrive(l);
     const portrait = fovScale > 1;
     const full = l.kind === 'full';
@@ -1323,6 +1516,186 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       banned: [],
     };
   }
+  // ── D3-13 탁상 모형 동작(시각은 lib/awards/launch LAUNCH_TIMELINES.full) ──
+  const TABLE_MODE = true as boolean;
+  /** 스탠드가 딸깍 켜지는 시각 */
+  const CLICK_AT = 0.5;
+  const tPos = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const tLook = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const tPosCurve = new THREE.CatmullRomCurve3(tPos, false, 'centripetal');
+  const tLookCurve = new THREE.CatmullRomCurve3(tLook, false, 'centripetal');
+  const tTmp = new THREE.Vector3();
+  interface TableTarget {
+    center: THREE.Vector3;
+    w: number;
+    h: number;
+  }
+  /** 대결 카드 rect(px) → 책상 위 두 카드 자리와 도착 카메라(수평 정면) */
+  function computeTable(l: Launch): { targets: TableTarget[]; cam: THREE.Vector3 } {
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    const got = l.hooks.cards();
+    const rectH = Math.min(h * 0.53, 440);
+    const rectW = rectH * 0.75;
+    const rects = got ?? {
+      a: { left: w / 2 - 38 - rectW, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
+      b: { left: w / 2 + 38, top: h * 0.56 - rectH / 2, width: rectW, height: rectH },
+    };
+    const tiles = pairLayout(rects.a, rects.b, CARD_H);
+    const pa = cardPlacement(rects.a, { width: w, height: h }, FOV_WIDE * fovScale, CARD_H);
+    // 두 카드 아래 끝이 책상 위(받침 턱 위)에 오도록 카메라 높이를 정한다
+    const lowest = Math.min(...tiles.map((t) => t.dy - t.h / 2));
+    const aY = DESK_Y + 3 - lowest; // 카드 쌍 가운데 높이
+    const aCenter = new THREE.Vector3(tiles[0].dx, aY + tiles[0].dy, CARD_Z);
+    const cam = new THREE.Vector3(aCenter.x - pa.right, aCenter.y - pa.up, CARD_Z + pa.distance);
+    const targets = tiles.map((t, k) => {
+      const s = pairSlots[k];
+      const r = k === 0 ? rects.a : rects.b;
+      s.u.uRound.value.set(4 / r.width, 4 / r.height);
+      const ar = r.width / r.height;
+      if (s.img !== null && Math.abs(ar - s.ar) > 0.002) {
+        s.ar = ar;
+        const c = coverCrop(s.img.width ?? 0, s.img.height ?? 0, s.photo ? PHOTO_ASPECT : ar);
+        s.u.uXf.value.set(c.repeatX, c.repeatY, c.offsetX, c.offsetY);
+        const band = s.photo ? Math.min(1, ar / PHOTO_ASPECT) : 1;
+        s.u.uBand.value.set(0.5 - band / 2, 0.5 + band / 2);
+      }
+      return { center: new THREE.Vector3(t.dx, aY + t.dy, CARD_Z), w: t.w, h: t.h };
+    });
+    return { targets, cam };
+  }
+
+  function applyTable(l: Launch, lt: number): boolean {
+    const tl = l.tl;
+    const portrait = fovScale > 1;
+    bokeh.enabled = false;
+    deskRig.visible = true;
+    const { targets, cam } = computeTable(l);
+
+    // 모형 바닥: 반사판·바닥 막을 받침 크기로 줄인다(70 → 33)
+    const fs = lt < tl.pullAt ? 1 : 33 / 70;
+    floorTint.scale.set(fs, fs, 1);
+    floorMirror?.scale.set(fs, fs, 1);
+
+    // 0~0.5 객석 조명이 내려간다 → 0.5 딸깍: 스탠드가 켜지고 무대 전체가 따뜻한 빛 원 안에 든다
+    const dimK = 1 - 0.8 * span(lt, 0, CLICK_AT);
+    const click = smoother(span(lt, CLICK_AT, CLICK_AT + 0.07));
+    const stageK = dimK * (1 - click) + 0.35 * click;
+    for (const s of [key, poolSpot, pinSpot, back, fill, ...rims]) s.intensity *= stageK;
+    edgeMat.color.multiplyScalar(0.3 + 0.7 * click);
+    haloMat.color.multiplyScalar(0.25 + 0.45 * click);
+    const away = 1 - smoother(span(lt, 0, CLICK_AT + 0.3));
+    for (const b of beams) (b.mat.uniforms.strength as { value: number }).value *= away;
+    dustMat.opacity *= away;
+    for (const m of hazeMats) (m.uniforms.level as { value: number }).value *= away;
+    tipLight.intensity = 0;
+
+    // 물러나는 동안 안개를 걷는다(무대 밖 책상 세계가 보이게)
+    const pull = span(lt, tl.pullAt, tl.pullAt + 1.4);
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = 0.012 * (1 - smoother(pull));
+    if (camera.far < 2999) {
+      camera.far = 3000;
+      camera.updateProjectionMatrix();
+    }
+
+    // 스탠드 빛: 딸깍 켜진 뒤 그대로. 3.6~4.8 두 카드 쪽으로 기울고 좁아진다
+    const gather = smoother(span(lt, tl.gatherAt, tl.arriveAt));
+    lampSpot.intensity = 6 * click;
+    const mid = tTmp.copy(targets[0].center).lerp(targets[1].center, 0.5);
+    lampSpot.target.position.copy(LAMP_AIM).lerp(mid.setY(DESK_Y + 15), gather * 0.75);
+    lampSpot.angle = 0.6 - 0.12 * gather;
+    bulbMat.color.setRGB(1, 0.86, 0.62).multiplyScalar(1.6 * click);
+    roomFill.intensity = 0.55 * smoother(span(lt, tl.pullAt, tl.pullAt + 1.8)) * (1 - 0.4 * gather);
+    scene.environmentIntensity = Math.max(scene.environmentIntensity, 0.35 * click);
+
+    // 코르크판 카드: 읽힌 포스터를 차례로(첫 판 두 게임은 뺀다)
+    const loaded = itemTex.map((x, i) => (x !== null && !l.banned.includes(i) ? i : -1)).filter((i) => i >= 0);
+    for (const c of corkCards) {
+      if (c.mat.map === blankTex && loaded.length > 0) {
+        c.mat.map = itemTex[loaded[(c.j * 5 + 3) % loaded.length]];
+      }
+    }
+
+    // 두 표본 카드: 책상 위에 서 있다(처음부터). 금 테 액자 + 받침 턱. 도착 0.6초 전 DOM 카드 색으로
+    const g = smoother(span(lt, tl.arriveAt - 0.6, tl.arriveAt));
+    targets.forEach((t, k) => {
+      const s = pairSlots[k];
+      s.u.uSat.value = 1;
+      s.u.uLevel.value = 0.9 * (1 - g) + g;
+      s.u.uExact.value = g;
+      s.u.uLift.value = Math.pow(s.lift, 2.2);
+      s.u.uSpec.value = 1 - smoother(span(lt, tl.arriveAt - 1.0, tl.arriveAt - 0.3));
+      s.mesh.position.copy(t.center).sub(wall.position);
+      s.mesh.quaternion.identity();
+      s.mesh.scale.set(t.w, t.h, 1);
+      s.box.position.copy(t.center).sub(wall.position).add(new THREE.Vector3(0, 0, -0.9));
+      s.box.quaternion.identity();
+      s.box.scale.set(t.w + 2.6, t.h + 2.6, 1.4);
+      cardFeet[k].scale.set(t.w * 0.7, 4, 10);
+      cardFeet[k].position.set(t.center.x, DESK_Y + 2, CARD_Z - 1.5);
+      const sp = pairSpots[k];
+      sp.distance = 0;
+      sp.decay = 0;
+      sp.position.copy(t.center).add(new THREE.Vector3(t.center.x * 0.4, 140, 120));
+      sp.target.position.copy(t.center);
+      sp.angle = Math.atan((Math.max(t.w, t.h) * 0.75) / 185);
+      sp.penumbra = 0.6;
+      sp.intensity = 2.2 * gather * (1 - g * 0.5);
+    });
+    backingMat.color.setScalar(0);
+    if (bloom) bloom.strength = (BRIGHTNESS.bloomStrength + 0.08 * click) * (1 - g);
+
+    // 카메라: 0~1.0 제자리(심사위원석) → 1.0~4.8 한 줄로 물러나 올라갔다가 책상 높이 카드 앞으로 내려앉는다
+    const from = l.from;
+    tPos[0].copy(from.pos);
+    tLook[0].copy(from.look);
+    tPos[1].copy(from.pos).lerp(portrait ? new THREE.Vector3(30, 60, 120) : new THREE.Vector3(36, 52, 105), 0.55);
+    tLook[1].set(0, 4, -4);
+    tPos[2].copy(portrait ? new THREE.Vector3(46, 110, 250) : new THREE.Vector3(48, 88, 200));
+    tLook[2].set(0, -14, -30);
+    tPos[3].copy(cam);
+    tLook[3].copy(cam).add(new THREE.Vector3(0, 0, -60));
+    const e = knotProgress(lt, [
+      [tl.pullAt, 0],
+      [tl.pullAt + 1.1, 0.3],
+      [tl.gatherAt, 0.78],
+      [tl.arriveAt, 1],
+    ]);
+    tPosCurve.getPoint(e, lPos);
+    tLookCurve.getPoint(e, lLook);
+    if (Math.abs(camera.near - 0.1) > 1e-4) {
+      camera.near = 0.1;
+      camera.updateProjectionMatrix();
+    }
+    camera.position.copy(lPos);
+    if (lt >= tl.arriveAt) camera.quaternion.identity();
+    else camera.lookAt(lLook);
+    smoothPos.copy(camera.position);
+    smoothLook.copy(lLook);
+    const fov = FOV_WIDE * fovScale;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    return true;
+  }
+  function resetTable() {
+    deskRig.visible = false;
+    lampSpot.intensity = 0;
+    roomFill.intensity = 0;
+    bulbMat.color.setScalar(0);
+    floorTint.scale.set(1, 1, 1);
+    floorMirror?.scale.set(1, 1, 1);
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = 0.012;
+    camera.far = 160;
+    camera.updateProjectionMatrix();
+    for (const sp of pairSpots) {
+      sp.distance = 30;
+      sp.decay = 1.2;
+      sp.penumbra = 0.85;
+    }
+  }
+
   /** 출발 상태를 걷고 평소 무대로 */
   function resetLaunch() {
     camera.near = 0.1;
@@ -1343,6 +1716,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       s.box.position.set(0, -30, 0);
     }
     if (bloom) bloom.strength = BRIGHTNESS.bloomStrength;
+    resetTable();
   }
 
   // ── 결과 장면 배치: ResultFrame(px) → 월드. 카메라는 수평으로 포스터를 정면에서 보고, 포스터가 frame 자리(높이·세로 위치)에
