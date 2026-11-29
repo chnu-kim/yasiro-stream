@@ -2495,3 +2495,70 @@
     margin-top: 18px;
   }
 }
+/* ─── 오프닝(시작하기 → 첫 판, opening/O4-02) ───
+   시작하면 입장 글자·버튼·조작은 0.4초에 물러나고 무대만 남는다(nav도 data-playing으로 숨는다).
+   대진이 오면 대결 화면이 투명하게 위에 붙고(data-entering), 무대는 화면에 고정된다(data-under).
+   이음 시각에 무대가 0.5초에 걸쳐 걷히고(data-opening='out') 카드·머리말이 제자리에서 겹쳐 나타난다 */
+.ceremony[data-opening] .ceremonyTop,
+.ceremony[data-opening] .ceremonyBottom,
+.ceremony[data-opening] .stageControl,
+.ceremony[data-opening] .preparing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.ceremony[data-under] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  height: auto;
+  min-height: 0;
+  z-index: 0;
+}
+
+.ceremony[data-opening='out'] {
+  opacity: 0;
+  transition: opacity 0.5s ease 0.1s;
+}
+
+@keyframes judgeOut {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+@keyframes backdropOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.judgeDialog[data-closing] {
+  animation: judgeOut 0.28s ease both;
+}
+
+.judgeDialog[data-closing]::backdrop {
+  animation: backdropOut 0.28s ease both;
+}
+
+.match[data-opened] .matchHeader,
+.match[data-opened] .versus,
+.match[data-opened] .tools {
+  transition: opacity 0.3s ease;
+}
+
+.match[data-opened] .matchHeader {
+  transition: opacity 0.4s ease 0.15s;
+}
+
+.match[data-entering] .matchHeader,
+.match[data-entering] .tools {
+  opacity: 0;
+}
+
+/* 카드는 0이 아니라 아주 옅게: 완전히 투명하면 그림을 미리 그리지 않아 이음 순간 그림 풀기로 프레임이 끊겼다 */
+.match[data-entering] .versus {
+  opacity: 0.004;
+}

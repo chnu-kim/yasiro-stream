@@ -53,6 +53,8 @@ export const STATUES: Record<StatueId, StatueDef> = {
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
     rim2Gain: 0.45,
+    // 금 신상은 망치 자국을 남긴다(다른 석상은 기본 0.35, 오프닝 공통 가드)
+    material: { ham: 0.75 },
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {

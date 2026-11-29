@@ -172,6 +172,10 @@ export interface OpeningKit extends StageExtension {
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
   bloomThreshold: number | null;
+  /** 매크로 키 세기 배율(기본 1) */
+  macroKeyGain: number;
+  /** 노출 배율(기본 1, 매크로 −30%에 곱한다). 석상 비트는 0.72(−0.5EV)를 권장 */
+  exposure: number;
   ctx: StageContext;
   /** 준비 시간(ms): 석상별 생성, 포스터 아틀라스 */
   timings: Record<string, number>;
@@ -594,6 +598,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     manual: false,
     choreograph: null,
     bloomThreshold: 0.94,
+    exposure: 1,
+    macroKeyGain: 1,
     ctx,
     timings: {},
     start(stageT) {
@@ -626,8 +632,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
-      macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      macroKey.intensity = 150 * mk * kit.macroKeyGain;
+      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -650,7 +656,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       const path = kit.camera.path;
       if (path) {
         const cam = ctx.camera;
-        const smp = path.sample(ot, kit.camera.last ?? undefined);
+        // choreograph가 kit.time을 바꿀 수 있다(오프닝 시계 늦추기). 바꾼 값으로 찍는다
+        const smp = path.sample(kit.time, kit.camera.last ?? undefined);
         kit.camera.last = smp;
         cam.position.copy(smp.pos);
         cam.lookAt(smp.look);
