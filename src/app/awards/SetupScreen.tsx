@@ -189,7 +189,7 @@ export default function SetupScreen({
       <AwardsStage
         entries={nominees}
         intro={intro}
-        launch={launch === null ? null : { kind: launch.kind, pair: launch.pair }}
+        launch={launch === null ? null : { kind: launch.kind, pair: launch.pair, field: launch.field }}
         onLaunchPhase={onLaunchPhase}
         warmKey={warmKey}
         skipKey={skipKey}

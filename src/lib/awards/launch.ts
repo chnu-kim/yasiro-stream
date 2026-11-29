@@ -42,40 +42,31 @@ export const HANDOFF_FADE = 0.8;
 /** 뒤에 남은 무대가 물러나는 시간(CSS와 같은 값) */
 export const STAGE_FADE = 1.2;
 
-export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
-  // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
-  full: {
-    macroAt: 0.7,
-    beats: [1.3, 2.1, 2.9, 3.7],
-    pullAt: 4.4,
-    lightsAt: 6.3,
-    gatherAt: 6.6,
-    focusAt: 7.4,
-    focusEnd: 8.8,
-    poolAt: 10.8,
-    arriveAt: 11.4,
-    handoffAt: 11.5,
-    fadeAt: 13.2,
-    endAt: 14.4,
-    skipAt: 2,
-  },
-  // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
-  short: {
-    macroAt: -1,
-    beats: [],
-    pullAt: 0,
-    lightsAt: 0,
-    gatherAt: 0.2,
-    focusAt: 0,
-    focusEnd: 0,
-    poolAt: 1.5,
-    arriveAt: 2.1,
-    handoffAt: 2.15,
-    fadeAt: 2.25,
-    endAt: 3.0,
-    skipAt: 2,
-  },
+// 출발 3차 D3-11(회전 무대, 거친 시안): 첫 방문·재방문 같은 판. pullAt 2.4에서 대진을 기다린다(회전이 그 자리에서 멈춘다)
+const D3_11: LaunchTimeline = {
+  macroAt: -1,
+  beats: [],
+  pullAt: 2.4,
+  lightsAt: 3.2,
+  gatherAt: 4.0,
+  focusAt: 0,
+  focusEnd: 0,
+  poolAt: 4.0,
+  arriveAt: 5.4,
+  handoffAt: 5.5,
+  fadeAt: 6.7,
+  endAt: 7.9,
+  skipAt: 2,
 };
+
+/** 회전반 각(rad, 시각 t초): 0.4초에 돌기 시작 → 3.3초에 반 바퀴를 4% 넘어 멈춤 → 4.0초에 반 바퀴로 돌아와 정지 */
+export function turntableAngle(t: number): number {
+  const peak = Math.PI * 1.04;
+  if (t <= 3.3) return peak * smootherstep(span(t, 0.4, 3.3));
+  return Math.PI + (peak - Math.PI) * (1 - smootherstep(span(t, 3.3, 4.0)));
+}
+
+export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = { full: D3_11, short: D3_11 };
 
 /** 대결 화면 뒤에 남은 무대가 물러나는 시간(초). CSS --launch-fade */
 export function launchFade(kind: LaunchKind): number {
