@@ -112,6 +112,7 @@ function statuesOn(kit: OpeningKit, rim: (id: StatueId) => number, key: (id: Sta
     const s = kit.statues[id];
     if (!s) continue;
     s.group.visible = true;
+    kit.showStatue(id, true);
     s.rimLevel = rim(id);
     s.keyLevel = key(id);
     s.glowLevel = 0.07 * (s.def.glowGain ?? 1);

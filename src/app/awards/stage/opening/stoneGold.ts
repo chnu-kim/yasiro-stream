@@ -151,7 +151,7 @@ const MAP = /* glsl */ `
 
 const ROUGH = /* glsl */ `
   // 돌 거칠기 0.42~0.9(잡음): 림 빛이 결 따라 은은하게 미끄러지는 '공단 돌'(r2: 균일 0.75 근처는 점토). 금 0.2~0.42
-  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.12 * (kFine - 0.5) + 0.08 * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.2, 0.62), kG);
+  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.1 * (kFine - 0.5) + 0.03 * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.16, 0.62), kG);
 `;
 
 const NORMAL = /* glsl */ `
@@ -160,7 +160,7 @@ const NORMAL = /* glsl */ `
     // 결 노멀: 중간 결 + 고운 잡음 + 알갱이(가까울 때만) + 균열 홈 + 복셀 모서리. 금은 망치 자국 정도만
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
     float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
-      + kG * 0.35 * smoothstep(0.0, 0.32, kHam);
+      + kG * 0.1 * smoothstep(0.0, 0.32, kHam) + kG * 0.08 * kFine;
     vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }

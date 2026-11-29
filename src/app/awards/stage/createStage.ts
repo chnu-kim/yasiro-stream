@@ -64,6 +64,8 @@ export interface StageContext {
   /** 단 위 트로피 그룹(원점 = 받침 바닥 가운데, 단 꼭대기 높이에 있다) */
   trophy: THREE.Group;
   halo: THREE.Group;
+  /** 입장 링 붓끝을 따라가던 작은 따뜻한 점광(무대가 매 프레임 놓은 뒤 확장이 덮어쓸 수 있다). O4-13 오프닝이 붓끝을 이어 간다 */
+  tipLight: THREE.PointLight;
   wall: THREE.Group;
   /** 단 꼭대기 높이(월드 y) */
   stageTop: number;
@@ -1086,6 +1088,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
         compact,
         trophy,
         halo,
+        tipLight,
         wall,
         stageTop: STAGE_TOP,
         gains,
