@@ -7,7 +7,7 @@ import type { OpeningKit } from './stage/opening';
 import type { CardRect, OpeningRun } from './stage/opening/O4-13';
 
 /** O4-13 시각(초). 안무 모듈을 동적으로 읽기 전에도 쓰려고 여기 둔다(O4-13.ts O4_13과 같은 값) */
-export const OPENING_TIMES = { handoffAt: 14.7, holdAt: 12.8, freezeAt: 13.3, doneAfter: 0.6 } as const;
+export const OPENING_TIMES = { handoffAt: 16.4, holdAt: 14.8, freezeAt: 15.3, doneAfter: 0.6 } as const;
 
 type Choreo = (t: number, kit: OpeningKit, run: OpeningRun) => void;
 

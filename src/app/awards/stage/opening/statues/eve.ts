@@ -62,7 +62,7 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
     ],
     // O4-04 손질: 화면에서 선 하나였다 → 뿌리 0.26·끝 0.08로 굵게, 덜 납작하게
     roundedTaper(0.26, 0.08, 0.03, 0.05),
-    { seg: 110, radial: 18, gold: (t) => (t > 0.93 ? 1 : 0), flat: 0.9 },
+    { seg: 110, radial: 18, gold: (t) => (t > 0.86 ? 1 : 0), flat: 0.9 },
   );
   const tie = new THREE.TorusGeometry(0.22, 0.05, 8, 24);
   tie.deleteAttribute('uv');
