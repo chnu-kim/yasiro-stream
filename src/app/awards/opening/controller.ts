@@ -133,6 +133,6 @@ export function openingPosters(entries: readonly AwardEntry[]) {
     .filter((e) => e.divisions.includes('2026'))
     .map((e) => {
       const m = stillMedia(e);
-      return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
+      return { id: e.id, name: e.name, no: e.no, kind: m.kind, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url) };
     });
 }

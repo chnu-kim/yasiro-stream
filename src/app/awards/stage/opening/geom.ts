@@ -171,6 +171,41 @@ export function pedestal(r: number, h: number): THREE.BufferGeometry {
   return lathe;
 }
 
+/** 바닥에 앉는 네모 돌 대좌(O4-11): 아래 굽(조금 넓게) → 몸 → 위 갓돌. 갓돌 아래 모서리에 가는 금 몰딩 한 줄, 굽 위에 한 줄.
+ *  면마다 평평하게(깎은 돌). r = 몸 반 폭(m), h = 높이. 떠 있는 바위·역원뿔은 블록아웃으로 읽혔다(O4-11 비평 2) */
+export function plinthBlock(r: number, h: number): THREE.BufferGeometry {
+  const k = Math.SQRT2; // 4각 회전체: 반지름 = 반 폭 × √2
+  const prof: [number, number, number][] = [
+    [0, 0, 0],
+    [r * 1.16 * k, 0, 0],
+    [r * 1.16 * k, 0.2, 0],
+    [r * 1.1 * k, 0.24, 0],
+    [r * 1.08 * k, 0.26, 1],
+    [r * 1.08 * k, 0.3, 1],
+    [r * 1.03 * k, 0.32, 0],
+    [r * k, 0.36, 0],
+    [r * k, h - 0.34, 0],
+    [r * 1.03 * k, h - 0.3, 0],
+    [r * 1.06 * k, h - 0.28, 1],
+    [r * 1.06 * k, h - 0.22, 1],
+    [r * 1.1 * k, h - 0.2, 0],
+    [r * 1.12 * k, h - 0.17, 0],
+    [r * 1.12 * k, h - 0.015, 0],
+    [r * 1.1 * k, h, 0],
+    [0, h + 0.001, 0],
+  ];
+  const lathe = new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 4, Math.PI / 4);
+  lathe.deleteAttribute('uv');
+  const g = new Float32Array(lathe.attributes.position.count);
+  for (let i = 0; i < g.length; i++) g[i] = prof[i % prof.length][2];
+  lathe.setAttribute('gold', new THREE.BufferAttribute(g, 1));
+  // 면마다 평평한 노멀(돌 모서리가 둥글게 번지지 않게)
+  const flat = lathe.toNonIndexed();
+  lathe.dispose();
+  flat.computeVertexNormals();
+  return flat;
+}
+
 /** 복셀 격자(정수 좌표 집합)를 바깥 면만 있는 메시로. px = 한 칸 크기(m). tone(x,y,z) = 칸 색조(-1~1), gold(x,y,z) */
 export function voxelMesh(
   cells: readonly (readonly [number, number, number])[],

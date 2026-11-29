@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { StageContext, StageExtension } from '../createStage';
 import { CameraPath, createDof, type CamSample } from './camera';
 import { createDebris, type Debris } from './debris';
-import { pedestal, rockBase } from './geom';
+import { pedestal, plinthBlock, rockBase } from './geom';
 import {
   createPosterField,
   layoutAmphitheater,
@@ -38,8 +38,12 @@ export interface StatuePlacement {
   /** 받침 높이(m) */
   plinth?: number;
   scale?: number;
-  /** 'rock' = 떠 있는 바위(기본), 'pedestal' = 금 띠 북 받침, 'none' */
-  base?: 'rock' | 'pedestal' | 'none';
+  /** 'rock' = 떠 있는 바위(기본), 'pedestal' = 금 띠 북 받침, 'block' = 바닥에 앉는 네모 돌 대좌(금 몰딩), 'none' */
+  base?: 'rock' | 'pedestal' | 'block' | 'none';
+  /** 'block' 대좌 반 폭 배율(기본 1) */
+  plinthW?: number;
+  /** 받침 돌 바탕색(기본 0x4e463e) */
+  plinthStone?: number;
 }
 
 /** 기본 배치(r2): 높이·깊이를 엇갈린 두 겹. 앞 둘(일라오이·해병)은 크고 가깝게, 뒤 넷은 서로 다른 높이의 바위 위에 떠 있다.
@@ -438,8 +442,13 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     const baseKind = place.base ?? 'rock';
     const plinthH = baseKind === 'none' ? 0 : (place.plinth ?? 2.2);
     if (baseKind !== 'none') {
-      const geo = baseKind === 'rock' ? rockBase(PEDESTAL_R[id] * scale * 1.05, plinthH, si + 3) : pedestal(PEDESTAL_R[id] * scale * 0.9, plinthH);
-      const mat = stoneGoldMaterial({ grain: 1.1, cracks: 0.8, stone: 0x4e463e, envMap: env, envMapIntensity: 0.8 });
+      const geo =
+        baseKind === 'rock'
+          ? rockBase(PEDESTAL_R[id] * scale * 1.05, plinthH, si + 3)
+          : baseKind === 'block'
+            ? plinthBlock(PEDESTAL_R[id] * scale * 0.78 * (place.plinthW ?? 1), plinthH)
+            : pedestal(PEDESTAL_R[id] * scale * 0.9, plinthH);
+      const mat = stoneGoldMaterial({ grain: 1.1, cracks: baseKind === 'block' ? 0.35 : 0.8, stone: place.plinthStone ?? 0x4e463e, envMap: env, envMapIntensity: 0.8 });
       const ped = new THREE.Mesh(geo, mat);
       disposables.push(geo, mat);
       group.add(ped);
