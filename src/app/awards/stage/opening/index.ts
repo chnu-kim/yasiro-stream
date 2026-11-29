@@ -259,10 +259,22 @@ function engravingTexture(): THREE.CanvasTexture {
   g.fillRect(0, 0, W, H);
   let s = 7;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 26000; i++) {
+  // 둥근 주조 알갱이(네모 점은 매크로에서 픽셀 모자이크로 보였다, O4-04 1차 손질) + 살짝 흐려 경사를 만든다
+  for (let i = 0; i < 30000; i++) {
     const v = 30 + Math.floor(rnd() * 46);
     g.fillStyle = `rgb(${v},${v},${v})`;
-    g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 3, 2 + rnd() * 3);
+    g.beginPath();
+    g.arc(rnd() * W, rnd() * H, 0.9 + rnd() * 1.8, 0, Math.PI * 2);
+    g.fill();
+  }
+  {
+    const tmp = document.createElement('canvas');
+    tmp.width = W;
+    tmp.height = H;
+    const tg = tmp.getContext('2d')!;
+    tg.filter = 'blur(1.4px)';
+    tg.drawImage(c, 0, 0);
+    g.drawImage(tmp, 0, 0);
   }
   // 위아래 테(높게)
   g.fillStyle = '#e6e6e6';
@@ -663,10 +675,14 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
         return;
       }
       if (mode === 'acc' && !kit.manual) {
+        // 벽시계로 쌓는다(무대 dt는 0.05초에서 잘려 프레임이 느린 기기에서 오프닝이 몇 배로 늘어졌다). 탭 복귀 등 긴 공백은 0.2초까지만
+        const now = performance.now();
         if (pendingBegin) {
           pendingBegin = false;
           kit.time = 0;
-        } else kit.time += Math.min(Math.max(dt, 0), 0.05) * (kit.rate?.(kit.time) ?? 1);
+        } else kit.time += Math.min(Math.max((now - wallAt) / 1000, 0), 0.2) * (kit.rate?.(kit.time) ?? 1);
+        wallAt = now;
+        void dt;
       } else if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
       const ot = kit.time;
       kit.debris?.update(ot);
@@ -759,6 +775,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
   let startAt = -1;
   let mode: 'off' | 'abs' | 'acc' = 'off';
   let pendingBegin = false;
+  let wallAt = 0;
   /** 키트가 바꾼 무대 값을 입장 상태로(오프닝 전·stop·dispose) */
   function restoreStage() {
     scene.environment = stageEnv;

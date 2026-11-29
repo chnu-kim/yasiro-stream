@@ -168,7 +168,8 @@ export default function SetupScreen({
     <section
       className={styles.ceremony}
       data-launch={drawing || undefined}
-      data-ceremony=""
+      // 오프닝 동안은 nav를 띄우지 않는다(띄우면 밑에 깔린 대결 화면이 nav 높이만큼 올라가 있다가 무대가 내려갈 때 툭 내려왔다)
+      data-ceremony={openingPhase === 'off' ? '' : undefined}
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
