@@ -30,7 +30,10 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  handoff,
 }: {
+  /** 출발 연출 마지막 화면(무대 캔버스 그림). 이 위에서 대결 화면으로 녹아든다 */
+  handoff?: { url: string; rect: { left: number; top: number; width: number; height: number } } | null;
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
   headingRef: Ref<HTMLHeadingElement>;
@@ -46,7 +49,7 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  const [card, setCard] = useState(() => run.picks.length === 0 && !handoff);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -129,7 +132,18 @@ export default function MatchScreen({
   return (
     <div className={styles.match} data-screen="match" data-hide-footer="">
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {handoff ? (
+        // eslint-disable-next-line @next/next/no-img-element -- 인계용 캔버스 그림(data URL)
+        <img
+          className={styles.handoff}
+          src={handoff.url}
+          alt=""
+          aria-hidden="true"
+          style={{ left: handoff.rect.left, top: handoff.rect.top, width: handoff.rect.width, height: handoff.rect.height }}
+        />
+      ) : (
+        <div className={styles.fromBlack} aria-hidden="true" />
+      )}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -155,7 +169,7 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        className={handoff ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >

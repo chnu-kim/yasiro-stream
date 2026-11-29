@@ -6,7 +6,14 @@ import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
-import type { Stage, StageIntro } from './stage/createStage';
+import type { DuelCast, Stage, StageIntro } from './stage/createStage';
+
+/** 출발 연출(D3-15) 연결: AwardsApp이 대진을 받으면 setCast, 연출이 끝나면 done, 인계 그림은 snapshot */
+export interface LaunchLink {
+  setCast?: (cast: DuelCast) => void;
+  snapshot?: () => { url: string; rect: { left: number; top: number; width: number; height: number } } | null;
+  done?: () => void;
+}
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -25,7 +32,9 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  launchLink,
 }: {
+  launchLink?: { current: LaunchLink };
   entries: readonly AwardEntry[];
   intro: StageIntro;
   launching: boolean;
@@ -78,9 +87,18 @@ export default function AwardsStage({
           compact: window.matchMedia('(max-width: 640px)').matches,
           onReady: () => readyRef.current(),
           onHeroImage: (ok, at) => heroImageRef.current?.(ok, at),
+          onLaunchDone: () => launchLink?.current.done?.(),
           heroFrame: frameRef.current ?? null,
           ...(heroItem === undefined ? {} : { hero: heroItem }),
         });
+        if (launchLink) {
+          const st = stageRef.current;
+          launchLink.current.setCast = (c) => st.setCast(c);
+          launchLink.current.snapshot = () => {
+            const r = canvas.getBoundingClientRect();
+            return { url: st.snapshot(), rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+          };
+        }
       })
       .catch(() => {
         if (disposed) return;
@@ -93,7 +111,7 @@ export default function AwardsStage({
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem]);
+  }, [items, introMode, heroItem, launchLink]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);

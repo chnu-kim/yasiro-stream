@@ -18,7 +18,7 @@ import {
 } from '@/lib/awards/labels';
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
-import AwardsStage from './AwardsStage';
+import AwardsStage, { type LaunchLink } from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -51,7 +51,9 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  launchLink,
 }: {
+  launchLink?: { current: LaunchLink };
   division: Division;
   counts: Record<Division, number>;
   /** 무대에 올릴 후보(2026년에 한 게임). 자막의 후보 수도 이 값 */
@@ -165,7 +167,7 @@ export default function SetupScreen({
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} launchLink={launchLink} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">

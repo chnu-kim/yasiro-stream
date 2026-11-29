@@ -23,6 +23,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { coverCrop, PHOTO_ASPECT, photoWindow } from '@/lib/awards/orbit';
 import { artBrightness, CARD_TARGETS, COMPACT_HERO_TARGETS, lumaStats, type BrightnessTargets } from '@/lib/awards/brightness';
 import { RESULT_ARC_SPAN, resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
+import { buildDuel, DUEL_CUT, DUEL_END, DUEL_HOLD, type DuelCast } from './d3-15';
+export type { DuelCast } from './d3-15';
 
 export interface StageItem {
   id: string;
@@ -50,11 +52,17 @@ export interface StageOptions {
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각(초). 0 이하 = 연출 시작 전) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 출발 연출(D3-15)이 끝나 대결 화면으로 넘길 때 */
+  onLaunchDone?: () => void;
 }
 
 export interface Stage {
   /** 심사 시작: 카메라가 헤일로 안으로 날아든다. false면 제자리로 */
   setLaunch(on: boolean): void;
+  /** 출발: 첫 판 두 판·관중 그림 */
+  setCast(cast: DuelCast): void;
+  /** 지금 화면 한 장(인계용 data URL) */
+  snapshot(): string;
   skipIntro(): void;
   /** 대기 움직임 멈춤(WCAG 2.2.2). 멈추면 지금 장면 한 장만 남는다 */
   setPaused(on: boolean): void;
@@ -401,6 +409,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const rowDrift = Array.from({ length: wallRows }, () => ({ offset: 0, speed: 1 }));
   /** 게임별 포스터 텍스처(읽히는 대로 채운다) */
   const itemTex: (THREE.Texture | null)[] = items.map(() => null);
+  const duel = buildDuel(scene, track, { marble, goldEdge, goldMatte, stone: stoneBlack }, loader, renderer);
   const wall = new THREE.Group();
   wall.position.set(0, 0, 14);
   for (let row = 0; row < wallRows; row++) {
@@ -500,7 +509,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     scene.add(rim, rim.target);
     return rim;
   });
-  scene.add(new THREE.HemisphereLight(0xffd9a6, 0x120c08, BRIGHTNESS.ambient));
+  const hemi = new THREE.HemisphereLight(0xffd9a6, 0x120c08, BRIGHTNESS.ambient);
+  scene.add(hemi);
   const fill = new THREE.PointLight(0xffd9a0, 0, 30, 2);
   fill.position.set(0, 5, 13);
   scene.add(back, back.target, key, key.target, fill);
@@ -602,6 +612,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 세로 화면은 시야를 넓혀 트로피와 고리가 들어오게
     fovScale = w / h < 1.1 ? 1.75 : 1;
     camera.updateProjectionMatrix();
+    duel.place(w, h, FOV_WIDE * fovScale);
     if (started && (reduced || paused)) renderStill();
   };
   const ro = new ResizeObserver(resize);
@@ -628,6 +639,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 상태 ──
   let launch = false;
   let launchAt = -1;
+  /** 출발 시계(초). 0.6초 컷에서 대진·두 판 그림을 기다린다 */
+  let lc = 0;
+  let launchDone = false;
+  let launchPrev = -1;
   let paused = false;
   let frame = 0;
   let visible = true;
@@ -947,6 +962,38 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     layoutWall(dt, hovered, t);
     updateConfetti(dt, t);
     placeCamera(t, dt);
+    let fireDone = false;
+    if (launch) {
+      // 실제 경과 시간(느린 프레임에서도 연출 길이가 늘어지지 않게)
+      lc += Math.min(launchPrev < 0 ? 0 : (now - launchPrev) / 1000, 0.25);
+      launchPrev = now;
+      if (lc > DUEL_HOLD && !duel.ready()) lc = DUEL_HOLD;
+      // D3-15: 0~0.4 입장 조명을 30%까지 내린다(전조등이 읽히게, 다만 무대가 꺼지지는 않게)
+      const dim = 1 - 0.7 * clamp01(lc / DUEL_CUT);
+      key.intensity *= dim;
+      fill.intensity *= dim;
+      poolSpot.intensity *= dim;
+      pinSpot.intensity *= dim;
+      tipLight.intensity *= dim;
+      rims[0].intensity *= dim;
+      rims[1].intensity *= dim;
+      hemi.intensity = BRIGHTNESS.ambient * dim;
+      edgeMat.color.multiplyScalar(dim);
+      haloMat.color.multiplyScalar(dim);
+      for (const b of beams) (b.mat.uniforms.strength as { value: number }).value *= dim;
+      for (const m of hazeMats) (m.uniforms.level as { value: number }).value *= dim;
+      dustMat.opacity *= dim;
+      const exp = duel.update(lc, camera, { hemi, scene }, now / 1000);
+      renderer.toneMappingExposure = exp ?? BRIGHTNESS.exposure;
+      if (lc >= DUEL_END && !launchDone) {
+        launchDone = true;
+        fireDone = true;
+      }
+    } else {
+      duel.root.position.y = -1000; // 화면 밖(보이게 둬야 광원 수가 그대로라 출발 때 셰이더를 다시 만들지 않는다)
+      hemi.intensity = BRIGHTNESS.ambient;
+      renderer.toneMappingExposure = BRIGHTNESS.exposure;
+    }
 
     // 연출 중에는 돌지 않고(빛이 움직인다) 버튼 뒤 0에서 천천히 붙는다
     // 좌우 약 ±20°(11-27: ±10°에서 늘림. 무광 금 위로 하이라이트가 흐르고 비틀린 기둥 옆면이 보인다)
@@ -964,6 +1011,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     dpos.needsUpdate = true;
 
     composer.render(dt);
+    if (fireDone) opts.onLaunchDone?.();
   }
 
   function loop(now: number) {
@@ -1155,12 +1203,24 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   return {
     setLaunch(on) {
       if (on && !launch) launchAt = lastT;
+      if (on && !launch) {
+        lc = 0;
+        launchDone = false;
+        launchPrev = -1;
+      }
       launch = on;
       if (on && paused) {
         paused = false;
         start = performance.now() - lastT * 1000;
         resume();
       }
+    },
+    setCast(cast) {
+      duel.setCast(cast, itemTex);
+    },
+    snapshot() {
+      composer.render();
+      return canvas.toDataURL('image/jpeg', 0.92);
     },
     skipIntro() {
       if (timeline === STAGE_TIMELINES.none || intro === 'none') return;
