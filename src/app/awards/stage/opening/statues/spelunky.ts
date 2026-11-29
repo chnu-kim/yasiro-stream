@@ -77,7 +77,7 @@ export function buildSpelunky(): THREE.BufferGeometry {
     ],
     roundedTaper(0.06, 0.018, 0.04, 0.04),
     // 채찍은 전부 금(r2: 무광 돌 관에 주황 림이 묻어 '주황 튜브'로 읽혔다)
-    { seg: 80, radial: 12, gold: () => 1 },
+    { seg: 80, radial: 12, gold: () => 0 },
   );
   parts.push(whip);
   // 받침 단(비석 아래 금 띠 있는 돌 턱)
@@ -85,7 +85,8 @@ export function buildSpelunky(): THREE.BufferGeometry {
   plinth.translate(0, 0.11 - 0.2, 0.15);
   plinth.deleteAttribute('uv');
   plinth.setAttribute('gold', new THREE.BufferAttribute(new Float32Array(plinth.attributes.position.count).fill(0), 1));
-  parts.push(plinth);
+  // O4-08 손질: 받침 단은 뺀다(기념비 받침 위에 서므로 겹 받침이 되고, 등 뒤 림을 윗면이 받아 밝은 판으로 떴다)
+  void plinth;
   const out = mergeKit(parts);
   out.translate(0, 0.2, 0);
   return out;

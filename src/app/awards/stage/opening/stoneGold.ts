@@ -137,6 +137,10 @@ const MAP = /* glsl */ `
   float kEdge = min(min(vKUv.x, 1.0 - vKUv.x), min(vKUv.y, 1.0 - vKUv.y));
   kBevel = smoothstep(0.0, 0.07, kEdge) * 0.3;
   kVox = mix(0.62, 1.0, smoothstep(0.0, 0.06, kEdge));
+  // 멀면 칸 이음매를 흐린다(와이드에서 칸 홈이 격자 무늬로 앨리어싱돼 '그물 상자'로 읽혔다)
+  float kVoxFar = smoothstep(12.0, 28.0, length(vViewPosition));
+  kVox = mix(kVox, 1.0, 0.8 * kVoxFar);
+  kBevel *= 1.0 - 0.8 * kVoxFar;
   kCellTone = vKTone * 0.34;
 #endif
   // 명도 흔들기 ±15~20%(큰 얼룩 + 중간 결 + 알갱이). 한 색 점토가 아니라 돌(r2 심사 1)
@@ -185,7 +189,7 @@ const LIGHTS_END = /* glsl */ `
   if (uRimAmt > 0.0) {
     float kNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
     // O4-08: 지수를 낮춰(3.6 → 2.0) 가는 외곽선이 아니라 어깨·팔 큰 면을 타고 번지는 빛으로(O4-01 비평 2차 3). 세기는 0.5배
-    float kEdgeF = 0.5 * pow(1.0 - kNdV, mix(2.0, 4.5, kG));
+    float kEdgeF = 0.7 * pow(1.0 - kNdV, mix(3.6, 5.0, kG));
     float kBack = clamp(dot(normal, uRimDir), 0.0, 1.0);
     float kRimL = kEdgeF * pow(kBack, 0.7) * mix(0.8 + 0.4 * kFine, 0.5, kG) * (1.0 - 0.6 * min(1.0, kCrLine * 1.5));
     // 금 끝 반짝임이 흰 점으로 날아가지 않게 한 화소 몫을 묶는다

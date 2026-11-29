@@ -15,7 +15,7 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
   add(cone([-0.16, 2.32, 0], [-0.14, 1.3, 0.12], 0.2, 0.125), 0.05);
   add(cone([-0.14, 1.32, 0.12], [-0.2, 0.22, 0.02], 0.13, 0.07), 0.06);
   add(ellipsoid([-0.17, 0.97, 0.06], [0.12, 0.3, 0.12]), 0.08);
-  for (const [x, z] of [[0.24, -0.04], [-0.2, 0.02]] as const) add(capsule([x, 0.12, z - 0.04], [x + 0.02, 0.06, z + 0.2], 0.065), 0.04, (_x: number, y: number, zz: number) => (zz > z + 0.14 || y < 0.05 ? 1 : 0));
+  for (const [x, z] of [[0.24, -0.04], [-0.2, 0.02]] as const) add(capsule([x, 0.12, z - 0.04], [x + 0.02, 0.06, z + 0.2], 0.065), 0.04, 0);
   // 골반·허리·가슴
   add(ellipsoid([0, 2.4, 0], [0.31, 0.24, 0.2]), 0.08);
   add(ellipsoid([0, 2.84, 0.0], [0.2, 0.28, 0.15]), 0.12);
@@ -24,7 +24,7 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
   add(ellipsoid([0, 3.5, -0.01], [0.33, 0.09, 0.15]), 0.08);
   // 목·금 목깃·머리(얼굴 없음)·머리카락 덩어리
   add(capsule([0, 3.52, 0], [0, 3.74, 0.02], 0.075), 0.04);
-  add(torus([0, 3.6, 0.005], 0.085, 0.022, [0.1, 0, 0]), 0.01, 1);
+  add(torus([0, 3.6, 0.005], 0.085, 0.022, [0.1, 0, 0]), 0.01);
   add(ellipsoid([0, 3.92, 0.03], [0.15, 0.19, 0.17]), 0.04);
   add(ellipsoid([0, 3.99, -0.03], [0.17, 0.17, 0.19]), 0.04);
   // 앞머리 두 가닥(얼굴 양옆으로 길게)
@@ -48,7 +48,7 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
     add(ellipsoid([s * 0.32, 3.47, 0], [0.13, 0.06, 0.12]), 0.01);
   }
   add(torus([0, 2.55, 0], 0.24, 0.035, [0.06, 0, 0]), 0.01);
-  add(roundBox([0, 2.5, 0.2], [0.1, 0.06, 0.03], 0.02), 0.01, 1);
+  add(roundBox([0, 2.5, 0.2], [0.1, 0.06, 0.03], 0.02), 0.01);
   const body = meshParts(parts, { cell, min: [-0.75, -0.05, -0.45], max: [1.5, 4.25, 0.85], chisel: { size: 0.1, depth: 0.01 }, kScale: 0.65 });
   // 포니테일: 정수리 뒤에서 S자로 흘러 허리 아래까지(굵기 0.1 → 끝 0.02, 끝 8%와 묶음 고리 금)
   // O4-01 손질: 포니테일을 크게(뿌리 굵기 0.3, 바람에 옆으로 크게 휘날려 실루엣의 주인공). 끝 10%와 묶음 고리 금
@@ -65,13 +65,13 @@ export function buildEve(cell = 0.03): THREE.BufferGeometry {
       [-0.86, 1.28, 0.06],
     ],
     roundedTaper(0.3, 0.05, 0.03, 0.05),
-    { seg: 140, radial: 20, gold: (t) => (t > 0.9 ? 1 : 0), flat: 0.7, twist: 0.6 },
+    { seg: 140, radial: 20, gold: () => 0, flat: 0.7, twist: 0.6 },
   );
   const tie = new THREE.TorusGeometry(0.19, 0.05, 10, 28);
   tie.deleteAttribute('uv');
   tie.rotateX(0.5);
   tie.translate(0.01, 4.1, -0.2);
-  const tieGold = new Float32Array(tie.attributes.position.count).fill(1);
+  const tieGold = new Float32Array(tie.attributes.position.count).fill(0);
   tie.setAttribute('gold', new THREE.BufferAttribute(tieGold, 1));
   // 칼날: 손잡이 아래에서 바닥 쪽으로 늘어뜨린 곧은 장검(가장자리 깎은 판, 전부 금)
   const a = new THREE.Vector3(0.62, 2.08, 0.17);

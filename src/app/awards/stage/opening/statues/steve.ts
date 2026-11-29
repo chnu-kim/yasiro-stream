@@ -37,7 +37,7 @@ function trim(x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
     b.deleteAttribute('uv');
     b.translate(cx, cy, cz);
     const n = b.attributes.position.count;
-    b.setAttribute('gold', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+    b.setAttribute('gold', new THREE.BufferAttribute(new Float32Array(n).fill(0), 1));
     b.setAttribute('kUv', new THREE.BufferAttribute(new Float32Array(n * 2).fill(0.5), 2));
     b.setAttribute('kTone', new THREE.BufferAttribute(new Float32Array(n), 1));
     bars.push(b);
@@ -119,7 +119,7 @@ export function buildSteve(): THREE.BufferGeometry {
     if (front && ly <= 1 && x >= -3 && x <= 2) return -0.2;
     return 0.55;
   };
-  const headGold = (x: number, y: number, z: number) => (z === 3 && y - 24 === 4 && (x === -3 || x === -2 || x === 1 || x === 2) ? 1 : 0);
+  const headGold = (_x: number, _y: number, _z: number) => 0;
   const head = mergeKit([
     voxelMesh(chip(box(-4, 4, 24, 32, -4, 4), 17, (c) => headGold(c[0], c[1], c[2]) > 0 || c[2] === 3 || isEdge(c, [-4, 4, 24, 32, -4, 4])), P, { tone: headTone, gold: headGold, relief: RELIEF, toneJitter: 0.7 }),
     trim(-4, 4, 24, 32, -4, 4, P, 0.04),

@@ -48,14 +48,16 @@ export interface Opening {
 const LAND = 1.45;
 const BAND_END = 5.3;
 const PULL_T0 = 7.2;
-const PASS = 7.65;
-const ARRIVE = 8.5;
+/** 문(앞 두 석상) 선을 지나는 시각. 물러남은 1.4초(7.2–8.6, 손질: 1.0초는 실루엣이 눈에 남지 않았다) */
+const PASS = 7.6;
+const ARRIVE = 8.6;
 const HANDOFF = 13.0;
 const CARDS_AT = 11.6;
-/** 남은 넷이 키를 받는 시각(0.4초 간격, 와이드가 흐르는 방향 = 왼쪽부터) */
+/** 뒤 넷의 림이 하나씩 켜지는 시각(0.45초 간격, 화면 왼쪽부터). 와이드의 사건 */
 const REVEAL_T0 = 8.75;
-const REVEAL_GAP = 0.4;
-const WAVE_T0 = 8.9;
+const REVEAL_GAP = 0.45;
+/** 92편 점등: 트로피에서 바깥으로 퍼진다 */
+const WAVE_T0 = 9.0;
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 const sm = (a: number, b: number, x: number) => {
@@ -74,38 +76,43 @@ const M1_END: V = rotY([1.7, 1.94, 1.3], ROT);
 const M1_END_LOOK: V = rotY([0.82, 1.75, 0.82], ROT);
 
 // ── 가로(데스크톱) 배치 ──
-/** 앞 두 석상(문): 트로피 앞 바닥 양옆. 카메라가 그 사이로 빠져나간다. 객석 쪽을 조금 바깥으로 본다 */
-const GATE_X = 7.4;
-const GATE_Z = 9.4;
-/** 남은 넷: 트로피 둘레 반원(반지름 11, 단 밖 바닥, 같은 높이) */
+/** 앞 두 석상(문): 단 앞 모서리 양옆에 받침 위로. 카메라가 그 사이(각 6m)로 빠져나가며 두 석상이 화면 양 끝에서 크게 들어온다 */
+const GATE_X = 8.2;
+const GATE_Z = 9.0;
+/** 뒤 넷: 트로피 뒤 반원(같은 높이 받침 위 기념비). 트로피 키(6.2m)의 0.9배 안팎으로 보이게 키웠다(손질: 22~28%는 미니어처였다) */
 const at = (deg: number, r: number, y = 0): V => {
   const a = THREE.MathUtils.degToRad(deg);
   return [Math.sin(a) * r, y, -Math.cos(a) * r];
 };
-const FACE: V = [0, 0, 8];
+const FACE: V = [0, 0, 16];
+const PED = 1.25;
 const PLACE: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-GATE_X, 0, GATE_Z], scale: 1.12, plinth: 0.55, face: [-3, 0, 30] },
-  marine: { pos: [GATE_X, 0, GATE_Z], scale: 1.3, plinth: 0.55, face: [1.5, 0, 30] },
-  steve: { pos: at(-52, 10.6), scale: 0.95, plinth: 0.55, face: FACE },
-  magnus: { pos: at(-21, 11.2), scale: 1.25, plinth: 0.55, face: FACE },
-  eve: { pos: at(21, 11.2), scale: 1.25, plinth: 0.55, face: FACE },
-  spelunky: { pos: at(52, 10.6), scale: 1.15, plinth: 0.55, face: FACE },
+  illaoi: { pos: [-GATE_X, 0, GATE_Z], scale: 1.0, plinth: 0.6, base: 'pedestal', face: [-4, 0, 30] },
+  marine: { pos: [GATE_X, 0, GATE_Z], scale: 1.6, plinth: 0.6, base: 'pedestal', face: [4, 0, 30] },
+  steve: { pos: at(-58, 10.2), scale: 1.22, plinth: PED, base: 'pedestal', face: FACE },
+  magnus: { pos: at(-24, 10.6), scale: 1.8, plinth: PED, base: 'pedestal', face: FACE },
+  eve: { pos: at(24, 10.6), scale: 1.85, plinth: PED, base: 'pedestal', face: FACE },
+  spelunky: { pos: at(58, 10.2), scale: 1.9, plinth: PED, base: 'pedestal', face: FACE },
 };
 /** 92편: 석상 반원 뒤 위 오목 원통 */
-const CYL = { radius: 19, rows: 4, arc: 2.55, size: 1.95, y0: 10.45, eye: 6, lean: 0.12, depth: 0.4, tilt: 0.05 };
+const CYL = { radius: 19, rows: 4, arc: 50 / 19, size: 2.3, y0: 9.5, eye: 8, lean: 0.12, depth: 0.4, tilt: 0.05 };
+/** 원통 양 끝을 아래로 휘게(m, (1 − cos 각)배): 가까운 양 끝이 화면 위로 솟아 Nav에 붙었다. 윗줄이 화면에서 거의 수평이 된다 */
+const CYL_DIP = 4;
 const CYL_CENTER: V = [0, 0, -3];
 
 // ── 세로(모바일) ──
-const GATE_X_TALL = 4.3;
-const GATE_Z_TALL = 9.5;
-const FACE_TALL: V = [0, 0, 10];
+const GATE_X_TALL = 3.3;
+const GATE_Z_TALL = 10.5;
+const FACE_TALL: V = [0, 0, 26];
+/** 세로: 문 둘은 화면 아래 양 모서리 전경, 남은 넷은 트로피 양옆 두 층(앞 층은 바닥 받침, 뒤 층은 높은 기둥 받침).
+ *  손질: 화면 높이 12~16%는 장난감이었다 → 트로피의 0.8배 안팎으로 키우고 가운데로 모았다 */
 const PLACE_TALL: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-GATE_X_TALL, 0, GATE_Z_TALL], scale: 0.95, plinth: 0.55, face: [-1, 0, 30] },
-  marine: { pos: [GATE_X_TALL, 0, GATE_Z_TALL], scale: 1.2, plinth: 0.55, face: [1, 0, 30] },
-  steve: { pos: [-3.9, 0, -7.2], scale: 0.85, plinth: 1.1, face: FACE_TALL },
-  spelunky: { pos: [3.9, 0, -7.2], scale: 1.0, plinth: 1.1, face: FACE_TALL },
-  magnus: { pos: [-4.4, 3.0, -13.6], scale: 1.15, plinth: 1.2, face: FACE_TALL },
-  eve: { pos: [4.4, 3.0, -13.6], scale: 1.15, plinth: 1.2, face: FACE_TALL },
+  illaoi: { pos: [-GATE_X_TALL, 0, GATE_Z_TALL], scale: 0.78, plinth: 0.5, base: 'pedestal', face: [-1, 0, 30] },
+  marine: { pos: [GATE_X_TALL, 0, GATE_Z_TALL], scale: 1.05, plinth: 0.5, base: 'pedestal', face: [1, 0, 30] },
+  steve: { pos: [-3.9, 0, -3.6], scale: 1.05, plinth: 1.0, base: 'pedestal', face: FACE_TALL },
+  spelunky: { pos: [3.9, 0, -3.6], scale: 1.7, plinth: 1.0, base: 'pedestal', face: FACE_TALL },
+  magnus: { pos: [-4.4, 0, -11.5], scale: 1.4, plinth: 4.2, base: 'pedestal', face: [6, 0, 26] },
+  eve: { pos: [4.4, 0, -11.5], scale: 1.7, plinth: 4.2, base: 'pedestal', face: FACE_TALL },
 };
 const CYL_TALL = { radius: 17, rows: 9, arc: 1.25, size: 1.75, y0: 12.6, eye: 8, lean: 0.25, depth: 0.3, tilt: 0.04 };
 const CYL_TALL_CENTER: V = [0, 0, -6];
@@ -123,7 +130,11 @@ function plan(kit: OpeningKit) {
   const n = kit.posters?.count ?? 92;
   const wall = portrait
     ? layoutCylinder(n, { ...CYL_TALL, center: new THREE.Vector3(...CYL_TALL_CENTER) })
-    : layoutCylinder(n, { ...CYL, center: new THREE.Vector3(...CYL_CENTER) });
+    : layoutCylinder(n, { ...CYL, center: new THREE.Vector3(...CYL_CENTER) }).map((s) => {
+        const a = Math.atan2(s.p.x - CYL_CENTER[0], -(s.p.z - CYL_CENTER[2]));
+        s.p.y -= CYL_DIP * (1 - Math.cos(a));
+        return s;
+      });
   const path = new HermitePath(keys(kit, portrait));
   cache = { kit, portrait, path, wall };
   return cache;
@@ -152,41 +163,44 @@ function keys(kit: OpeningKit, portrait: boolean): HKey[] {
   // 지금 출발처럼 날아들어 띠 앞에 '도착'(끝 속도 = 미끄러짐 속도라 멈추지 않고 이어진다)
   out.push({ t: LAND, pos: M1, look: M1_LOOK, fov: 30, focus: 1.12, aperture: 0.0012, v: drift.toArray() as V, lv: driftL.toArray() as V });
   out.push({ t: BAND_END, pos: M1_END, look: M1_END_LOOK, fov: 30, focus: 1.12, aperture: 0.0012, v: drift.toArray() as V, lv: driftL.toArray() as V });
-  // 기둥을 돌며 아주 느리게 오른다(아래에서 올려다보며)
+  // 띠 → 기둥: 받침 윗면 위로 넘어가지 않고 띠 높이에서 옆으로 돌아(띠가 화면 아래에 남은 채) 고개만 든다 → 기둥을 돌며 오른다
+  // (손질: 윗면을 넘어가던 5.0–6.0초가 검은 받침 윗면으로 꺼졌다)
   const a0 = Math.atan2(M1_END[0], M1_END[2]);
   const pt = (da: number, r: number, y: number): V => {
     const a = a0 + THREE.MathUtils.degToRad(da);
     return [Math.sin(a) * r, y, Math.cos(a) * r];
   };
-  out.push({ t: 6.1, pos: pt(-13, 2.0, 2.45), look: [0, 3.9, 0], fov: 34, focus: 2.15, aperture: 0.0011 });
-  const c1 = pt(-30, 1.85, 3.55);
+  out.push({ t: 5.95, pos: pt(-12, 2.12, 1.98), look: [0, 2.75, 0], fov: 32, focus: 2.0, aperture: 0.0011 });
+  out.push({ t: 6.55, pos: pt(-21, 2.02, 2.55), look: [0, 4.2, 0], fov: 34, focus: 2.1, aperture: 0.001 });
+  const c1 = pt(-30, 1.9, 3.4);
   out.push({ t: PULL_T0, pos: c1, look: [0, 5.1, 0], fov: 36, focus: 2.15, aperture: 0.0009 });
-  // 단 한 번의 빠른 물러남: 낮게 내려가며 뒤로, 앞 두 석상 사이(문)를 지나 감속 도착
+  // 단 한 번의 빠른 물러남(1.4초): 낮게 내려가며 뒤로, 앞 두 석상 사이(문)를 지나 감속 도착
   const [gz, arrive, arriveLook] = portrait
-    ? [GATE_Z_TALL, [0, 3.3, 21] as V, [0, 7.2, -4] as V]
-    : [GATE_Z, [-0.7, 3.1, 17.8] as V, [0, 5.8, -2] as V];
-  // 문 통과는 일라오이 쪽으로 치우친다(야시로 주력, 금 신상이 카메라 바로 옆을 스친다). 석상과 1.2m 이상
-  const passX = portrait ? -0.6 : -2.3;
-  out.push({ t: PASS, pos: [passX, 2.55, gz], look: [passX * 0.3, 4.6, -1], fov: portrait ? 50 : 44, aperture: 0, v: [-0.4, 0.2, 17.5], lv: [0, 0.4, -2.2] });
-  out.push({ t: ARRIVE, pos: arrive, look: arriveLook, fov: portrait ? 52 : 42, aperture: 0, v: [0.55, 0.55, 0.45], lv: [0.1, 0.9, -1.6] });
-  // 와이드: 옆으로 흐르며 조금 올라서서 92편 원통을 화면에 들인다 → 이음까지 아주 느리게
+    ? [GATE_Z_TALL, [-0.6, 6.9, 25] as V, [0, 12.6, -6] as V]
+    : [GATE_Z, [-0.9, 6.9, 20.7] as V, [-0.05, 9.5, -6] as V];
+  // 낮게(눈높이 2.5m) 뒤로 빠지며 문 두 석상이 화면 양 끝에서 위아래를 넘치는 크기로 들어오고(7.8–8.2), 마지막 0.6초에 감속하며 올라서서(크레인 업)
+  // 두 석상이 화면 아래 양 모서리로 가라앉고 반원·92편이 드러난다
+  out.push({ t: PASS, pos: [0, 2.45, gz - 2.5], look: [0, 4.4, -1], fov: portrait ? 52 : 50, aperture: 0, v: [-0.2, 0, 21], lv: [0, 0, -1.5] });
+  out.push({ t: PASS + 0.42, pos: portrait ? [-0.3, 2.7, gz + 6.5] : [-0.3, 2.75, gz + 7.2], look: [0, 5.0, -2], fov: portrait ? 58 : 60, aperture: 0, v: [-0.5, 3.2, 10], lv: [0, 2.8, -2.5] });
+  out.push({ t: ARRIVE, pos: arrive, look: arriveLook, fov: portrait ? 52 : 46, aperture: 0, v: [0.3, 0.06, 0.2], lv: [0.05, 0.05, -0.3] });
+  // 와이드: 옆(오른쪽)으로 흐른다 → 이음까지 아주 느리게
   if (portrait) {
-    out.push({ t: 10.4, pos: [0.9, 6.4, 25.5], look: [0.1, 10.6, -8], fov: 54, aperture: 0 });
-    out.push({ t: CARDS_AT, pos: [1.35, 7.2, 27.0], look: [0.15, 11.4, -8], fov: 54, aperture: 0 });
-    out.push({ t: HANDOFF, pos: [1.6, 7.45, 27.4], look: [0.2, 11.5, -8], fov: 54, focus: 3, aperture: 0, v: [0.1, 0.05, 0.12] });
-    out.push({ t: HANDOFF + 2, pos: [1.75, 7.5, 27.6], look: [0.2, 11.5, -8], fov: 54, focus: 3, aperture: 0 });
+    out.push({ t: 10.4, pos: [-0.2, 7.0, 25.4], look: [0, 12.9, -6.5], fov: 54, aperture: 0 });
+    out.push({ t: CARDS_AT, pos: [0.3, 7.1, 25.7], look: [0.05, 13.1, -7], fov: 54, aperture: 0 });
+    out.push({ t: HANDOFF, pos: [0.55, 7.15, 25.85], look: [0.1, 13.2, -7], fov: 54, focus: 3, aperture: 0, v: [0.1, 0.03, 0.08] });
+    out.push({ t: HANDOFF + 2, pos: [0.7, 7.2, 26.0], look: [0.1, 13.2, -7], fov: 54, focus: 3, aperture: 0 });
   } else {
-    out.push({ t: 10.0, pos: [0.7, 4.7, 18.9], look: [0.1, 9.2, -6], fov: 45, aperture: 0 });
-    out.push({ t: CARDS_AT, pos: [1.25, 5.3, 19.4], look: [0.15, 10.2, -8], fov: 46, aperture: 0 });
-    out.push({ t: HANDOFF, pos: [1.45, 5.45, 19.55], look: [0.2, 10.3, -8], fov: 46, focus: 3, aperture: 0, v: [0.12, 0.05, 0.06] });
-    out.push({ t: HANDOFF + 2, pos: [1.65, 5.5, 19.65], look: [0.2, 10.3, -8], fov: 46, focus: 3, aperture: 0 });
+    out.push({ t: 10.0, pos: [-0.45, 6.98, 20.9], look: [-0.02, 9.5, -6], fov: 46, aperture: 0 });
+    out.push({ t: CARDS_AT, pos: [0.45, 7.04, 21.1], look: [0.03, 9.5, -6], fov: 46, aperture: 0 });
+    out.push({ t: HANDOFF, pos: [0.85, 7.06, 21.2], look: [0.05, 9.5, -6], fov: 46, focus: 3, aperture: 0, v: [0.2, 0.02, 0.05] });
+    out.push({ t: HANDOFF + 2, pos: [1.2, 7.07, 21.3], look: [0.06, 9.5, -6], fov: 46, focus: 3, aperture: 0 });
   }
   return out;
 }
 
 const WARM = new THREE.Color(0xfff0dc);
 /** 등 뒤 윤곽 림(셰이더) 세기: level 1일 때 */
-const RIM_EDGE = 6;
+const RIM_EDGE = 4.5;
 /** 대기: 금·호박빛 한 색조(석상별 색 안개 대신) */
 const AIR_LOW = new THREE.Color(0x4a2c10);
 const AIR_HIGH = new THREE.Color(0x120a04);
@@ -200,8 +214,13 @@ type StoneUniforms = {
   uGoldRough: { value: number };
   uHam: { value: number };
 };
-/** 석상별 윤곽 림 배율: 금 관·판이 많은 석상(스펠렁키 채찍, 이브 포니테일, 스티브 칸)은 낮게 */
-const RIM_GAIN: Record<StatueId, number> = { illaoi: 0.7, spelunky: 0.32, magnus: 1.0, steve: 0.5, eve: 0.3, marine: 0.62 };
+/** 석상마다 림 색 하나(WCS: 석상마다 다른 색 윤곽). 이브는 분홍 대신 보라(분홍 머리 채색 피규어로 읽혔다) */
+const RIM_COLOR: Record<StatueId, number> = { illaoi: 0x34e0b4, marine: 0x4a86ff, steve: 0x86ff58, magnus: 0xff4632, eve: 0x9b72ff, spelunky: 0xffa63a };
+/** 셰이더 윤곽 림(색) 배율 */
+// 가는 관(땋은 머리·포니테일)·복셀 칸 모서리는 몸 전체가 윤곽이라 빛나는 줄(네온)이 됐다 → 낮게
+const RIM_EDGE_GAIN: Record<StatueId, number> = { illaoi: 0.14, marine: 0.8, steve: 0.12, magnus: 0.28, eve: 0.09, spelunky: 0.5 };
+/** 스폿 림(형태) 배율: 평평한 면이 많은 석상은 낮게 */
+const RIM_SPOT: Record<StatueId, number> = { illaoi: 0.5, marine: 0.7, steve: 0.55, magnus: 1.0, eve: 1.0, spelunky: 0.7 };
 const uniformsOf = (m: THREE.Mesh | null) => (m?.material as THREE.Material | undefined)?.userData.uniforms as StoneUniforms | undefined;
 
 export const O4_08: Opening = {
@@ -209,29 +228,38 @@ export const O4_08: Opening = {
   handoffAt: HANDOFF,
   pickableAt: HANDOFF + 0.5,
   holdAt: CARDS_AT - 0.1,
-  warmTimes: [3.0, 6.4, 7.6, 8.4, 9.6, 11.0, 12.4],
-  allPostersWindow: [9.9, CARDS_AT],
+  warmTimes: [3.0, 6.1, 7.6, 8.0, 8.4, 9.6, 11.0, 12.4],
+  allPostersWindow: [8.8, CARDS_AT],
   placement: (portrait) => (portrait ? PLACE_TALL : PLACE),
   setup(kit) {
     for (const id of STATUE_ORDER) {
       const s = kit.statues[id];
       if (!s) continue;
-      // 림 색 하나: 둘째 림은 첫 림 색과 따뜻한 흰색의 섞음
-      s.rim2.color.copy(s.rim.color).lerp(WARM, 0.5);
+      const rimCol = new THREE.Color(RIM_COLOR[id]);
+      // 림: 석상마다 색 하나. 등 뒤 '위'에서 좁게(윤곽을 판다). 스폿 빛 자체는 흰빛 쪽으로 눌러 면이 색으로 물들지 않게 하고(손질: 분홍 머리·청록 촉수),
+      // 색은 셰이더 윤곽 림(uRimCol)이 맡는다. 둘째 림은 반대쪽 뒤 따뜻한 흰빛 약하게
+      const sc = s.mesh?.scale.x ?? 1;
+      const h = s.def.height * sc;
+      s.rim.color.copy(rimCol).lerp(WARM, 0.85);
+      s.rim.position.set(s.def.rimSide * 1.3 * sc, s.plinthTop + h * 1.55, -3.3 * sc);
+      s.rim.target.position.set(-s.def.rimSide * 0.15 * sc, s.plinthTop + h * 0.62, 0.2 * sc);
+      s.rim.angle = 0.27;
+      s.rim.penumbra = 0.7;
+      s.rim2.color.copy(WARM);
+      s.rim2.angle = 0.3;
       s.key.color.copy(WARM);
+      s.rimBase = 380 * RIM_SPOT[id];
       const u = uniformsOf(s.mesh);
       if (u && s.mesh) {
-        // 돌 바탕을 약 +1.2EV(검은 진흙 → 어두운 돌)
-        if (!s.mesh.userData.o408Bright) {
-          u.uStone.value.multiplyScalar(2.3);
-          s.mesh.userData.o408Bright = true;
-        }
-        u.uGoldEnv.value = id === 'marine' ? 0.45 : 0.85;
-        u.uGoldRough.value = id === 'marine' ? 0.6 : 0.24;
-        u.uHam.value = id === 'illaoi' ? 0.15 : 0.06;
-        const c = new THREE.Color(s.def.rim).lerp(WARM, 0.35).multiplyScalar(RIM_GAIN[id]);
+        // 어두운 돌 하나(여섯 모두 같은 바탕, 붉은 기·푸른 기 없이 중성 짙은 회색). 키를 거의 끄므로 바탕은 조금 밝게
+        u.uStone.value.set(0.074, 0.07, 0.066).multiplyScalar(1.9);
+        u.uGoldEnv.value = 0.85;
+        u.uGoldRough.value = 0.26;
+        // 망치 자국은 일라오이 신상에만(r3 심사 2: 금마다 같은 셀 무늬가 반복)
+        u.uHam.value = id === 'illaoi' ? 0.12 : 0;
+        const c = rimCol.clone().multiplyScalar(RIM_EDGE_GAIN[id]);
         u.uRimCol.value.set(c.r, c.g, c.b);
-        u.uRimDir.value.set(s.def.rimSide * 0.55, 0.42, -1).normalize();
+        u.uRimDir.value.set(s.def.rimSide * 0.65, 0.3, -1).normalize();
       }
       // 석상 발이 받침 위에 뜨지 않게: 모델 바닥을 받침 윗면에 조금 묻는다
       if (s.mesh) {
@@ -247,6 +275,7 @@ export const O4_08: Opening = {
     }
     kit.backdrop.low.copy(AIR_LOW);
     kit.backdrop.high.copy(AIR_HIGH);
+    metalRing(kit);
     entry = null;
     cache = null;
   },
@@ -273,6 +302,8 @@ export const O4_08: Opening = {
     if (kit.debris) kit.debris.mesh.visible = false;
     if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
     if (kit.posters) kit.posters.group.visible = false;
+    const ring = metalRing(kit);
+    if (ring) ring.visible = false;
     showStatues(kit, false);
     floorMatte(kit, false);
     for (const id of STATUE_ORDER) {
@@ -303,9 +334,17 @@ export const O4_08: Opening = {
     kit.macro = macro;
     const wide = sm(PASS - 0.1, ARRIVE, t);
     // 트로피 조명: 매크로 동안 0.03 → 물러나며 다시 켜져 와이드에서 무대 가운데 주인공(모바일 와이드는 0.35 이하)
-    const wideLights = portrait ? 0.35 : 0.8;
+    // 손질: 트로피 키를 올려 주인공 순위를 되돌린다(0.8 → 1.05)
+    const wideLights = portrait ? 0.5 : 1.05;
     g.lights = lerp(lerp(1, 0.03, macroIn), wideLights, macroOut);
-    g.halo = 1 - macroIn + 0.5 * wide;
+    // 링: 와이드에서는 가는 빛 선(헤일로) 대신 두께 있는 금속 링(손질: 2D 선 장식으로 읽혔다)
+    g.halo = (1 - macroIn) * (1 - wide) + 0.12 * wide;
+    const ring = metalRing(kit);
+    if (ring) {
+      ring.visible = wide > 0.001;
+      (ring.material as THREE.MeshPhysicalMaterial).opacity = wide;
+      (ring.material as THREE.MeshPhysicalMaterial).transparent = wide < 0.999;
+    }
     kit.stairEdge = 1 - macroIn + 0.3 * wide;
     kit.floorReflect = lerp(lerp(1, 0, macroIn), 0.15, wide);
     kit.bloomThreshold = 1.05;
@@ -320,25 +359,35 @@ export const O4_08: Opening = {
     if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
     // 트로피는 매크로 동안 아주 천천히 돈다(반사띠가 흐른다). 입장 각도에서 이어서
     kit.ctx.trophy.rotation.y = spin0(kit) + 0.03 * Math.min(t, PULL_T0) + 0.01 * Math.max(0, t - PULL_T0);
-    // 매크로 키: 띠 → 기둥으로 자리를 부드럽게 옮긴다
-    // 띠 → 기둥 키 이동은 띠 매크로가 끝난 뒤 짧게(일찍 옮기면 띠가 4.7초쯤 어두워졌다)
-    const kk = sm(5.15, 5.95, t);
-    const from = new THREE.Vector3(...rotY([-1.53, 3.16, 2.68], ROT)).lerp(new THREE.Vector3(4.5, 4.0, -3), kk);
-    const to = new THREE.Vector3(...rotY([0.5, 1.76, 1.08], ROT)).lerp(new THREE.Vector3(0, 4.5, 0), kk);
-    kit.macroKey.position.copy(from);
-    kit.macroKey.target.position.copy(to);
+    // 매크로 키(띠): 띠 왼쪽 앞 위에서 낮게. 띠 위 받침 테가 흰 줄로 날지 않게 낮은 세기.
+    // 손질: 한 키를 띠 → 기둥으로 옮기던 5.3–6.5에 화면이 꺼졌고(키가 띠를 떠남), 옮기는 중간에 비틀린 면 하나가 흰 섬광이 됐다(6.1).
+    // → 띠 키는 제자리에 두고 화면에서 띠가 빠지는 만큼 줄이며, 기둥은 둘째 키(kit.burst 광원을 기둥 키로 씀: 오른쪽 뒤 낮은 데서 비껴)가 겹쳐 받는다
+    kit.macroKey.angle = 0.2;
+    kit.macroKey.position.set(...rotY([-1.53, 3.16, 2.68], ROT));
+    kit.macroKey.target.position.set(...rotY([0.5, 1.76, 1.08], ROT));
     kit.macroKey.target.updateMatrixWorld();
-    // 매크로 키: 띠 위 받침 테가 흰 줄로 날지 않게 낮게. 기둥에서는 오른쪽 뒤 낮은 데서 비껴(위 뒤에서는 비틀린 면 하나에 흰 섬광으로 몰렸다)
-    kit.macroKeyLevel = lerp(0.34, 0.3, kk);
+    const bandOut = sm(5.9, 6.7, t);
+    kit.macroKeyLevel = 0.34 * (1 - 0.6 * bandOut);
+    const pillar = sm(5.45, 6.35, t) * (1 - sm(PULL_T0 + 0.05, PASS, t));
+    const bk = kit.burst;
+    bk.position.set(4.5, 4.0, -3);
+    bk.target.position.set(0, 4.5, 0);
+    bk.target.updateMatrixWorld();
+    bk.angle = 0.22;
+    bk.penumbra = 0.85;
+    bk.distance = 30;
+    bk.decay = 1.4;
     // 기둥에서는 라이트 카드 반사가 비틀린 면 하나에 몰려 흰 섬광이 됐다 → 낮춘다
-    kit.macroEnvLevel = lerp(0.55, 0.38, kk);
+    kit.macroEnvLevel = lerp(0.55, 0.62, bandOut);
     // 매크로 반사 환경(라이트 카드)이 단 대리석 클리어코트에 흰 빛 막대로 비쳤다
     kit.daisEnv = 1 - 0.97 * macro;
     kit.exposure = 1;
     // 대기: 금·호박빛 한 색조. 물러나며 오른다(석상이 그 앞에 실루엣으로 떨어진다)
     kit.backdrop.level = 0.15 * sm(5.0, 7.0, t) + 0.55 * sm(PULL_T0 - 0.4, ARRIVE - 0.3, t) - 0.15 * sm(10, 11.6, t);
-    kit.burst.intensity = 0;
-    kit.fill.intensity = 0.15 * wide;
+    // 기둥 키(burst 광원): 매크로 키와 같은 세기 기준(150 × 0.3), 매크로 노출이 풀리면 같이 꺼진다
+    kit.burst.intensity = 150 * 0.62 * pillar * macro;
+    kit.fill.intensity = 0.06 * wide;
+    stageLights(kit, wide);
 
     // 석상: 물러나기 전에는 숨김(카메라 뒤라 보이지도 않는다). 앞 둘(문)은 지나는 동안 림이 켜지고, 남은 넷은 0.4초 간격으로 키를 받는다
     showStatues(kit, t >= PULL_T0);
@@ -348,26 +397,27 @@ export const O4_08: Opening = {
       if (!s) continue;
       const u = uniformsOf(s.mesh);
       if (GATE.includes(id)) {
-        // 7.45–7.85 림이 켜짐(1) → 도착하며 0.6으로 가라앉음. 정면 키는 거의 없다(실루엣)
-        const ign = sm(7.45, 7.85, t);
-        const level = ign * lerp(1, 0.6, sm(8.3, 9.3, t));
-        s.rimLevel = level * 0.6;
-        // 문 둘은 끝까지 실루엣(점토 몸 정면을 크게 비추지 않는다, 심사 §0)
-        s.keyLevel = 0;
+        // 문 둘: 화면 끝에 들어오는 7.35–7.75에 림이 켜짐(1.1) → 도착하며 0.75로 가라앉음. 정면 키는 끈다(윤곽만 남은 실루엣)
+        const ign = sm(7.3, 7.7, t);
+        const level = ign * lerp(1.1, 0.75, sm(8.4, 9.4, t));
+        s.rimLevel = level;
+        s.keyLevel = 0.04 * ign;
         s.glowLevel = 0;
-        if (s.mesh) (s.mesh.material as THREE.MeshStandardMaterial).envMapIntensity = 0.25;
+        if (s.mesh) (s.mesh.material as THREE.MeshStandardMaterial).envMapIntensity = 0.15;
         if (u) u.uRimAmt.value = RIM_EDGE * level;
       } else {
         const i = REVEAL.indexOf(id);
         const t0 = REVEAL_T0 + i * REVEAL_GAP;
-        const on = sm(t0, t0 + 0.45, t);
-        // 켜지기 전: 어둠 속 윤곽만 아주 조금. 켜지면 림 + 약한 따뜻한 키(와이드 keyLevel ≤ 0.25)
-        const level = lerp(0.12 * sm(PASS, ARRIVE, t), 0.75, on);
-        s.rimLevel = level * 0.6;
-        s.keyLevel = 0.25 * on;
+        const on = sm(t0, t0 + 0.3, t);
+        // 와이드의 사건: 어둠 속 돌 덩어리가 하나씩 색 윤곽으로 깨어난다(켜지는 순간 1.35까지 튀었다가 1.0으로).
+        // 정면 키는 아주 약하게(돌 결만), 바탕은 대기에 묻힌 실루엣
+        const flare = Math.exp(-Math.pow((t - t0 - 0.35) / 0.35, 2));
+        const level = lerp(0.06 * sm(PASS, ARRIVE, t), 1.0, on) + 0.35 * flare * on;
+        s.rimLevel = level;
+        s.keyLevel = 0.09 * on;
         s.glowLevel = 0;
-        if (s.mesh) (s.mesh.material as THREE.MeshStandardMaterial).envMapIntensity = lerp(0.3, 0.85, on);
-        if (u) u.uRimAmt.value = RIM_EDGE * level * 0.7;
+        if (s.mesh) (s.mesh.material as THREE.MeshStandardMaterial).envMapIntensity = lerp(0.2, 0.55, on);
+        if (u) u.uRimAmt.value = RIM_EDGE * level;
       }
     }
 
@@ -391,9 +441,11 @@ export const O4_08: Opening = {
         s.q.slerpQuaternions(wall[pair[1]].q, cards[1].q, e2);
         s.s = lerp(wall[pair[1]].s, cards[1].s, e2);
       } else f.blend(wall, wall, 1);
-      const origin = portrait ? new THREE.Vector3(0, 17, -23) : new THREE.Vector3(0, 13, -21);
+      // 점등은 트로피 머리에서 바깥으로 퍼진다(시선을 트로피 → 벽으로)
+      const origin = new THREE.Vector3(0, 7.2, 0);
       waveIn(f, t, origin, portrait);
-      f.uniforms.level.value = 1.3;
+      // 손질: 1.3은 벽이 트로피보다 시선을 끌었다 → 0.9
+      f.uniforms.level.value = 0.9;
       f.uniforms.sat.value = lerp(0.55, 0.9, sm(WAVE_T0, 11.0, t));
       f.uniforms.keyMix.value = 1;
       f.uniforms.keyPos.value.set(0, portrait ? 13 : 11, 6);
@@ -462,6 +514,50 @@ function floorMatte(kit: OpeningKit, on: boolean) {
   }
   floorRec.m.roughness = on ? 1 : floorRec.r;
   floorRec.m.metalness = on ? 0 : floorRec.mt;
+}
+
+/** 와이드: 무대 앞 채움 점광(0, 5, 13)이 석상 앞면을 회색 점토로 비췄다 → 낮추고, 트로피 위 좁은 키를 올린다(트로피 주인공).
+ *  무대가 이번 프레임 세기를 정한 뒤(kit.update 앞) 곱한다 */
+let lightRec: { kit: OpeningKit; fill: THREE.PointLight | null; key: THREE.SpotLight | null } | null = null;
+function stageLights(kit: OpeningKit, wide: number) {
+  if (lightRec?.kit !== kit) {
+    let fill: THREE.PointLight | null = null;
+    let key: THREE.SpotLight | null = null;
+    for (const o of kit.ctx.scene.children) {
+      const l = o as THREE.Light;
+      if ((l as THREE.PointLight).isPointLight && Math.abs(l.position.z - 13) < 0.01 && Math.abs(l.position.y - 5) < 0.01) fill = l as THREE.PointLight;
+      if ((l as THREE.SpotLight).isSpotLight && Math.abs(l.position.y - 18) < 0.01 && Math.abs(l.position.z - 7) < 0.01) key = l as THREE.SpotLight;
+    }
+    lightRec = { kit, fill, key };
+  }
+  if (lightRec.fill) lightRec.fill.intensity *= 1 - 0.7 * wide;
+  if (lightRec.key) lightRec.key.intensity *= 1 + 0.35 * wide;
+}
+
+/** 트로피 뒤 헤일로 자리에 같은 호의 두께 있는 금속 링(관 반지름 0.085m, 단면이 둥근 금). kit마다 한 번 만든다 */
+let ringRec: { kit: OpeningKit; mesh: THREE.Mesh } | null = null;
+function metalRing(kit: OpeningKit): THREE.Mesh | null {
+  if (ringRec?.kit === kit) return ringRec.mesh;
+  const halo = kit.ctx.halo;
+  const src = halo.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
+  const arc = (src?.geometry as THREE.TorusGeometry | undefined)?.parameters?.arc;
+  if (!arc) return null;
+  const geo = new THREE.TorusGeometry(4.5, 0.085, 20, 300, arc);
+  geo.rotateZ(Math.PI / 2 - arc / 2);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color().setRGB(1, 0.71, 0.31, THREE.LinearSRGBColorSpace),
+    metalness: 1,
+    roughness: 0.32,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.2,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'o408-metal-ring';
+  mesh.visible = false;
+  halo.add(mesh);
+  ringRec = { kit, mesh };
+  return mesh;
 }
 
 function showStatues(kit: OpeningKit, on: boolean) {
