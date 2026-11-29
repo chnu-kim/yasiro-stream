@@ -139,8 +139,12 @@ export interface OpeningKit extends StageExtension {
   fill: THREE.DirectionalLight;
   /** 역광 한 방(WCS 드래펄트 역광): 대상 뒤에 두고 세기를 올린다 */
   burst: THREE.SpotLight;
+  /** 트로피 뒤 빛 안개(역광 한 방이 공기에 걸린 모습. 3D 판, 잡음 섞인 낮은 밀도). level 0이면 숨김 */
+  aura: { mesh: THREE.Mesh; level: number; color: THREE.Color; pos: THREE.Vector3; size: [number, number] };
   /** 트로피 매크로용 좁은 키(옆 뒤 위). macro가 세기를 정한다 */
   macroKey: THREE.SpotLight;
+  /** 매크로 키 세기 배율(기본 1). O4-12: 궤도에서 받침 테·기둥 고리에 하얀 반점으로 맺혀 낮춘다 */
+  macroKeyGain: number;
   /** 매크로 정도(0~1): 금 거칠기를 낮추고 어두운 방 + 작은 창 반사로 바꾸고 옆 뒤 키를 켠다. 무대 조명은 choreograph가 gains.lights로 낮춘다 */
   macro: number;
   /** 어두운 반사 환경(작은 창 넷). 석상 재질이 쓴다 */
@@ -155,6 +159,10 @@ export interface OpeningKit extends StageExtension {
   floorReflect: number;
   /** 단 계단 금선 밝기 배율(0~1, 기본 1). 매크로에서는 0 */
   stairEdge: number;
+  /** 단 계단 광택 반사 배율(0~1, 기본 1) */
+  stepGloss: number;
+  /** 노출 배율(1 = 무대 값). 석상 비트는 0.72(−0.5EV, r3 심사 3) */
+  exposure: number;
   /** 지금 화면이 세로(가로/세로 < 1.1)인가 */
   readonly portrait: boolean;
   camera: {
@@ -215,9 +223,9 @@ function lightCardEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
   };
   card(22, 0.32, 0, 4.2, -10, 3.2); // 뒤 위 긴 가로
   card(22, 0.16, 0, -1.2, -10, 1.2); // 뒤 아래 가는 가로
-  card(22, 0.22, 0, 2.4, 10, 1.6, 0xffd6a0); // 앞 따뜻한 가로
-  card(0.4, 13, -10, 1, -2, 2.6); // 왼쪽 세로
-  card(0.22, 13, 10, 1, 3, 1.3, 0xffd6a0); // 오른쪽 세로(따뜻하게)
+  card(22, 0.22, 0, 2.4, 10, 1.0, 0xffd6a0); // 앞 따뜻한 가로(컵 아래 흰 하이라이트를 줄임)
+  card(0.4, 13, -10, 1, -2, 0.9); // 왼쪽 세로(O4-03: 궤도 매크로에서 받침 아래 검은 금속에 흰 세로 막대로 비쳤다 2.6 -> 0.9)
+  card(0.22, 13, 10, 1, 3, 0.6, 0xffd6a0); // 오른쪽 세로(따뜻하게)
   const pmrem = new THREE.PMREMGenerator(renderer);
   const tex = pmrem.fromScene(env, 0.015).texture;
   env.traverse((o) => {
@@ -349,8 +357,22 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   scene.add(root);
   const disposables: { dispose(): void }[] = [];
   const env = darkWindowsEnv(ctx.renderer);
+  // 검은 방 환경(무대 광택 반사를 끌 때 장면 환경 대신. 같은 PMREM 형식이라 재컴파일이 적다)
+  const blackEnv = (() => {
+    const e = new THREE.Scene();
+    e.add(new THREE.Mesh(new THREE.BoxGeometry(20, 14, 20), new THREE.MeshBasicMaterial({ color: 0x020202, side: THREE.BackSide })));
+    const pm = new THREE.PMREMGenerator(ctx.renderer);
+    const tex = pm.fromScene(e, 0.02).texture;
+    e.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material | undefined)?.dispose();
+    });
+    pm.dispose();
+    return tex;
+  })();
   const macroEnv = lightCardEnv(ctx.renderer);
-  disposables.push(env, macroEnv);
+  disposables.push(env, macroEnv, blackEnv);
 
   // 뒤 하늘 안개(큰 구 안쪽). WCS 석상 뒤 보라·초록 성운 대신 아주 옅은 색 그라데이션(level 0이면 숨김)
   const backdropMat = new THREE.ShaderMaterial({
@@ -372,6 +394,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   let engraving: THREE.Mesh | null = null;
   if (typeof document !== 'undefined') {
     engraving = createEngraving();
+    (engraving.material as THREE.MeshStandardMaterial).envMap = macroEnv;
     ctx.trophy.add(engraving);
     const eg = engraving;
     disposables.push(eg.geometry, eg.material as THREE.Material, eg.userData.tex as THREE.Texture, { dispose: () => ctx.trophy.remove(eg) });
@@ -402,6 +425,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     const p = (m.geometry as THREE.BoxGeometry | undefined)?.parameters as { height?: number; depth?: number } | undefined;
     if (m.isMesh && m.geometry?.type === 'BoxGeometry' && p?.height === 0.02 && p?.depth === 0.02) stairEdgeMat = m.material as THREE.MeshBasicMaterial;
   }
+  // 단 계단 윗면·옆면(광택 물리 재질): 매크로 궤도에서 장면 환경이 초점 밖 흰 세로 막대로 비쳤다(O4-03). stepGloss로 반사를 낮춘다
   const tintMat = floorTint?.material as THREE.MeshStandardMaterial | undefined;
   const tint0 = tintMat ? { opacity: tintMat.opacity, transparent: tintMat.transparent } : null;
 
@@ -410,6 +434,21 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   fill.position.set(-5, 24, 10);
   fill.target.position.set(0, 2, -6);
   root.add(fill, fill.target);
+  // 트로피 뒤 빛 안개: 석상 뒤 색 안개와 같은 셰이더(둥근 원판이 아니라 흐르는 안개)
+  const auraMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { color: { value: new THREE.Color(0xffb468) }, level: { value: 0 }, seed: { value: 11.3 } },
+    vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: GLOW_FRAG,
+  });
+  const auraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), auraMat);
+  auraMesh.name = 'kit-aura';
+  auraMesh.renderOrder = -1;
+  auraMesh.visible = false;
+  root.add(auraMesh);
+  disposables.push(auraMesh.geometry, auraMat);
   const burst = new THREE.SpotLight(0xffd9a8, 0, 40, 0.5, 0.8, 1.4);
   burst.position.set(0, 9, -12);
   root.add(burst, burst.target);
@@ -517,7 +556,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   });
 
   // 트로피 금: 매크로 때 거칠기·반사를 바꾸려고 원래 값을 적어 둔다(트로피는 무대가 늦게 읽으므로 처음 쓸 때 찾는다)
-  type GoldRec = { m: THREE.MeshStandardMaterial; rough: number; envI: number; obc: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] };
+  type GoldRec = { m: THREE.MeshStandardMaterial; rough: number; envI: number; env0: THREE.Texture | null; obc: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] };
   let trophyGold: GoldRec[] | null = null;
   // 매크로 때 트로피 금 표면에 주조 결(거칠기 잡음 + 아주 약한 노멀): 매끈한 노란 플라스틱으로 보였다(r2 심사 6)
   const castGrain = { value: 0 };
@@ -531,7 +570,7 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
         const s = m as THREE.MeshStandardMaterial;
         if (seen.has(m) || !s.isMeshStandardMaterial || s.metalness < 0.9) continue;
         seen.add(m);
-        out.push({ m: s, rough: s.roughness, envI: s.envMapIntensity, obc: s.onBeforeCompile, key: s.customProgramCacheKey });
+        out.push({ m: s, rough: s.roughness, envI: s.envMapIntensity, env0: s.envMap, obc: s.onBeforeCompile, key: s.customProgramCacheKey });
         const prev = s.onBeforeCompile;
         s.onBeforeCompile = (sh, r) => {
           prev.call(s, sh, r);
@@ -564,6 +603,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     return out.length ? out : null;
   };
   const stageEnv = scene.environment;
+  let liveEnv = stageEnv;
   const stageExposure = ctx.renderer.toneMappingExposure;
   const bloom = ctx.bloom;
   const bloom0 = bloom ? { threshold: bloom.threshold, strength: bloom.strength } : null;
@@ -578,13 +618,17 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     fill,
     burst,
     macroKey,
+    aura: { mesh: auraMesh, level: 0, color: new THREE.Color(0xffb468), pos: new THREE.Vector3(0, 5.5, -4), size: [16, 13] },
     macro: 0,
+    macroKeyGain: 1,
     env,
     macroEnv,
     engraving,
     backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24) },
     floorReflect: 0.35,
     stairEdge: 1,
+    stepGloss: 1,
+    exposure: 1,
     get portrait() {
       return ctx.camera.aspect < 1.1;
     },
@@ -623,11 +667,25 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           g.m.envMapIntensity = g.envI * (1 + 0.4 * mk);
         }
       castGrain.value = mk;
-      // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
-      scene.environment = mk > 0.01 ? macroEnv : stageEnv;
-      if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
-      macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%.
+      // 라이트 카드는 트로피 금·각인 띠에만 비춘다(O4-03: 장면 전체 환경으로 바꾸면 검은 받침·단 윗면이 카드를 비춰
+      // 매크로 1 왼쪽에 초점 밖 회색 기둥, 아래에 흰 줄이 생겼다). envMap 유무만 바뀌고 같은 CubeUV라 재컴파일은 없다
+      const macroOn = mk > 0.01;
+      if (trophyGold)
+        for (const g of trophyGold) {
+          g.m.envMap = macroOn ? macroEnv : g.env0;
+          if (macroOn) g.m.envMapIntensity = g.envI * (1 + 0.4 * mk) * (0.7 + 0.5 * mk);
+        }
+      if (engraving) (engraving.material as THREE.MeshStandardMaterial).envMapIntensity = 0.7 + 0.5 * mk;
+      macroKey.intensity = 150 * mk * kit.macroKeyGain;
+      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
+      // 트로피 뒤 빛 안개(카메라를 보는 판)
+      const al = Math.max(0, kit.aura.level);
+      auraMesh.visible = al > 0.001;
+      auraMat.uniforms.level.value = al;
+      auraMat.uniforms.color.value.copy(kit.aura.color);
+      auraMesh.position.copy(kit.aura.pos);
+      auraMesh.scale.set(kit.aura.size[0], kit.aura.size[1], 1);
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -635,6 +693,10 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       backdropMat.uniforms.high.value.copy(kit.backdrop.high);
       backdropMesh.visible = bd > 0.001;
       backdropMesh.position.copy(ctx.camera.position);
+      // 무대 광택 반사: 장면 환경을 같은 형식의 검은 방으로 바꾼다(재질별 envMapIntensity로는 단 옆면의 흰 세로 막대가 안 줄었다).
+      // 석상·트로피 금·각인 띠는 제 envMap을 따로 들고 있어 영향이 없다
+      if (scene.environment !== blackEnv) liveEnv = scene.environment;
+      scene.environment = kit.stepGloss < 0.5 ? blackEnv : liveEnv;
       if (stairEdgeMat) stairEdgeMat.color.multiplyScalar(Math.max(0, kit.stairEdge));
       const fr = Math.min(Math.max(kit.floorReflect, 0), 1);
       if (floorMirror) floorMirror.visible = fr > 0.02;
@@ -661,16 +723,18 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
         }
         kit.dof.set(smp.focus, compact ? 0 : smp.aperture);
       } else kit.dof.set(10, 0);
+      auraMesh.quaternion.copy(ctx.camera.quaternion);
     },
     dispose() {
       scene.remove(root);
-      scene.environment = stageEnv;
+      scene.environment = liveEnv;
       ctx.renderer.toneMappingExposure = stageExposure;
       if (bloom && bloom0) Object.assign(bloom, bloom0);
       if (trophyGold)
         for (const g of trophyGold) {
           g.m.roughness = g.rough;
           g.m.envMapIntensity = g.envI;
+          g.m.envMap = g.env0;
           g.m.onBeforeCompile = g.obc;
           g.m.customProgramCacheKey = g.key;
           g.m.needsUpdate = true;

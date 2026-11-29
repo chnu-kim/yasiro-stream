@@ -1,4 +1,4 @@
-// 석상 목록. 석상마다 load()가 교체 지점이다: 지금은 직접 깎은 지오메트리를 돌려주고, 나중에 실제 모델(glb)로 바꾸면
+﻿// 석상 목록. 석상마다 load()가 교체 지점이다: 지금은 직접 깎은 지오메트리를 돌려주고, 나중에 실제 모델(glb)로 바꾸면
 // 이 함수만 GLTFLoader로 읽어 { geometry 또는 object, gold 마스크 }를 돌려주게 고친다(배치·조명·카메라 초점은 그대로).
 import * as THREE from 'three';
 import type { StoneGoldOptions } from '../stoneGold';
@@ -53,6 +53,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
     rimGain: 0.4,
     rim2Gain: 0.45,
+    material: { hammer: 0.2 }, // O4-03: 우상 셀 무늬가 근접에서 악어가죽으로 읽혔다(0.45 -> 0.2)
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {
@@ -64,7 +65,7 @@ export const STATUES: Record<StatueId, StatueDef> = {
     height: 4.5,
     focus: { face: [0, 2.7, 0.2], prop: [-0.9, 3.1, 0.2], base: [0.9, 2.2, 0.3] },
     shots: { face: { cam: [-1.3, 2.45, 2.4], look: [-0.35, 2.95, 0.4] }, part: { cam: [0.3, 2.5, 1.7], look: [-0.75, 3.0, 0.4] } },
-    material: { cracks: 0.45 },
+    material: { cracks: 0.45, hammer: 0 },
     keyAt: [4.6, 4.4, 1.2],
     rimGain: 0.5,
     load: (c) => buildOffThread('spelunky', c),

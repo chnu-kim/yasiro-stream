@@ -7,7 +7,11 @@ import { PAGE_TITLE } from '@/lib/awards/labels';
 import { canRetrySubmit, classifyDraw, classifySubmit, drawFailureMessage, type DrawFailure, type SubmitStatus } from '@/lib/awards/client';
 import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
-import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
+import type { AwardEntry, Division, SizeChoice, TournamentState } from '@/lib/awards/types';
+import { stillMedia } from '@/lib/awards/media';
+import { stageTextureUrl } from '@/lib/awards/orbit';
+import { currentMatch } from '@/lib/awards/tournament';
+import type { OpeningController } from './opening/runtime';
 import { awardsApi } from './awardsApi';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
@@ -23,6 +27,10 @@ const noopSubscribe = () => () => {};
 /** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
 const LAUNCH_MS = 1500;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+/** 오프닝: 시작했는데 키트가 아직 준비 중이면 이만큼 기다린다. 넘기면 지금 출발(LAUNCH)로 */
+const OPENING_WAIT_MS = 4000;
+/** 이음 뒤 무대를 걷는 시간(캔버스 0.5초 페이드 + 여유) */
+const HANDOFF_MS = 650;
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
 // 그리고, AwardsGame은 첫 렌더에서 localStorage를 읽어 바로 이어 할 화면으로 시작한다(설정 화면이 깜빡이지 않게).
@@ -52,6 +60,40 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     return year.length > 0 ? year : entries;
   }, [entries]);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  // 오프닝 92편 포스터 판(무대에 올린 후보 = 2026년에 한 게임). 그림 없는 게임은 이름 칸
+  const openingPosters = useMemo(
+    () =>
+      nominees.map((e) => {
+        const m = stillMedia(e);
+        return { id: e.id, name: e.name, no: e.no, url: m.kind === 'specimen' ? null : stageTextureUrl(m.url), kind: m.kind === 'photo' ? ('photo' as const) : ('poster' as const) };
+      }),
+    [nominees],
+  );
+  const posterIndex = useMemo(() => new Map(nominees.map((e, i) => [e.id, i])), [nominees]);
+
+  // 오프닝(4차) 상태: off | running(무대만, 대결 화면은 밑에 숨어 마운트될 수 있다) | handoff(무대가 걷힌다)
+  const [opening, setOpening] = useState<'off' | 'running' | 'handoff'>('off');
+  const [openingReady, setOpeningReady] = useState(false);
+  /** 지금 대결 화면이 오프닝에서 넘어왔는가(넘어온 판은 부문 카드·암전 없이 나타난다) */
+  const [fromOpening, setFromOpening] = useState(false);
+  const openingCtrl = useRef<OpeningController | null>(null);
+  const onOpening = (c: OpeningController | null) => {
+    openingCtrl.current = c;
+    if (c === null) return setOpeningReady(false);
+    void c.ready.then(() => {
+      if (openingCtrl.current === c) setOpeningReady(true);
+    });
+  };
+  // 대진 응답: 오프닝 중에는 무대가 마운트 시각을 알릴 때까지 들고 있는다
+  const pendingRun = useRef<{ run: TournamentState; token: string } | null>(null);
+  const mountWanted = useRef(false);
+  const mountPending = () => {
+    const p = pendingRun.current;
+    if (!p || !mountWanted.current) return;
+    pendingRun.current = null;
+    setDraw({ kind: 'idle' });
+    dispatch({ type: 'start', run: p.run, token: p.token });
+  };
 
   const changeDivision = (next: Division) => {
     setDivision(next);
@@ -69,13 +111,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const [draw, setDraw] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; reason: DrawFailure }>({ kind: 'idle' });
   const drawing = useRef(false);
 
-  const start = async () => {
-    if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
-    drawing.current = true;
-    setDraw({ kind: 'loading' });
-    const launchMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LAUNCH_MS;
-    const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
-    drawing.current = false;
+  const finishDraw = (res: Awaited<ReturnType<typeof awardsApi.draw>>) => {
     const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
     if (outcome.ok) {
       setDraw({ kind: 'idle' });
@@ -83,6 +119,67 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     } else {
       setDraw({ kind: 'failed', reason: outcome.reason });
     }
+  };
+
+  // 오프닝: '시작하기' 뒤 첫 판까지 16초. 대진은 동시에 보내고, 무대가 마운트 시각을 알리면 대결 화면을 밑에 마운트한다
+  const startOpening = async (ctrl: OpeningController, size: SizeChoice) => {
+    drawing.current = true;
+    setDraw({ kind: 'loading' });
+    setOpening('running');
+    const drawP = awardsApi.draw(division, size, thirdRequested);
+    const ready = await Promise.race([ctrl.ready.then(() => true), wait(OPENING_WAIT_MS).then(() => false)]);
+    if (!ready || ctrl.phase !== 'idle') {
+      // 키트가 늦으면 지금 출발로(예외 ①)
+      setOpening('off');
+      const [res] = await Promise.all([drawP, wait(LAUNCH_MS)]);
+      drawing.current = false;
+      return finishDraw(res);
+    }
+    mountWanted.current = false;
+    pendingRun.current = null;
+    ctrl.events = {
+      onMount: () => {
+        mountWanted.current = true;
+        mountPending();
+      },
+      onHandoff: () => {
+        setOpening('handoff');
+        window.setTimeout(() => setOpening('off'), HANDOFF_MS);
+      },
+    };
+    ctrl.start();
+    setFromOpening(true);
+    const res = await drawP;
+    drawing.current = false;
+    const outcome = classifyDraw(res.status, res.body, new Set(byId.keys()));
+    if (!outcome.ok) {
+      // 실패(예외 ③): 오프닝을 멈추고 입장 대기 장면으로 돌아가 기존 오류 문구
+      ctrl.abort();
+      setOpening('off');
+      setFromOpening(false);
+      setDraw({ kind: 'failed', reason: outcome.reason });
+      return;
+    }
+    const m = currentMatch(outcome.run);
+    const ia = m ? posterIndex.get(m.a) : undefined;
+    const ib = m ? posterIndex.get(m.b) : undefined;
+    ctrl.setPair(ia !== undefined && ib !== undefined ? [ia, ib] : null);
+    pendingRun.current = { run: outcome.run, token: outcome.token };
+    mountPending();
+  };
+
+  const start = async () => {
+    if (sizeChoice === null || drawing.current) return; // 시작 버튼이 막혀 있어 오지 않는다
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ctrl = openingCtrl.current;
+    // 동작 줄이기면 오프닝 없이(예외 ④). WebGL 실패면 ctrl이 없다(예외 ⑤)
+    if (!reduce && ctrl !== null && (ctrl.phase === 'idle' || ctrl.phase === 'loading')) return startOpening(ctrl, sizeChoice);
+    drawing.current = true;
+    setDraw({ kind: 'loading' });
+    const launchMs = reduce ? 0 : LAUNCH_MS;
+    const [res] = await Promise.all([awardsApi.draw(division, sizeChoice, thirdRequested), wait(launchMs)]);
+    drawing.current = false;
+    finishDraw(res);
   };
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
@@ -106,6 +203,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   }, [screen]);
 
   const restart = () => {
+    setFromOpening(false);
     submittedToken.current = null;
     setSubmit(null);
     dispatch({ type: 'restart' });
@@ -120,8 +218,8 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     prevScreen.current = screen;
   }, [screen]);
 
-  if (screen.kind === 'setup') {
-    return (
+  const setupEl =
+    screen.kind === 'setup' || opening !== 'off' ? (
       <SetupScreen
         division={division}
         counts={counts}
@@ -132,22 +230,31 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
         onDivision={changeDivision}
         onSize={setSizeChoice}
         onThird={setThirdRequested}
-        drawing={draw.kind === 'loading'}
+        drawing={draw.kind === 'loading' && opening === 'off'}
         drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
         onStart={start}
+        opening={opening}
+        openingReady={openingReady}
+        openingPosters={openingPosters}
+        onOpening={onOpening}
       />
-    );
-  }
+    ) : null;
+  if (screen.kind === 'setup') return setupEl;
   if (screen.kind === 'play') {
     return (
-      <MatchScreen
-        run={screen.run}
-        byId={byId}
-        headingRef={headingRef}
-        onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
-        onUndo={() => dispatch({ type: 'undo' })}
-        onRestart={restart}
-      />
+      <>
+        {setupEl}
+        <MatchScreen
+          run={screen.run}
+          byId={byId}
+          headingRef={headingRef}
+          onPick={(winnerId, expectedIndex) => dispatch({ type: 'pick', winnerId, expectedIndex })}
+          onUndo={() => dispatch({ type: 'undo' })}
+          onRestart={restart}
+          entering={opening === 'running' ? 'hidden' : fromOpening ? 'reveal' : undefined}
+          onCards={(cards) => openingCtrl.current?.setCards(cards)}
+        />
+      </>
     );
   }
   return (

@@ -7,6 +7,8 @@ import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageIntro } from './stage/createStage';
+import type { PosterItem } from './stage/opening';
+import type { OpeningController } from './opening/runtime';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -25,6 +27,8 @@ export default function AwardsStage({
   hero,
   heroFrame,
   onHeroImage,
+  openingPosters,
+  onOpening,
 }: {
   entries: readonly AwardEntry[];
   intro: StageIntro;
@@ -38,6 +42,9 @@ export default function AwardsStage({
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
   onHeroImage?: (ok: boolean, at?: number) => void;
+  /** 오프닝(4차): 주면 입장 무대에 오프닝 키트를 얹어 둔다(올해 작품 전부). 무대를 못 띄우면 onOpening(null) */
+  openingPosters?: readonly PosterItem[];
+  onOpening?: (c: OpeningController | null) => void;
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
@@ -56,7 +63,9 @@ export default function AwardsStage({
   const readyRef = useRef(onReady);
   const heroImageRef = useRef(onHeroImage);
   const frameRef = useRef(heroFrame);
+  const openingRef = useRef(onOpening);
   useEffect(() => {
+    openingRef.current = onOpening;
     readyRef.current = onReady;
     heroImageRef.current = onHeroImage;
     frameRef.current = heroFrame;
@@ -68,10 +77,21 @@ export default function AwardsStage({
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    import('./stage/createStage')
-      .then(({ createStage }) => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wantOpening = openingPosters !== undefined && openingPosters.length > 0 && heroItem === undefined && !reduced;
+    Promise.all([import('./stage/createStage'), wantOpening ? Promise.all([import('./opening/runtime'), import('./opening/registry')]) : null])
+      .then(([{ createStage }, op]) => {
         if (disposed) return;
         stageRef.current = createStage(canvas, {
+          ...(op && openingPosters
+            ? {
+                extend: (ctx) => {
+                  const { ext, ctrl } = op[0].createOpeningExtension(ctx, op[1].OPENINGS[op[1].DEFAULT_OPENING], openingPosters);
+                  openingRef.current?.(ctrl);
+                  return ext;
+                },
+              }
+            : {}),
           items,
           intro: introMode,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -84,16 +104,18 @@ export default function AwardsStage({
       })
       .catch(() => {
         if (disposed) return;
+        openingRef.current?.(null);
         setFailed(true);
         heroImageRef.current?.(false);
         readyRef.current();
       });
     return () => {
       disposed = true;
+      openingRef.current?.(null);
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem]);
+  }, [items, introMode, heroItem, openingPosters]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);

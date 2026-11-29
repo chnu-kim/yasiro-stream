@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
@@ -30,6 +30,8 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  entering,
+  onCards,
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -37,6 +39,10 @@ export default function MatchScreen({
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
+  /** 오프닝(4차)에서 넘어올 때: hidden = 무대 밑에 마운트돼 카드 자리만 잰다, reveal = 무대가 걷히며 나타난다. 없으면 기존 입장(부문 카드·암전) */
+  entering?: 'hidden' | 'reveal';
+  /** 두 카드 그림 상자(화면 비율). 무대가 첫 판 두 장을 이 자리로 옮긴다 */
+  onCards?: (cards: [{ cx: number; cy: number; w: number; h: number }, { cx: number; cy: number; w: number; h: number }] | null) => void;
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
@@ -46,7 +52,7 @@ export default function MatchScreen({
   const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  const [card, setCard] = useState(() => run.picks.length === 0 && entering === undefined);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -126,10 +132,50 @@ export default function MatchScreen({
     confirmRef.current?.showModal();
   };
 
+  // 오프닝 이음: 숨어 있는 동안 매 프레임 두 카드 그림 상자를 재서 무대에 넘긴다. 카드 등장 애니메이션(transform)이 도는 중에 한 번만
+  // 재면 판이 커지고 위로 어긋났다(d3: 7% 크고 70px 위). 값이 바뀔 때만 넘긴다
+  const rootRef = useRef<HTMLDivElement>(null);
+  const cardsRef = useRef(onCards);
+  useEffect(() => {
+    cardsRef.current = onCards;
+  });
+  const measuring = entering === 'hidden';
+  useLayoutEffect(() => {
+    if (!measuring) return;
+    let raf = 0;
+    let last = '';
+    const measure = () => {
+      const arts = rootRef.current?.querySelectorAll<HTMLElement>('[data-card-art]');
+      if (arts && arts.length >= 2) {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const r = [...arts].slice(0, 2).map((el) => {
+          const b = el.getBoundingClientRect();
+          return { cx: (b.left + b.width / 2) / W, cy: (b.top + b.height / 2) / H, w: b.width / W, h: b.height / H };
+        });
+        const key = r.map((x) => `${x.cx.toFixed(4)},${x.cy.toFixed(4)},${x.w.toFixed(4)},${x.h.toFixed(4)}`).join('|');
+        if (key !== last) {
+          last = key;
+          cardsRef.current?.([r[0], r[1]]);
+        }
+      }
+      raf = requestAnimationFrame(measure);
+    };
+    measure();
+    return () => cancelAnimationFrame(raf);
+  }, [measuring]);
+
   return (
-    <div className={styles.match} data-screen="match" data-hide-footer="">
+    <div
+      ref={rootRef}
+      className={styles.match}
+      data-screen="match"
+      data-hide-footer=""
+      data-entering={entering === 'hidden' || undefined}
+      data-entered={entering === 'reveal' || undefined}
+    >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {entering === undefined && <div className={styles.fromBlack} aria-hidden="true" />}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -155,7 +201,7 @@ export default function MatchScreen({
       </p>
 
       <div
-        className={`${styles.versus} ${styles.versusIn}`}
+        className={entering === undefined ? `${styles.versus} ${styles.versusIn}` : styles.versus}
         data-chosen={chosen !== null || undefined}
         data-playing={activeEntry !== null || undefined}
       >

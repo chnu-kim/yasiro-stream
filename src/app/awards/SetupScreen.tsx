@@ -20,6 +20,8 @@ import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
+import type { PosterItem } from './stage/opening';
+import type { OpeningController } from './opening/runtime';
 import styles from './awards.module.css';
 
 // 입장 화면: 시상식장에 들어와 심사위원으로 위촉되는 흐름. 화면 전체가 3D 무대(AwardsStage)이고,
@@ -51,6 +53,10 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  opening = 'off',
+  openingReady = false,
+  openingPosters,
+  onOpening,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +73,12 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝(4차): running = UI를 걷고 무대만(화면 고정), handoff = 대결 화면 카드와 겹치며 캔버스가 걷힌다 */
+  opening?: 'off' | 'running' | 'handoff';
+  /** 오프닝 키트 준비 끝(녹화·확인용 data 속성) */
+  openingReady?: boolean;
+  openingPosters?: readonly PosterItem[];
+  onOpening?: (c: OpeningController | null) => void;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -159,13 +171,28 @@ export default function SetupScreen({
     <section
       className={styles.ceremony}
       data-launch={drawing || undefined}
-      data-ceremony=""
+      // 오프닝 중에는 의식 화면 표시를 뗀다: data-ceremony가 있으면 nav가 fixed(흐름 밖)가 되어, 밑에 숨어 마운트된 대결 화면이
+      // nav 높이만큼 위에 놓였다가 이 화면이 사라질 때 아래로 툭 내려갔다(d3: 카드 70px 어긋남)
+      data-ceremony={opening === 'off' ? '' : undefined}
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
+      data-opening={opening !== 'off' || undefined}
+      data-handoff={opening === 'handoff' || undefined}
+      data-hide-footer={opening !== 'off' ? '' : undefined}
+      data-opening-ready={openingReady || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage
+        entries={nominees}
+        intro={intro}
+        launching={drawing}
+        skipKey={skipKey}
+        paused={paused && opening === 'off'}
+        onReady={onReady}
+        openingPosters={openingPosters}
+        onOpening={onOpening}
+      />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
