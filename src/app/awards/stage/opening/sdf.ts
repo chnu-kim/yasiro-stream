@@ -111,6 +111,26 @@ export const torus = (c: V, R: number, r: number, rot: V = [0, 0, 0]): Sdf => {
   };
 };
 
+/** 타이어: 단면이 둥근 사각형(폭 반 w·두께 반 t, 모서리 e)인 고리 + 바깥면 트레드 홈(n개, 깊이 groove). 축 = 회전 뒤 y.
+ *  r2의 원형 단면 고리는 '도넛'으로 읽혔다(심사 2) */
+export const tire = (c: V, R: number, w: number, t: number, e: number, rot: V = [0, 0, 0], n = 0, groove = 0): Sdf => {
+  const inv = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])).invert().elements;
+  return (x, y, z) => {
+    const px = x - c[0], py = y - c[1], pz = z - c[2];
+    const lx = inv[0] * px + inv[4] * py + inv[8] * pz;
+    const ly = inv[1] * px + inv[5] * py + inv[9] * pz;
+    const lz = inv[2] * px + inv[6] * py + inv[10] * pz;
+    const rr = Math.sqrt(lx * lx + lz * lz);
+    const qx = Math.abs(rr - R) - (t - e), qy = Math.abs(ly) - (w - e);
+    let d = Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - e;
+    if (n > 0 && rr > R) {
+      const a = Math.atan2(lz, lx) * n + (ly > 0 ? 1.2 : 0);
+      d += groove * Math.max(0, Math.sin(a) * 2 - 1) * Math.min(1, (rr - R) / t);
+    }
+    return d;
+  };
+};
+
 /** 회전한 원기둥(축 = 회전 뒤 y, 높이 반 h, 모서리 e 둥글림) */
 export const cylinder = (c: V, r: number, h: number, e = 0, rot: V = [0, 0, 0]): Sdf => {
   const inv = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])).invert().elements;
@@ -169,6 +189,8 @@ export interface MeshOptions {
   /** 끌 자국: 표면을 보로노이 접시(지름 size m, 깊이 depth m)로 깎는다. 금(0.5 넘는 곳)은 깎지 않는다.
    *  WCS 석상은 매끈한 고무가 아니라 조각가가 깎은 면이 보인다(r1 심사 1) */
   chisel?: { size: number; depth: number; seed?: number };
+  /** 모든 부위의 부드러운 합 반경 배율(1 = 그대로). 작을수록 이음이 날카롭다(r2: 캡슐을 부드럽게 합친 마네킹, 심사 2) */
+  kScale?: number;
 }
 
 const hash3 = (x: number, y: number, z: number, s: number) => {
@@ -216,7 +238,9 @@ function chiseled(parts: readonly Part[], c: NonNullable<MeshOptions['chisel']>)
 }
 
 /** surface nets 메시화 */
-export function meshParts(parts: readonly Part[], opts: MeshOptions): THREE.BufferGeometry {
+export function meshParts(parts0: readonly Part[], opts: MeshOptions): THREE.BufferGeometry {
+  const ks = opts.kScale ?? 1;
+  const parts = ks === 1 ? parts0 : parts0.map((p) => ({ ...p, k: (p.k ?? 0) * ks }));
   const ev = opts.chisel ? chiseled(parts, opts.chisel) : (x: number, y: number, z: number, g: boolean) => evalParts(parts, x, y, z, g);
   const h = opts.cell;
   const ox = opts.min[0] - h, oy = opts.min[1] - h, oz = opts.min[2] - h;

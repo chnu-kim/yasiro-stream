@@ -1,7 +1,7 @@
 // 이터널 리턴 매그너스: 근육질 남성이 큰 오토바이에 올라 앞으로 기울어 손잡이를 쥔다(옆모습이 읽히게 3/4로 세운다).
 // 실제 크기(사람 1.85m)로 깎고 SCALE배. 금: 바퀴 테, 배기관, 전조등, 손잡이 끝, 앞 포크. 얼굴은 깎지 않는다.
 import * as THREE from 'three';
-import { capsule, cone, cylinder, ellipsoid, meshParts, roundBox, sphere, torus, type Part } from '../sdf';
+import { capsule, cone, cylinder, ellipsoid, meshParts, roundBox, sphere, tire, torus, type Part } from '../sdf';
 
 const SCALE = 2.15;
 
@@ -14,7 +14,7 @@ export function buildMagnus(cell = 0.034): THREE.BufferGeometry {
   // 바퀴: 타이어(돌) + 바퀴 원판 + 금 테
   // 굵은 타이어(r1: 얇은 바퀴가 자전거로 읽혔다) + 깊은 휠 + 금 테
   for (const wx of [-0.78, 0.78]) {
-    add(torus(S([wx, 0.4, 0]), 0.27 * s, 0.13 * s, [Math.PI / 2, 0, 0]), 0);
+    add(tire(S([wx, 0.4, 0]), 0.27 * s, 0.1 * s, 0.13 * s, 0.045 * s, [Math.PI / 2, 0, 0], 28, 0.016 * s), 0);
     add(cylinder(S([wx, 0.4, 0]), 0.2 * s, 0.085 * s, 0.02 * s, [Math.PI / 2, 0, 0]), 0.01);
     add(torus(S([wx, 0.4, 0]), 0.19 * s, 0.028 * s, [Math.PI / 2, 0, 0]), 0.004, (_x: number, _y: number, z: number) => (Math.abs(z) > 0.07 * s ? 1 : 0));
     add(cylinder(S([wx, 0.4, 0]), 0.075 * s, 0.11 * s, 0.015 * s, [Math.PI / 2, 0, 0]), 0.01);
@@ -62,5 +62,5 @@ export function buildMagnus(cell = 0.034): THREE.BufferGeometry {
     add(cone(S([0.06, 0.74, lz * 1.7]), S([-0.04, 0.36, lz * 1.7]), 0.075 * s, 0.05 * s), 0.02);
     add(capsule(S([-0.06, 0.3, lz * 1.7]), S([0.1, 0.28, lz * 1.7]), 0.05 * s), 0.02);
   }
-  return meshParts(parts, { cell, min: S([-1.25, -0.02, -0.5]), max: S([1.2, 1.85, 0.5]), chisel: { size: 0.13 * 1.2, depth: 0.013 * 1.2 } });
+  return meshParts(parts, { cell, min: S([-1.25, -0.02, -0.5]), max: S([1.2, 1.85, 0.5]), chisel: { size: 0.13 * 1.2, depth: 0.013 * 1.2 }, kScale: 0.6 });
 }

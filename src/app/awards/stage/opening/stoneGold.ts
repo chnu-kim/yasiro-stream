@@ -15,6 +15,8 @@ export interface StoneGoldOptions {
   cracks?: number;
   /** 금 거칠기 */
   goldRoughness?: number;
+  /** 금의 환경 반사 배율(기본 0.5) */
+  goldEnv?: number;
   /** 정점 속성 ao(가림)를 읽는다 */
   ao?: boolean;
   /** 반사 환경(어두운 방 + 작은 창: 금에 반사 줄무늬). 없으면 scene.environment */
@@ -82,6 +84,7 @@ uniform vec3 uGold;
 uniform float uGrain;
 uniform float uCracks;
 uniform float uGoldRough;
+uniform float uGoldEnv;
 varying float vGold;
 varying vec3 vKitPos;
 #ifdef KIT_AO
@@ -96,13 +99,22 @@ varying float vKTone;
 const MAP = /* glsl */ `
   vec3 kp = vKitPos * uGrain;
   float kBig = kFbm(kp * 0.35);
+  float kMid = kFbm(kp * 1.25 + 7.0);
   float kFine = kFbm(kp * 3.1);
+  // 돌 알갱이(화강암 반점): 먼 곳은 평균으로(계단 현상 방지)
+  vec3 kSpP = vKitPos * 70.0;
+  float kSpW = clamp(1.4 - length(fwidth(kSpP)) * 1.2, 0.0, 1.0);
+  float kSpeck = mix(0.5, kNoise(kSpP), kSpW);
   float kCr = kCrack(kp * 0.95);
-  // 균열 굵기·깊이가 자리마다 다르다(일정 굵기 선은 그래픽처럼 보였다, r1 심사 8)
+  // 균열: 머리카락 굵기(r2의 굵은 검은 선은 모형 키트 이음선으로 읽혔다, r2 심사 1). 굵기·깊이는 자리마다 다르고
+  // 금 경계 가까운 돌에 더 많다(금을 박을 때 돌이 갈라진 자국)
   float kCrVar = kFbm(kp * 0.45 + 5.0);
-  float kCrW = 0.004 + 0.05 * kCrVar * kCrVar + fwidth(kCr) * 0.8;
-  float kCrLine = (1.0 - smoothstep(0.0, kCrW, kCr)) * smoothstep(0.38, 0.6, kFbm(kp * 0.6 + 3.0)) * uCracks;
-  float kCrDeep = kCrLine * (0.4 + 1.2 * kCrVar);
+  float kCrW = 0.0015 + 0.01 * kCrVar * kCrVar + fwidth(kCr) * 0.35;
+  float kNearGold = smoothstep(0.08, 0.42, vGold) * (1.0 - smoothstep(0.42, 0.5, vGold));
+  // 덮는 범위를 줄였다(r3b: 세포 경계가 지도 선처럼 그려졌다). 짧은 조각만 남게 두 잡음의 곱
+  float kCrMask = max(smoothstep(0.5, 0.7, kFbm(kp * 0.6 + 3.0)) * smoothstep(0.45, 0.65, kFbm(kp * 2.3 + 9.0)), kNearGold);
+  float kCrLine = (1.0 - smoothstep(0.0, kCrW, kCr)) * kCrMask * uCracks;
+  float kCrDeep = kCrLine * (0.4 + 1.0 * kCrVar);
   // 금 망치 자국(작은 오목 접시): 금이 노란 비누처럼 매끈했다(r1 심사 3)
   float kHam = kCrack(vKitPos * 11.0);
   // 풍화 얼룩: 큰 잡음으로 밝은 돌·어두운 돌 띠
@@ -110,43 +122,58 @@ const MAP = /* glsl */ `
   // 상감 금: 0.5에서 자르고 경계에 얇은 홈
   float kGw = fwidth(vGold) * 1.2 + 1e-4;
   float kG = smoothstep(0.5 - kGw, 0.5 + kGw, vGold);
-  float kSeam = 1.0 - 0.75 * (1.0 - smoothstep(0.0, kGw * 2.2, abs(vGold - 0.5))) * step(0.02, vGold) * step(vGold, 0.98);
+  float kSeam = 1.0 - 0.38 * (1.0 - smoothstep(0.0, kGw * 1.3, abs(vGold - 0.5))) * step(0.02, vGold) * step(vGold, 0.98);
   // 복셀: 칸 가장자리 깎음(높이 경사) + 이음매 홈 + 칸 색조
   float kVox = 1.0;
   float kBevel = 0.0;
   float kCellTone = 0.0;
 #ifdef KIT_VOXEL
   float kEdge = min(min(vKUv.x, 1.0 - vKUv.x), min(vKUv.y, 1.0 - vKUv.y));
-  kBevel = smoothstep(0.0, 0.05, kEdge) * 0.3;
-  kVox = mix(0.7, 1.0, smoothstep(0.0, 0.04, kEdge));
-  kCellTone = vKTone * 0.42;
+  kBevel = smoothstep(0.0, 0.07, kEdge) * 0.3;
+  kVox = mix(0.62, 1.0, smoothstep(0.0, 0.06, kEdge));
+  kCellTone = vKTone * 0.34;
 #endif
-  vec3 kStoneCol = uStone * (0.66 + 0.5 * kBig + 0.34 * (kFine - 0.5) + 0.22 * kWear + kCellTone);
-  // 풍화: 얼룩진 곳은 조금 차갑고 어둡게(돌 덩어리감)
-  kStoneCol *= mix(vec3(0.86, 0.88, 0.92), vec3(1.0), smoothstep(0.25, 0.7, kWear + 0.3 * kBig));
-  kStoneCol = mix(kStoneCol, kStoneCol * 0.3, min(1.0, kCrDeep));
-  vec3 kGoldCol = uGold * (0.86 + 0.22 * kFine) * (1.0 - 0.6 * kCrLine);
+  // 명도 흔들기 ±15~20%(큰 얼룩 + 중간 결 + 알갱이). 한 색 점토가 아니라 돌(r2 심사 1)
+  float kTone = 1.0 + 0.36 * (kBig - 0.5) + 0.26 * (kMid - 0.5) + 0.14 * (kFine - 0.5) + 0.16 * (kSpeck - 0.5) + 0.12 * kWear + kCellTone;
+  vec3 kStoneCol = uStone * max(kTone, 0.4);
+  // 풍화 얼룩은 조금 차갑게, 큰 얼룩 가운데는 따뜻하게
+  kStoneCol *= mix(vec3(0.9, 0.92, 0.97), vec3(1.04, 1.0, 0.95), smoothstep(0.25, 0.75, kWear * 0.6 + kMid * 0.6));
+  kStoneCol = mix(kStoneCol, kStoneCol * 0.62, min(1.0, kCrDeep));
+  vec3 kGoldCol = uGold * (0.82 + 0.26 * kFine + 0.1 * (kMid - 0.5)) * (1.0 - 0.5 * kCrLine);
   diffuseColor.rgb = mix(kStoneCol, kGoldCol, kG) * kVox * kSeam;
+  float kAo = 1.0;
 #ifdef KIT_AO
-  diffuseColor.rgb *= mix(vAo, 1.0, 0.25);
+  // 오목부 가림: 확산·환경 반사 모두에(LIGHTS_END)
+  kAo = pow(clamp(vAo, 0.0, 1.0), 1.5);
+  diffuseColor.rgb *= mix(kAo, 1.0, 0.15);
 #endif
 `;
 
 const ROUGH = /* glsl */ `
-  // 돌 거칠기 0.55~0.92(잡음), 금 0.18~0.38
-  float roughnessFactor = mix(clamp(0.5 + 0.32 * kFine + 0.2 * (kBig - 0.4) + 0.15 * kWear + 0.15 * kCrLine, 0.55, 0.92), clamp(uGoldRough + 0.1 * (kFine - 0.5) + 0.06 * smoothstep(0.0, 0.3, kHam), 0.18, 0.38), kG);
+  // 돌 거칠기 0.42~0.9(잡음): 림 빛이 결 따라 은은하게 미끄러지는 '공단 돌'(r2: 균일 0.75 근처는 점토). 금 0.2~0.42
+  float roughnessFactor = mix(clamp(0.62 + 0.3 * (kMid - 0.5) + 0.2 * (kFine - 0.5) + 0.1 * (kSpeck - 0.5) + 0.1 * kWear + 0.25 * kCrLine, 0.42, 0.9), clamp(uGoldRough + 0.12 * (kFine - 0.5) + 0.08 * smoothstep(0.0, 0.3, kHam) + 0.06 * (kMid - 0.5), 0.2, 0.62), kG);
 `;
 
 const NORMAL = /* glsl */ `
 #include <normal_fragment_maps>
   {
-    // 결 노멀: 고운 잡음 + 균열 홈 + 복셀 모서리. 금은 매끈하게(망치 자국 정도만)
-    float kH = (kFine * 0.6 + kBig * 0.4) * (1.0 - kG) - kCrDeep * 0.9 + kBevel * 0.5 + (1.0 - kSeam) * -0.6
-      + kG * 0.35 * smoothstep(0.0, 0.32, kHam);
+    // 결 노멀: 중간 결 + 고운 잡음 + 알갱이(가까울 때만) + 균열 홈 + 복셀 모서리. 금은 망치 자국 정도만
     float kNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
-    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.5, kNear);
+    float kH = (kFine * 0.5 + kMid * 0.35 + kBig * 0.25 + kSpeck * 0.18 * kNear) * (1.0 - kG) - kCrDeep * 0.22 + kBevel * 0.5 + (1.0 - kSeam) * -0.4
+      + kG * 0.35 * smoothstep(0.0, 0.32, kHam);
+    vec2 kd = vec2(dFdx(kH), dFdy(kH)) * mix(0.6, 1.6, kNear);
     normal = kPerturb(-vViewPosition, normal, kd, faceDirection);
   }
+`;
+
+const LIGHTS_END = /* glsl */ `
+#include <aomap_fragment>
+  // 오목부 AO, 금의 환경 반사 세기(금 면이 카메라를 보면 반사가 흰 빛 막대로 날아갔다, r2 심사 5)
+  reflectedLight.indirectDiffuse *= kAo;
+  reflectedLight.indirectSpecular *= kAo * mix(1.0, uGoldEnv, kG);
+  // 균열 홈은 빛을 받지 않는다(r3a: 림을 받은 균열이 빛나는 선 = '네온 균열'로 읽혔다)
+  reflectedLight.directSpecular *= 1.0 - 0.8 * min(1.0, kCrLine * 1.5);
+  reflectedLight.directDiffuse *= 1.0 - 0.25 * min(1.0, kCrLine * 1.5);
 `;
 
 /** 돌+금 재질. 정점 속성 gold(없으면 0 = 전부 돌)를 읽는다 */
@@ -155,13 +182,15 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
   if (opts.envMap) mat.envMap = opts.envMap;
   mat.envMapIntensity = opts.envMapIntensity ?? 1;
   // 따뜻한 회갈색(sRGB 약 0.37·0.33·0.29). 0x48433d는 화면에서 검은 고무로 읽혔다(r1 심사 1)
-  const stone = new THREE.Color(opts.stone ?? 0x564c43);
+  // r3: 조금 차가운 중성 회색(WCS 석상 돌). 명도 흔들기가 ±20%라 바탕은 r2보다 한 단 어둡게
+  const stone = new THREE.Color(opts.stone ?? 0x4d4945);
   const uniforms = {
     uStone: { value: new THREE.Vector3(stone.r, stone.g, stone.b) },
     uGold: { value: new THREE.Vector3(1.0, 0.71, 0.31) },
     uGrain: { value: opts.grain ?? 1.6 },
     uCracks: { value: opts.cracks ?? 1 },
-    uGoldRough: { value: opts.goldRoughness ?? 0.26 },
+    uGoldRough: { value: opts.goldRoughness ?? 0.3 },
+    uGoldEnv: { value: opts.goldEnv ?? 0.5 },
   };
   mat.userData.uniforms = uniforms;
   mat.defines = {};
@@ -177,7 +206,8 @@ export function stoneGoldMaterial(opts: StoneGoldOptions = {}): THREE.MeshStanda
         .replace('#include <map_fragment>', MAP)
         .replace('#include <roughnessmap_fragment>', ROUGH)
         .replace('#include <metalnessmap_fragment>', '  float metalnessFactor = kG;\n')
-        .replace('#include <normal_fragment_maps>', NORMAL);
+        .replace('#include <normal_fragment_maps>', NORMAL)
+        .replace('#include <aomap_fragment>', LIGHTS_END);
   };
   mat.customProgramCacheKey = () => `kit-stone-gold-${opts.voxel ? 'v' : ''}${opts.ao ? 'a' : ''}`;
   return mat;

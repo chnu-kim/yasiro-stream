@@ -7,7 +7,7 @@ type P = [number, number];
 
 /** 압출 + 금: 옆면(그룹 1, 깎은 모서리 포함) = sideGold, 앞뒤 면 = capGold */
 function extrude(shape: THREE.Shape, depth: number, z: number, capGold: number, sideGold: number, bevel = 0.05): THREE.BufferGeometry {
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 3, curveSegments: 24 });
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 4, curveSegments: 28 });
   geo.translate(0, 0, z);
   const g = new Float32Array(geo.attributes.position.count);
   for (const grp of geo.groups) g.fill(grp.materialIndex === 0 ? capGold : sideGold, grp.start, grp.start + grp.count);
@@ -59,44 +59,46 @@ export function buildSpelunky(): THREE.BufferGeometry {
     [-0.36, 1.98], [0.36, 1.98], [0.42, 1.6], [0.44, 1.0], [0.36, 0.92], [0.36, 0.42], [0.48, 0.36], [0.5, 0.22], [0.08, 0.22], [0.06, 0.88],
     [-0.06, 0.88], [-0.08, 0.22], [-0.5, 0.22], [-0.48, 0.36], [-0.36, 0.42], [-0.36, 0.92], [-0.44, 1.0], [-0.42, 1.6],
   ]);
-  parts.push(extrude(body, 0.16, Z, 0, 0));
+  // r3: 부조 깊이 3배(r2: 평평한 판 위 도형 = 2D 스티커, 심사 3). 경사(bevel)를 크게 해 옆 빛에 그림자가 진다
+  parts.push(extrude(body, 0.42, Z, 0, 0, 0.1));
   // 큰 머리(얼굴 디테일 없음, 가운데가 조금 부푼 원판)
-  parts.push(extrude(circle(0, 2.45, 0.56), 0.2, Z, 0, 0, 0.08));
+  parts.push(extrude(circle(0, 2.45, 0.56), 0.5, Z, 0, 0, 0.16));
   // 모자: 챙(넓은 납작 타원) + 머리통(사다리꼴), 모자 띠 금
   const brim = new THREE.Shape();
   brim.absellipse(0, 2.86, 0.95, 0.13, 0, Math.PI * 2, false, 0);
-  parts.push(extrude(brim, 0.22, Z + 0.06, 0, 1, 0.04));
-  parts.push(extrude(poly([[-0.48, 2.9], [0.48, 2.9], [0.4, 3.32], [0.16, 3.42], [-0.16, 3.42], [-0.4, 3.32]]), 0.2, Z + 0.04, 0, 0));
-  parts.push(extrude(poly([[-0.47, 2.93], [0.47, 2.93], [0.44, 3.06], [-0.44, 3.06]]), 0.06, Z + 0.26, 0, 0, 0.015));
+  parts.push(extrude(brim, 0.42, Z + 0.3, 1, 1, 0.06));
+  parts.push(extrude(poly([[-0.48, 2.9], [0.48, 2.9], [0.4, 3.32], [0.16, 3.42], [-0.16, 3.42], [-0.4, 3.32]]), 0.48, Z + 0.1, 0, 0, 0.1));
+  parts.push(extrude(poly([[-0.47, 2.93], [0.47, 2.93], [0.44, 3.06], [-0.44, 3.06]]), 0.06, Z + 0.62, 0, 0, 0.02));
   // 목도리 끝(바람에 날림, 왼쪽으로)
-  parts.push(extrude(poly([[-0.2, 1.98], [-0.42, 2.0], [-0.86, 1.86], [-1.0, 1.66], [-0.78, 1.72], [-0.5, 1.8], [-0.2, 1.86]]), 0.08, Z + 0.06, 0, 0, 0.03));
+  parts.push(extrude(poly([[-0.2, 1.98], [-0.42, 2.0], [-0.86, 1.86], [-1.0, 1.66], [-0.78, 1.72], [-0.5, 1.8], [-0.2, 1.86]]), 0.22, Z + 0.12, 0, 0, 0.06));
   // 왼팔: 횃불을 높이 + 횃대(돌) + 불꽃(금)
-  parts.push(extrude(poly([[-0.34, 1.78], [-0.42, 1.62], [-0.78, 1.98], [-0.86, 2.16], [-0.7, 2.2], [-0.62, 2.06]]), 0.14, Z + 0.06, 0, 0, 0.04));
-  parts.push(extrude(poly([[-0.86, 1.8], [-0.78, 1.8], [-0.86, 2.62], [-0.96, 2.62]]), 0.12, Z + 0.1, 0, 0, 0.03));
+  parts.push(extrude(poly([[-0.34, 1.78], [-0.42, 1.62], [-0.78, 1.98], [-0.86, 2.16], [-0.7, 2.2], [-0.62, 2.06]]), 0.34, Z + 0.22, 0, 0, 0.08));
+  parts.push(extrude(poly([[-0.86, 1.8], [-0.78, 1.8], [-0.86, 2.62], [-0.96, 2.62]]), 0.26, Z + 0.3, 0, 0, 0.05));
   const flame = new THREE.Shape();
   flame.moveTo(-0.91, 2.6);
   flame.bezierCurveTo(-0.62, 2.68, -0.68, 2.98, -0.86, 3.32);
   flame.bezierCurveTo(-0.9, 3.12, -1.02, 3.1, -1.0, 2.96);
   flame.bezierCurveTo(-1.12, 2.86, -1.1, 2.66, -0.91, 2.6);
-  parts.push(extrude(flame, 0.12, Z + 0.1, 1, 1, 0.03));
+  parts.push(extrude(flame, 0.26, Z + 0.32, 1, 1, 0.06));
   // 오른팔: 채찍을 휘두름 + 채찍(금 관, 부조 면에서 S자로)
-  parts.push(extrude(poly([[0.34, 1.8], [0.42, 1.6], [0.86, 1.5], [0.94, 1.6], [0.86, 1.68]]), 0.14, Z + 0.06, 0, 0, 0.04));
+  parts.push(extrude(poly([[0.34, 1.8], [0.42, 1.6], [0.86, 1.5], [0.94, 1.6], [0.86, 1.68]]), 0.34, Z + 0.22, 0, 0, 0.08));
   const whip = taperedTube(
     [
-      [0.92, 1.6, 0.28],
-      [1.08, 1.9, 0.3],
-      [1.05, 2.35, 0.3],
-      [0.8, 2.6, 0.3],
-      [0.62, 2.45, 0.3],
-      [0.78, 2.2, 0.3],
+      [0.92, 1.6, 0.62],
+      [1.1, 1.9, 0.66],
+      [1.07, 2.35, 0.7],
+      [0.8, 2.62, 0.7],
+      [0.6, 2.45, 0.68],
+      [0.78, 2.2, 0.64],
     ],
-    roundedTaper(0.045, 0.012, 0.04, 0.04),
-    { seg: 70, radial: 10, gold: (t) => (t > 0.8 ? 1 : 0) },
+    roundedTaper(0.06, 0.018, 0.04, 0.04),
+    // 채찍은 전부 금(r2: 무광 돌 관에 주황 림이 묻어 '주황 튜브'로 읽혔다)
+    { seg: 80, radial: 12, gold: () => 1 },
   );
   parts.push(whip);
   // 받침 단(비석 아래 금 띠 있는 돌 턱)
-  const plinth = new THREE.BoxGeometry(W + 0.3, 0.22, 0.75);
-  plinth.translate(0, 0.11 - 0.2, -0.1);
+  const plinth = new THREE.BoxGeometry(W + 0.3, 0.22, 1.3);
+  plinth.translate(0, 0.11 - 0.2, 0.15);
   plinth.deleteAttribute('uv');
   plinth.setAttribute('gold', new THREE.BufferAttribute(new Float32Array(plinth.attributes.position.count).fill(0), 1));
   parts.push(plinth);

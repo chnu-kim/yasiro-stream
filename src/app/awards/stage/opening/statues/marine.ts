@@ -21,7 +21,12 @@ export function buildMarine(cell = 0.036): THREE.BufferGeometry {
   add(roundBox([0, 2.92, -0.52], [0.45, 0.48, 0.22], 0.1), 0.05);
   for (const sd of [-1, 1]) add(capsule([sd * 0.25, 3.0, -0.66], [sd * 0.28, 3.55, -0.7], 0.08), 0.03, (_x: number, y: number) => (y > 3.45 ? 1 : 0));
   // 거대한 어깨 갑옷(아래 테 금)
-  for (const sd of [-1, 1]) add(ellipsoid([sd * 0.86, 3.24, 0], [0.5, 0.33, 0.52]), 0.06, (_x: number, y: number) => (y < 3.04 ? 1 : 0));
+  // r3: 각진 판 두 겹(r2의 타원체는 '풍선'으로 읽혔다, 심사 2). 아래 판 끝단만 금
+  for (const sd of [-1, 1]) {
+    add(roundBox([sd * 0.86, 3.2, 0], [0.46, 0.25, 0.52], 0.08, [0, 0, -sd * 0.3]), 0.025, (_x: number, y: number) => (y < 2.99 ? 1 : 0));
+    add(roundBox([sd * 0.92, 3.44, 0], [0.36, 0.07, 0.44], 0.03, [0, 0, -sd * 0.3]), 0.008);
+    add(roundBox([sd * 1.18, 3.12, 0], [0.05, 0.2, 0.46], 0.02, [0, 0, -sd * 0.3]), 0.006);
+  }
   // 투구 + 금 바이저
   add(ellipsoid([0, 3.5, 0.06], [0.3, 0.33, 0.33]), 0.08);
   add(roundBox([0, 3.52, 0.34], [0.22, 0.095, 0.06], 0.045), 0.02, 1);
@@ -36,5 +41,5 @@ export function buildMarine(cell = 0.036): THREE.BufferGeometry {
   add(segBox([0.75, 2.12, 0.86], [-0.55, 2.98, 0.94], 0.14, 0.1, 0.04, [0, 0, 1]), 0.02);
   add(segBox([0.12, 2.42, 0.9], [0.22, 2.12, 0.9], 0.1, 0.07, 0.03, [0, 0, 1]), 0.02);
   add(capsule([-0.55, 2.98, 0.94], [-1.05, 3.32, 0.96], 0.055), 0.02, (x: number) => (x < -0.88 ? 1 : 0));
-  return meshParts(parts, { cell, min: [-1.45, -0.02, -0.95], max: [1.45, 3.95, 1.15], chisel: { size: 0.13, depth: 0.013 } });
+  return meshParts(parts, { cell, min: [-1.45, -0.02, -0.95], max: [1.45, 3.95, 1.15], chisel: { size: 0.13, depth: 0.013 }, kScale: 0.55 });
 }

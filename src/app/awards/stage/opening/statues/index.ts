@@ -13,6 +13,8 @@ export interface StatueDef {
   label: string;
   /** 림 라이트 색(석상마다 다르게, WCS 참고) */
   rim: number;
+  /** 둘째 림(반대쪽 뒤 아래, 색을 조금 비틀어). WCS 석상은 양쪽 윤곽에 서로 다른 색이 묻는다(r2 심사 7) */
+  rim2: number;
   /** 림 라이트가 오는 쪽(석상 기준 -1 왼쪽 뒤, 1 오른쪽 뒤) */
   rimSide: -1 | 1;
   /** 모델 높이(받침 위, m) 대략. 배치·카메라 거리 계산에 쓴다 */
@@ -26,6 +28,10 @@ export interface StatueDef {
   glowGain?: number;
   /** 정면 중성 키 세기 배율 */
   keyGain?: number;
+  /** 둘째 림 세기 배율 */
+  rim2Gain?: number;
+  /** 정면 키 자리(석상 로컬, 배율 전, 받침 윗면 원점). 부조처럼 앞면이 평평하면 옆에서 비껴(그레이징) */
+  keyAt?: V;
   /** 근접 카메라가 설 방향(석상 로컬 yaw, rad). 기본 0 = 정면 */
   view?: number;
   /** 근접 구도(석상 로컬, 받침 윗면 원점, 배율 전): WCS '부분 → 얼굴' 두 컷. cam = 카메라 자리, look = 바라볼 점 */
@@ -39,33 +45,39 @@ export const STATUES: Record<StatueId, StatueDef> = {
     id: 'illaoi',
     label: '일라오이',
     rim: 0x3fd6a8,
+    rim2: 0x4aa8d8,
     rimSide: 1,
     height: 5.7,
     focus: { face: [0, 3.65, 0.1], prop: [-1.1, 4.95, 0.15], base: [0.9, 1.6, -0.2] },
-    shots: { face: { cam: [1.6, 2.6, 3.4], look: [-0.2, 3.6, -0.2] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
-    rimGain: 0.3,
+    // r3: 근접은 부분만(얼굴 없는 머리를 가운데 두지 않는다, r2 심사 2·10). face = 높이 든 금 신상과 팔을 아래에서
+    shots: { face: { cam: [1.5, 3.3, 2.2], look: [-0.7, 4.6, 0] }, part: { cam: [-0.1, 4.1, 1.5], look: [-1.1, 4.95, 0.15] } },
+    rimGain: 0.4,
+    rim2Gain: 0.45,
     load: (c) => buildOffThread('illaoi', c),
   },
   spelunky: {
     id: 'spelunky',
     label: '스펠렁키 2 아나',
     rim: 0xff9a3c,
+    rim2: 0x5f86ff,
     rimSide: -1,
     height: 4.5,
     focus: { face: [0, 2.7, 0.2], prop: [-0.9, 3.1, 0.2], base: [0.9, 2.2, 0.3] },
-    shots: { face: { cam: [1.3, 2.1, 3.3], look: [0, 2.55, 0.2] }, part: { cam: [0.3, 2.5, 1.5], look: [-0.75, 3.0, 0.2] } },
+    shots: { face: { cam: [-1.3, 2.45, 2.4], look: [-0.35, 2.95, 0.4] }, part: { cam: [0.3, 2.5, 1.7], look: [-0.75, 3.0, 0.4] } },
     material: { cracks: 0.45 },
-    rimGain: 0.3,
+    keyAt: [4.6, 4.4, 1.2],
+    rimGain: 0.5,
     load: (c) => buildOffThread('spelunky', c),
   },
   magnus: {
     id: 'magnus',
     label: '매그너스',
     rim: 0xff4a3a,
+    rim2: 0xffa040,
     rimSide: -1,
     height: 4.0,
     focus: { face: [0.26, 3.55, 0], prop: [1.4, 1.95, 0], base: [-1.6, 0.73, 0.4] },
-    shots: { face: { cam: [3.4, 2.4, 5.6], look: [0.1, 1.75, 0] }, part: { cam: [2.9, 1.0, 1.8], look: [1.3, 1.2, 0] } },
+    shots: { face: { cam: [4.4, 2.5, 4.4], look: [0.3, 1.95, 0] }, part: { cam: [2.9, 1.0, 1.8], look: [1.3, 1.2, 0] } },
     material: { grain: 1.4 },
     view: 0.75,
     load: (c) => buildOffThread('magnus', c),
@@ -74,12 +86,14 @@ export const STATUES: Record<StatueId, StatueDef> = {
     id: 'steve',
     label: '스티브',
     rim: 0x7dff5a,
+    rim2: 0x4ad8ff,
     rimSide: 1,
     height: 5.6,
     focus: { face: [0, 3.2, 0.5], prop: [0.6, 5.0, 0.4], base: [0, 1.4, 0.3] },
-    shots: { face: { cam: [1.1, 2.3, 2.9], look: [0.1, 3.4, 0.3] }, part: { cam: [1.9, 3.9, 2.0], look: [0.8, 5.0, 0.3] } },
-    material: { voxel: true, cracks: 0.6 },
-    rimGain: 0.1,
+    shots: { face: { cam: [1.9, 3.3, 2.5], look: [0.6, 4.8, 0.3] }, part: { cam: [1.9, 3.9, 2.0], look: [0.8, 5.0, 0.3] } },
+    material: { voxel: true, cracks: 0.6, goldRoughness: 0.5 },
+    rimGain: 0.15,
+    rim2Gain: 0.6,
     glowGain: 0.35,
     load: (c) => buildOffThread('steve', c),
   },
@@ -87,22 +101,25 @@ export const STATUES: Record<StatueId, StatueDef> = {
     id: 'eve',
     label: '이브',
     rim: 0xff5fc8,
+    rim2: 0x8a6bff,
     rimSide: -1,
     height: 4.2,
     focus: { face: [0, 3.9, 0.1], prop: [0.9, 1.3, 0.35], base: [-0.2, 3.0, -0.4] },
-    shots: { face: { cam: [-1.5, 3.2, 2.9], look: [0.15, 2.75, 0] }, part: { cam: [1.7, 1.3, 1.6], look: [0.8, 1.6, 0.35] } },
+    shots: { face: { cam: [1.3, 1.4, 1.3], look: [0.72, 1.85, 0.25] }, part: { cam: [1.7, 1.3, 1.6], look: [0.8, 1.6, 0.35] } },
     material: { grain: 1.8 },
-    rimGain: 0.45,
+    rimGain: 0.7,
     load: (c) => buildOffThread('eve', c),
   },
   marine: {
     id: 'marine',
     label: '해병',
     rim: 0x4a8cff,
+    rim2: 0xa66bff,
     rimSide: 1,
     height: 4.0,
     focus: { face: [0, 3.5, 0.4], prop: [-0.9, 3.2, 0.95], base: [0.86, 3.2, 0] },
-    shots: { face: { cam: [0.9, 2.7, 2.5], look: [0, 3.3, 0.3] }, part: { cam: [-1.7, 2.5, 2.3], look: [-0.7, 3.0, 0.7] } },
+    shots: { face: { cam: [2.0, 3.2, 1.7], look: [0.35, 3.35, 0.1] }, part: { cam: [-1.7, 2.5, 2.3], look: [-0.7, 3.0, 0.7] } },
+    material: { goldRoughness: 0.45 },
     load: (c) => buildOffThread('marine', c),
   },
 };

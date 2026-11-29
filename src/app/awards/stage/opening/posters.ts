@@ -126,7 +126,14 @@ export interface PosterField {
   /** 판마다 밝기(0 = 꺼짐 ~ 1). 켜지는 순서 연출용 */
   lit: Float32Array;
   /** 전체 밝기·채도(0 흑백 ~ 1 원색) */
-  uniforms: { level: { value: number }; sat: { value: number } };
+  /** keyPos·keyMix·keyRange: 점광 한 개(예: 트로피 앞)로 판을 비춘다. keyMix 0 = 고르게(r2), 1 = 빛 쪽만 밝고 멀수록 어둡게 */
+  uniforms: {
+    level: { value: number };
+    sat: { value: number };
+    keyPos: { value: THREE.Vector3 };
+    keyMix: { value: number };
+    keyRange: { value: number };
+  };
   /** from → to 자리를 t(0~1)로 섞는다. stagger: 판마다 늦춤(0~1, 순서 = 배열 순) */
   blend(from: readonly Slot[], to: readonly Slot[], t: number, stagger?: number, ease?: (x: number) => number): void;
   /** slots·lit을 GPU로 */
@@ -158,17 +165,35 @@ export async function createPosterField(
   const litAttr = new THREE.InstancedBufferAttribute(lit, 1);
   litAttr.setUsage(THREE.DynamicDrawUsage);
   face.setAttribute('aLit', litAttr);
-  const uniforms = { level: { value: 1 }, sat: { value: 1 }, cellSize: { value: new THREE.Vector2(atlas.cellU, atlas.cellV) } };
+  const uniforms = {
+    level: { value: 1 },
+    sat: { value: 1 },
+    cellSize: { value: new THREE.Vector2(atlas.cellU, atlas.cellV) },
+    keyPos: { value: new THREE.Vector3(0, 6, 2) },
+    keyMix: { value: 0 },
+    keyRange: { value: 12 },
+  };
   const faceMat = new THREE.MeshBasicMaterial({ map: atlas.tex, color: 0xffffff });
   faceMat.onBeforeCompile = (sh) => {
     sh.uniforms.uLevel = uniforms.level;
     sh.uniforms.uSat = uniforms.sat;
     sh.uniforms.uCellSize = uniforms.cellSize;
+    sh.uniforms.uKeyPos = uniforms.keyPos;
+    sh.uniforms.uKeyMix = uniforms.keyMix;
+    sh.uniforms.uKeyRange = uniforms.keyRange;
     sh.vertexShader =
-      'attribute vec2 aCell;\nattribute float aLit;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying vec2 vFaceUv;\n' +
-      sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = uv * uCellSize + aCell;\n  vLit = aLit;\n  vFaceUv = uv;');
+      'attribute vec2 aCell;\nattribute float aLit;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      sh.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+  vMapUv = uv * uCellSize + aCell;
+  vLit = aLit;
+  vFaceUv = uv;
+  vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+  vPN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));`,
+      );
     sh.fragmentShader =
-      'uniform float uLevel;\nuniform float uSat;\nvarying float vLit;\nvarying vec2 vFaceUv;\n' +
+      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -177,7 +202,13 @@ export async function createPosterField(
   // 가장자리 살짝 그늘(판에 끼운 그림처럼)
   vec2 e = min(vFaceUv, 1.0 - vFaceUv);
   float vig = smoothstep(0.0, 0.06, min(e.x, e.y * 0.75));
-  diffuseColor.rgb *= uLevel * vLit * (0.78 + 0.22 * vig);`,
+  // 트로피 쪽 점광(keyMix): 판이 빛을 향한 정도 × 거리 감쇠. 평평한 정면 조명 카탈로그로 보였다(r2 심사 9)
+  vec3 kl = uKeyPos - vPW;
+  float kd = length(kl);
+  float kLam = max(dot(vPN, kl / kd), 0.0);
+  float kFall = 1.0 / (1.0 + pow(kd / uKeyRange, 2.0) * 2.0);
+  float kLight = mix(1.0, (0.12 + 1.35 * kLam * kFall) * (0.85 + 0.15 * vFaceUv.y), uKeyMix);
+  diffuseColor.rgb *= uLevel * vLit * kLight * (0.78 + 0.22 * vig);`,
       );
   };
   faceMat.customProgramCacheKey = () => 'kit-poster-face';
@@ -401,9 +432,25 @@ export function layoutHelix(
  *  arc를 주지 않으면 판 크기·간격으로 정한다(4줄 × 23 = 약 200°). 세로 화면은 rows를 늘려 높은 띠로 */
 export function layoutCylinder(
   n: number,
-  o: { center?: THREE.Vector3; radius?: number; rows?: number; arc?: number; y0?: number; size?: number; gap?: number; eye?: number; lean?: number } = {},
+  o: {
+    center?: THREE.Vector3;
+    radius?: number;
+    rows?: number;
+    arc?: number;
+    y0?: number;
+    size?: number;
+    gap?: number;
+    eye?: number;
+    lean?: number;
+    /** 판마다 깊이 흔들기(m, ±). 평평한 격자 카탈로그가 아니라 층이 진 벽으로(r2 심사 9) */
+    depth?: number;
+    /** 판마다 기울기 흔들기(rad, ±) */
+    tilt?: number;
+  } = {},
 ): Slot[] {
   const center = o.center ?? new THREE.Vector3(0, 0, -1);
+  const depth = o.depth ?? 0;
+  const tilt = o.tilt ?? 0;
   const R = o.radius ?? 10;
   const rows = o.rows ?? 4;
   const cols = Math.ceil(n / rows);
@@ -422,8 +469,11 @@ export function layoutCylinder(
     const c = i % cols;
     const inRow = Math.min(cols, n - r * cols);
     const a = -arc / 2 + (arc * (c + 0.5 + (cols - inRow) / 2)) / cols;
-    const p = new THREE.Vector3(center.x + Math.sin(a) * R, y0 + h / 2 + r * (h + gap), center.z - Math.cos(a) * R);
-    out.push({ p, q: lookQ(p, new THREE.Vector3(center.x, p.y + (eye - p.y) * lean, center.z)), s: size });
+    const rr = R + (hash(i, 3) - 0.5) * 2 * depth;
+    const p = new THREE.Vector3(center.x + Math.sin(a) * rr, y0 + h / 2 + r * (h + gap), center.z - Math.cos(a) * rr);
+    const q = lookQ(p, new THREE.Vector3(center.x, p.y + (eye - p.y) * lean, center.z));
+    if (tilt > 0) q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((hash(i, 5) - 0.5) * 2 * tilt, (hash(i, 7) - 0.5) * 2 * tilt, (hash(i, 9) - 0.5) * tilt)));
+    out.push({ p, q, s: size });
   }
   return out;
 }
