@@ -20,6 +20,7 @@ import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
+import type { OpeningController, OpeningPhase } from './openingController';
 import styles from './awards.module.css';
 
 // 입장 화면: 시상식장에 들어와 심사위원으로 위촉되는 흐름. 화면 전체가 3D 무대(AwardsStage)이고,
@@ -51,6 +52,8 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  opening,
+  openingPhase = 'off',
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -67,6 +70,10 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝 손잡이(무대가 키트를 붙인다) */
+  opening?: OpeningController;
+  /** 오프닝 진행: waiting = 키트 준비 기다림, running = 오프닝 중(UI를 모두 숨기고 무대만), handoff = 대결 카드로 넘기며 무대가 걷힘 */
+  openingPhase?: OpeningPhase;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -121,6 +128,8 @@ export default function SetupScreen({
   };
   // 대기 움직임 멈춤(WCAG 2.2.2: 5초 넘게 저절로 움직이는 것은 멈출 수 있어야 한다)
   const [paused, setPaused] = useState(false);
+  // 오프닝 동안은 대기 움직임 멈춤을 무시한다(오프닝 손잡이가 무대를 다시 돌린다)
+  const openingOn = openingPhase !== 'off';
   const skipRef = useRef(skip);
   useEffect(() => {
     skipRef.current = skip;
@@ -163,9 +172,10 @@ export default function SetupScreen({
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
+      data-opening={openingPhase === 'off' ? undefined : openingPhase}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused && !openingOn} onReady={onReady} opening={opening} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">

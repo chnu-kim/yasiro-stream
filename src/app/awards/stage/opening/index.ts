@@ -168,6 +168,24 @@ export interface OpeningKit extends StageExtension {
   time: number;
   manual: boolean;
   start(stageT: number): void;
+  /** 다음 프레임에 오프닝 시계를 0에서 출발시킨다(무대 시각을 몰라도 된다). 이 방식은 시계를 dt × rate(t)로 쌓는다 */
+  begin(): void;
+  /** begin()으로 출발한 시계의 빠르기(기본 1). 대진 응답을 기다리며 느리게 흐를 때 쓴다 */
+  rate: ((t: number) => number) | null;
+  /** 오프닝을 멈추고 무대(환경·노출·bloom·바닥·트로피 금·gains)를 입장 상태로 되돌린다. 키트 화면 요소는 숨긴다 */
+  stop(): void;
+  /** 오프닝이 돌고 있는가(start·begin 뒤, stop 전) */
+  readonly running: boolean;
+  /** 노출 배율(1 = 무대 값). 석상 비트는 0.72(−0.5EV) 권장. 매크로 −30%와 곱해진다 */
+  exposure: number;
+  /** 무대 반사 환경 세기 배율(1 = 무대 값). 실루엣 비트에서 트로피 기둥이 환경을 비춰 하얀 줄이 됐다 */
+  envLevel: number;
+  /** 단상 검은 대리석(클리어코트)의 반사 배율. 매크로에서 띠 아래 대리석이 라이트 카드를 비춰 초점 밖 흰 덩어리가 됐다 */
+  marbleEnv: number;
+  /** 매크로 키 세기 배율(기본 1) */
+  macroKeyGain: number;
+  /** 석상 보이기(받침·메시·색 안개). 림·키 광원은 장면에 남겨 광원 수가 바뀌지 않게 한다(바뀌면 모든 재질이 다시 컴파일돼 끊긴다) */
+  showStatue(id: StatueId, on: boolean): void;
   /** 매 프레임(오프닝 시계 t). 석상 림·포스터·카메라 경로를 여기서 정한다 */
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
@@ -422,9 +440,12 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   const statueIds = opts.statues ?? STATUE_ORDER;
   const statues: Partial<Record<StatueId, StatueInstance>> = {};
   const loads: Promise<unknown>[] = [];
+  // 만드는 시점의 화면비(무대는 확장을 만든 뒤에 resize하므로 camera.aspect가 아직 1일 수 있다 → 캔버스 크기로)
+  const el = ctx.renderer.domElement;
+  const portraitAtCreate = (el.clientWidth || innerWidth) / (el.clientHeight || innerHeight) < 1.1;
   statueIds.forEach((id, si) => {
     const def = STATUES[id];
-    const place: StatuePlacement = { ...(ctx.camera.aspect < 1.1 ? STATUE_TOWER : STATUE_RING)[id], ...opts.placement?.[id] };
+    const place: StatuePlacement = { ...(portraitAtCreate ? STATUE_TOWER : STATUE_RING)[id], ...opts.placement?.[id] };
     const group = new THREE.Group();
     group.name = `statue-${id}`;
     group.position.set(...place.pos);
@@ -564,6 +585,18 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     return out.length ? out : null;
   };
   const stageEnv = scene.environment;
+  // 단상 대리석(클리어코트 물리 재질)
+  const marbles: { mat: THREE.MeshPhysicalMaterial; env: number; cc: number; rough: number; ccr: number; metal: number }[] = [];
+  {
+    const seen = new Set<THREE.Material>();
+    for (const o of scene.children) {
+      const mm = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined;
+      if (mm && !seen.has(mm) && mm.isMeshPhysicalMaterial && mm.clearcoat >= 1) {
+        seen.add(mm);
+        marbles.push({ mat: mm, env: mm.envMapIntensity, cc: mm.clearcoat, rough: mm.roughness, ccr: mm.clearcoatRoughness, metal: mm.metalness });
+      }
+    }
+  }
   const stageExposure = ctx.renderer.toneMappingExposure;
   const bloom = ctx.bloom;
   const bloom0 = bloom ? { threshold: bloom.threshold, strength: bloom.strength } : null;
@@ -598,9 +631,43 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     timings: {},
     start(stageT) {
       startAt = stageT;
+      mode = 'abs';
+    },
+    begin() {
+      mode = 'acc';
+      pendingBegin = true;
+    },
+    rate: null,
+    get running() {
+      return mode !== 'off' || kit.manual;
+    },
+    stop() {
+      mode = 'off';
+      pendingBegin = false;
+      restoreStage();
+      hideKit();
+    },
+    exposure: 1,
+    envLevel: 1,
+    marbleEnv: 1,
+    macroKeyGain: 1,
+    showStatue(id, on) {
+      const s = statues[id];
+      if (!s) return;
+      for (const c of s.group.children) if (!(c as THREE.Light).isLight && c !== s.rim.target && c !== s.rim2.target && c !== s.key.target) c.visible = on;
     },
     update(t, dt) {
-      if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
+      // 입장 연출 동안(출발 전)은 무대를 건드리지 않는다: 키트 요소만 숨기고 광원은 0(광원 수는 그대로)
+      if (mode === 'off' && !kit.manual) {
+        hideKit();
+        return;
+      }
+      if (mode === 'acc' && !kit.manual) {
+        if (pendingBegin) {
+          pendingBegin = false;
+          kit.time = 0;
+        } else kit.time += Math.min(Math.max(dt, 0), 0.05) * (kit.rate?.(kit.time) ?? 1);
+      } else if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
       const ot = kit.time;
       kit.debris?.update(ot);
       kit.debrisNear?.update(ot);
@@ -626,8 +693,18 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = 0.7 + 0.5 * mk;
-      macroKey.intensity = 150 * mk;
-      ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk);
+      scene.environmentIntensity *= Math.max(0, kit.envLevel);
+      for (const m of marbles) {
+        m.mat.envMapIntensity = m.env * Math.max(0, kit.marbleEnv);
+        // 반사를 줄일 때는 거친 무광으로(넓은 반사 얼룩이 초점 밖 흰 덩어리로 보였다)
+        const mo = 1 - Math.min(1, Math.max(0, kit.marbleEnv));
+        m.mat.roughness = m.rough + (1 - m.rough) * mo;
+        m.mat.clearcoatRoughness = m.ccr + (1 - m.ccr) * mo;
+        m.mat.metalness = m.metal * (1 - mo);
+        m.mat.clearcoat = m.cc * Math.min(1, Math.max(0.02, kit.marbleEnv)); // 0이면 셰이더가 바뀐다(다시 컴파일)
+      }
+      macroKey.intensity = 150 * mk * kit.macroKeyGain;
+      ctx.renderer.toneMappingExposure = stageExposure * kit.exposure * (1 - 0.3 * mk);
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;
@@ -664,19 +741,13 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     },
     dispose() {
       scene.remove(root);
-      scene.environment = stageEnv;
-      ctx.renderer.toneMappingExposure = stageExposure;
-      if (bloom && bloom0) Object.assign(bloom, bloom0);
+      restoreStage();
       if (trophyGold)
         for (const g of trophyGold) {
-          g.m.roughness = g.rough;
-          g.m.envMapIntensity = g.envI;
           g.m.onBeforeCompile = g.obc;
           g.m.customProgramCacheKey = g.key;
           g.m.needsUpdate = true;
         }
-      if (floorMirror) floorMirror.visible = true;
-      if (tintMat && tint0) Object.assign(tintMat, tint0);
       kit.posters?.dispose();
       kit.debris?.dispose();
       kit.debrisNear?.dispose();
@@ -686,6 +757,52 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     },
   };
   let startAt = -1;
+  let mode: 'off' | 'abs' | 'acc' = 'off';
+  let pendingBegin = false;
+  /** 키트가 바꾼 무대 값을 입장 상태로(오프닝 전·stop·dispose) */
+  function restoreStage() {
+    scene.environment = stageEnv;
+    ctx.renderer.toneMappingExposure = stageExposure;
+    if (bloom && bloom0) Object.assign(bloom, bloom0);
+    if (trophyGold)
+      for (const g of trophyGold) {
+        g.m.roughness = g.rough;
+        g.m.envMapIntensity = g.envI;
+      }
+    castGrain.value = 0;
+    for (const m of marbles) {
+      m.mat.envMapIntensity = m.env;
+      m.mat.clearcoat = m.cc;
+      m.mat.roughness = m.rough;
+      m.mat.clearcoatRoughness = m.ccr;
+      m.mat.metalness = m.metal;
+    }
+    if (floorMirror) floorMirror.visible = true;
+    if (tintMat && tint0) Object.assign(tintMat, tint0);
+    const g = ctx.gains;
+    g.wall = g.beams = g.halo = g.dust = g.haze = g.lights = 1;
+    kit.camera.path = null;
+    kit.camera.last = null;
+    ctx.halo.visible = true;
+  }
+  /** 키트 화면 요소 숨김(광원은 장면에 두고 세기 0) */
+  function hideKit() {
+    for (const id of statueIds) {
+      const s = statues[id];
+      if (!s) continue;
+      kit.showStatue(id, false);
+      s.rim.intensity = s.rim2.intensity = s.key.intensity = 0;
+    }
+    burst.intensity = 0;
+    macroKey.intensity = 0;
+    fill.intensity = 0;
+    backdropMesh.visible = false;
+    if (kit.posters) kit.posters.group.visible = false;
+    if (kit.debris) kit.debris.mesh.visible = false;
+    if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
+    if (engraving) engraving.visible = false;
+    kit.dof.set(10, 0);
+  }
   ctx.insertPass(kit.dof.pass);
 
   const tp = performance.now();
@@ -718,12 +835,84 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     root.add(near.mesh);
   }
 
+  /** 예열: 숨겨 둔 요소까지 모두 보이게 한 채 컴파일(compile은 보이는 것만 돈다), 매크로 반사 환경으로 한 번 더,
+   *  심도 패스는 화면 밖 버퍼에 한 번 그려 재질을 만든다. 끝나면 출발 전 상태로 되돌린다(시작하기 뒤 첫 프레임 끊김·검은 지연 방지) */
+  async function warmUp() {
+    const r = ctx.renderer;
+    /** 숨겨 둔 키트 요소를 잠시 모두 보이게 하고 fn을 동기로 돌린 뒤 되돌린다(compile·render는 보이는 것만 돈다).
+     *  await 사이에는 무대 루프가 입장 장면을 그리므로 보이게 한 상태를 넘기지 않는다 */
+    const withAllShown = <T,>(fn: () => T): T => {
+      const shown: THREE.Object3D[] = [];
+      root.traverse((o) => {
+        if (!o.visible) {
+          o.visible = true;
+          shown.push(o);
+        }
+      });
+      const eg = engraving;
+      const egWas = eg?.visible ?? false;
+      if (eg) eg.visible = true;
+      try {
+        return fn();
+      } finally {
+        for (const o of shown) o.visible = false;
+        if (eg) eg.visible = egWas;
+        scene.environment = stageEnv;
+      }
+    };
+    // 무대는 장면을 후처리용 버퍼(HalfFloat, 톤매핑 없음)에 그리므로 그 변형으로 컴파일한다(compile은 지금 렌더 타깃 기준).
+    // 비동기 컴파일이라 입장 대기 장면이 멈추지 않는다. 렌더 타깃은 동기 부분 직후 되돌린다
+    const compileFor = (env: THREE.Texture | null, toTarget: boolean) =>
+      withAllShown(() => {
+        const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+        const before = r.getRenderTarget();
+        scene.environment = env;
+        if (toTarget) r.setRenderTarget(rt);
+        const p = r.compileAsync(scene, ctx.camera);
+        r.setRenderTarget(before);
+        return p.finally(() => rt.dispose());
+      });
+    await compileFor(stageEnv, true);
+    await compileFor(macroEnv, true);
+    await compileFor(stageEnv, false);
+    // 텍스처(92편 아틀라스)·형상 올리기와 남은 변형: 시야 밖도 그리게 잘라내기를 잠시 끄고 작은 버퍼에 한 번씩 그린다.
+    // 이게 없으면 시작하기 뒤 첫 프레임에 수 초 멈췄다(녹화 d1: 약 5초)
+    withAllShown(() => {
+      const warm = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+      const culled: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) {
+          o.frustumCulled = false;
+          culled.push(o);
+        }
+      });
+      const prev = r.getRenderTarget();
+      try {
+        r.setRenderTarget(warm);
+        r.render(scene, ctx.camera);
+        scene.environment = macroEnv;
+        r.render(scene, ctx.camera);
+        // 심도 패스 재질
+        const rt2 = warm.clone();
+        kit.dof.set(5, 0.001);
+        kit.dof.pass.render(r, rt2, warm, 0, false);
+        rt2.dispose();
+      } finally {
+        r.setRenderTarget(prev);
+        for (const o of culled) o.frustumCulled = true;
+        warm.dispose();
+        kit.dof.set(10, 0);
+      }
+    });
+    if (mode === 'off' && !kit.manual) hideKit();
+  }
+
   // 먼저 만든 셰이더 예열이 석상·포스터 전에 끝났을 수 있어 준비가 끝나면 한 번 더(첫 등장 끊김 방지)
   kit.ready = Promise.all([...loads, posterReady])
     .then(() => {
       // 트로피 금 주조 결 셰이더를 미리 끼워 예열에 넣는다(매크로 첫 프레임 끊김 방지)
       if (!trophyGold) trophyGold = findTrophyGold();
-      return ctx.renderer.compileAsync(scene, ctx.camera);
+      return warmUp();
     })
     .then(() => undefined, () => undefined);
   return kit;
