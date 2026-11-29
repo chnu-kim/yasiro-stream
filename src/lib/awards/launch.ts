@@ -42,40 +42,25 @@ export const HANDOFF_FADE = 0.8;
 /** 뒤에 남은 무대가 물러나는 시간(CSS와 같은 값) */
 export const STAGE_FADE = 1.2;
 
-export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = {
-  // 약 14.4초(고개를 천천히 돌리느라 v2보다 2.4초 길다). 같은 화면 4초 이하: 암전 0.7 → 매크로 3.7(약 0.8초마다 새 빛) → 물러남(트로피 전체 6.5) → 고개를 벽으로(트로피·링이 함께 화면 밖) → 벽을 따라 두 칸
-  full: {
-    macroAt: 0.7,
-    beats: [1.3, 2.1, 2.9, 3.7],
-    pullAt: 4.4,
-    lightsAt: 6.3,
-    gatherAt: 6.6,
-    focusAt: 7.4,
-    focusEnd: 8.8,
-    poolAt: 10.8,
-    arriveAt: 11.4,
-    handoffAt: 11.5,
-    fadeAt: 13.2,
-    endAt: 14.4,
-    skipAt: 2,
-  },
-  // 재방문 3초: 매크로 없이 지금 자리에서 비스듬히 벽 쪽으로 물러나며 두 칸으로
-  short: {
-    macroAt: -1,
-    beats: [],
-    pullAt: 0,
-    lightsAt: 0,
-    gatherAt: 0.2,
-    focusAt: 0,
-    focusEnd: 0,
-    poolAt: 1.5,
-    arriveAt: 2.1,
-    handoffAt: 2.15,
-    fadeAt: 2.25,
-    endAt: 3.0,
-    skipAt: 2,
-  },
+// 출발 3차 D3-12 '트로피가 열린다'(거친 시안): 틈 0.3~1.2(대기 1.2) → 꽃잎 젖힘 1.2~2.4 → 부채 1.7~3.8 → 두 장이 앞으로 3.8~5.4 → 도착 5.8 → 인계 5.9.
+// 세부 비트는 stage/createStage의 D. 재방문(short)도 같은 판(시안)
+const D3_12: LaunchTimeline = {
+  macroAt: -1,
+  beats: [],
+  pullAt: 1.2,
+  lightsAt: 0,
+  gatherAt: 0,
+  focusAt: 0,
+  focusEnd: 0,
+  poolAt: 5.3,
+  arriveAt: 5.8,
+  handoffAt: 5.9,
+  fadeAt: 7.5,
+  endAt: 8.7,
+  skipAt: 2,
 };
+
+export const LAUNCH_TIMELINES: Record<LaunchKind, LaunchTimeline> = { full: D3_12, short: D3_12 };
 
 /** 대결 화면 뒤에 남은 무대가 물러나는 시간(초). CSS --launch-fade */
 export function launchFade(kind: LaunchKind): number {
@@ -311,4 +296,16 @@ export function pairCenter(a: Rect, b: Rect): Rect {
 /** 벽(보이는 칸 수 cols, 전체 각 span rad)에서 첫 판 자리: 가운데에서 오른쪽으로 angle rad(소수 칸). 세트 끝이 보이지 않는 벽 폭 안 */
 export function pairColumn(cols: number, spanRad: number, angle: number): number {
   return (cols - 1) / 2 + (angle * cols) / spanRad;
+}
+
+/**
+ * 부채 각(rad, 0 = 정면 +z, 오른쪽이 +). n장이 spread 0(모두 정면에 겹침) ~ 1(한 바퀴에 고르게)로 펼쳐지고, turn(0~1)만큼 한 바퀴 돈다.
+ * 0번·1번은 정면 좌우(±π/n)라 한 바퀴를 다 돌면 첫 판 두 장이 정면에 선다
+ */
+export function fanAngles(n: number, spread: number, turn: number): number[] {
+  const step = (Math.PI * 2) / n;
+  return Array.from({ length: n }, (_, i) => {
+    const k = i < 2 ? (i === 0 ? -0.5 : 0.5) : i - 0.5;
+    return k * step * spread + turn * Math.PI * 2;
+  });
 }

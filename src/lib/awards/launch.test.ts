@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fanAngles,
   avoidItems,
   beatLevel,
   bezier,
@@ -288,5 +289,17 @@ describe('pairColumn', () => {
   it('가운데에서 오른쪽으로 각만큼(소수 칸)', () => {
     expect(pairColumn(15, 1.25, 0)).toBe(7);
     expect(pairColumn(15, 1.25, 0.25)).toBeCloseTo(10);
+  });
+});
+
+describe('fanAngles (D3-12)', () => {
+  it('접힌 부채는 모두 정면 가까이, 다 펼친 한 바퀴 뒤 0·1번은 정면 좌우', () => {
+    const shut = fanAngles(16, 0, 0);
+    expect(shut.every((a) => a === 0 || Math.abs(a) < 1e-12)).toBe(true);
+    const done = fanAngles(16, 1, 1);
+    expect(done[0] - Math.PI * 2).toBeCloseTo(-Math.PI / 16);
+    expect(done[1] - Math.PI * 2).toBeCloseTo(Math.PI / 16);
+    const set = new Set(fanAngles(16, 1, 0).map((a) => (((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)).toFixed(4)));
+    expect(set.size).toBe(16);
   });
 });
