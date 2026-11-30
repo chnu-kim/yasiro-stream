@@ -404,9 +404,21 @@ let A4_MID = -9;
 const A4_SPEED = 3; // 도/초
 const A4_EASE = 1.4; // 끝 감속 시간
 const A4_TOTAL = A4_SPEED * (A4_LEN - A4_EASE / 2);
+/** 끝 구도: '2026 · YASIRO'가 화면 폭을 거의 채우게(오른쪽 'GAME'과 사이가 좁아 회전만으로는 'GA'를 피할 수 없다) */
+let A4_FOV_D = 18.2;
+let A4_FOV_M = 37;
+let A4_END_D = 3.15;
+let A4_END_M = 0;
+export function setA4(o: { fovD?: number; fovM?: number; endD?: number; endM?: number }) {
+  A4_FOV_D = o.fovD ?? A4_FOV_D;
+  A4_FOV_M = o.fovM ?? A4_FOV_M;
+  A4_END_D = o.endD ?? A4_END_D;
+  A4_END_M = o.endM ?? A4_END_M;
+  a4Path = null;
+}
 function a4Shot(portrait: boolean): { pos: V; look: V; fov: number } {
-  if (portrait) return { pos: around(A4_MID - 3, 4.6, 1.76), look: onBand(A4_MID, 0), fov: 41 };
-  return { pos: around(A4_MID - 6, 2.7, 1.74), look: onBand(A4_MID, 0.012), fov: 21 };
+  if (portrait) return { pos: around(A4_MID - 3, 4.6, 1.76), look: onBand(A4_MID, 0), fov: A4_FOV_M };
+  return { pos: around(A4_MID - 6, 2.7, 1.74), look: onBand(A4_MID, 0.012), fov: A4_FOV_D };
 }
 /** 지난 회전량(도): 일정 속도 → 끝 A4_EASE초 동안 반코사인으로 0 */
 function a4Turned(t: number) {
@@ -445,7 +457,7 @@ function turntable4(t: number, kit: OpeningKit, run: OpeningRun) {
   kit.camera.path = path;
   // 회전: +A4_TOTAL° → 0(문구가 왼쪽으로 아주 느리게 흘러 가운데에 멈춘다)
   // 끝 +1.2°: 끝 구도에서 문구가 화면 가운데보다 조금 왼쪽이었다
-  kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(A4_TOTAL - a4Turned(t) + (portrait ? 0 : 1.2));
+  kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(A4_TOTAL - a4Turned(t) + (portrait ? A4_END_M : A4_END_D));
   // 빛 경계: 문구 왼쪽 끝 앞(−44°) → 문구 오른쪽 끝 너머(+30°)로 아주 느리게(약 16°/초). 지나간 글자는 옆면·그림자를 얻는다
   const p = sm(0.2, A4_LEN - 0.3, t);
   const wake = lerp(-44, 30, clamp01((t - 0.2) / (A4_LEN - 0.5)));
