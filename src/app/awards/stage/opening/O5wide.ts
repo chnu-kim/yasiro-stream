@@ -11,8 +11,8 @@ import { HermitePath, type HKey } from './hermite';
 import type { OpeningKit, Slot } from './index';
 import { O5, BAND_Y, around, type OpeningRun } from './O5';
 
-export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3' | 'A3';
-export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0, A3: 4.8 };
+export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3' | 'A3' | 'A4';
+export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0, A3: 4.8, A4: 4.6 };
 
 type V = [number, number, number];
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
@@ -239,6 +239,7 @@ function floorDim(kit: OpeningKit, k: number) {
 
 export function wideClip(v: WideVariant, t: number, kit: OpeningKit, run: OpeningRun) {
   if (v === 'A3') return turntable(t, kit, run);
+  if (v === 'A4') return turntable4(t, kit, run);
   const P = getPaths(kit, v);
   kit.camera.portraitFov = 1;
   kit.dofOnCompact = false;
@@ -387,6 +388,78 @@ function turntable(t: number, kit: OpeningKit, run: OpeningRun) {
   const mk = kit.macroKey;
   mk.position.set(...around(-14, 3.4, BAND_Y + 2.6));
   mk.target.position.set(...around(-20, 1.2, BAND_Y));
+  mk.target.updateMatrixWorld();
+  mk.angle = 0.6;
+}
+
+// ── A4: A3을 매우 느리게, 작은 범위로 ──
+// 시작부터 '2026'이 화면 안. 트로피가 약 3°/초로 일정하게 돌다가 끝 1.4초에 부드럽게 멈춘다(총 약 12°).
+// 끝 구도: '2026 · YASIRO'(트로피 회전 0에서 방위 −36°~+22°, 가운데 A4_MID)의 가운데가 화면 가운데에, 문구가 화면에 딱 맞게.
+// 카메라는 1차 A처럼 비스듬한 근접이되 A보다 문구 가운데 정면 쪽·조금 뒤(지평선 쪽 'IRO'가 눌리지 않게).
+// 빛: 스치는 빛 경계가 아주 느리게 문구를 왼쪽에서 오른쪽으로 지나가고, 바탕은 A3보다 낮다(첫 프레임에도 글자 형태는 읽힌다)
+const A4_LEN = 4.6;
+/** 문구 '2026 · YASIRO' 가운데 방위(회전 0) */
+let A4_MID = -9;
+/** 처음 회전(도): 문구가 오른쪽으로 치우친 자리에서 시작해 0에서 멈춘다 */
+const A4_SPEED = 3; // 도/초
+const A4_EASE = 1.4; // 끝 감속 시간
+const A4_TOTAL = A4_SPEED * (A4_LEN - A4_EASE / 2);
+function a4Shot(portrait: boolean): { pos: V; look: V; fov: number } {
+  if (portrait) return { pos: around(A4_MID - 3, 4.6, 1.76), look: onBand(A4_MID, 0), fov: 41 };
+  return { pos: around(A4_MID - 6, 2.7, 1.74), look: onBand(A4_MID, 0.012), fov: 21 };
+}
+/** 지난 회전량(도): 일정 속도 → 끝 A4_EASE초 동안 반코사인으로 0 */
+function a4Turned(t: number) {
+  const T = A4_LEN;
+  const r = A4_EASE;
+  const tt = Math.min(Math.max(t, 0), T);
+  if (tt <= T - r) return A4_SPEED * tt;
+  const u = tt - (T - r);
+  return A4_SPEED * (T - r) + A4_SPEED * (u / 2 + (r / (2 * Math.PI)) * Math.sin((Math.PI * u) / r));
+}
+let a4Path: { kit: OpeningKit; portrait: boolean; path: HermitePath; shot: ReturnType<typeof a4Shot> } | null = null;
+export function setA4Mid(deg: number) {
+  A4_MID = deg;
+  a4Path = null;
+}
+function turntable4(t: number, kit: OpeningKit, run: OpeningRun) {
+  O5.choreograph(3.0, kit, run);
+  hideWide(kit);
+  kit.camera.portraitFov = 1;
+  kit.dofOnCompact = false;
+  kit.exposure = 1;
+  const portrait = kit.portrait;
+  if (a4Path?.kit !== kit || a4Path.portrait !== portrait) {
+    const s0 = a4Shot(portrait);
+    const f = new THREE.Vector3(...s0.pos).distanceTo(new THREE.Vector3(...s0.look));
+    a4Path = { kit, portrait, path: pathOf(s0.pos, s0.look, s0.fov, f, portrait ? 0 : 0.0012), shot: s0 };
+  }
+  const sh = a4Path.shot;
+  const path = a4Path.path;
+  const k0 = path as unknown as { P: THREE.Vector3[]; L: THREE.Vector3[] };
+  const off = new THREE.Vector3(Math.sin(t * 1.1) * 0.003, Math.sin(t * 0.8 + 1) * 0.002, 0);
+  for (let j = 0; j < k0.P.length; j++) {
+    k0.P[j].set(...sh.pos).add(off);
+    k0.L[j].set(...sh.look).add(off);
+  }
+  kit.camera.path = path;
+  // 회전: +A4_TOTAL° → 0(문구가 왼쪽으로 아주 느리게 흘러 가운데에 멈춘다)
+  // 끝 +1.2°: 끝 구도에서 문구가 화면 가운데보다 조금 왼쪽이었다
+  kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(A4_TOTAL - a4Turned(t) + (portrait ? 0 : 1.2));
+  // 빛 경계: 문구 왼쪽 끝 앞(−44°) → 문구 오른쪽 끝 너머(+30°)로 아주 느리게(약 16°/초). 지나간 글자는 옆면·그림자를 얻는다
+  const p = sm(0.2, A4_LEN - 0.3, t);
+  const wake = lerp(-44, 30, clamp01((t - 0.2) / (A4_LEN - 0.5)));
+  const rk = kit.burst;
+  rk.position.set(...around(wake - 58, 2.6, BAND_Y + 0.22));
+  rk.target.position.set(...around(wake - 8, 1.2, BAND_Y + 0.017));
+  rk.target.updateMatrixWorld();
+  rk.intensity = 22;
+  // 바탕: A3(0.14·0.32 고정)보다 낮게 시작 → 빛이 지나간 만큼 오른다
+  kit.macroKeyLevel = 0.08 + 0.12 * p;
+  kit.macroEnvLevel = 0.22 + 0.18 * p;
+  const mk = kit.macroKey;
+  mk.position.set(...around(A4_MID - 6, 3.4, BAND_Y + 2.6));
+  mk.target.position.set(...around(A4_MID, 1.2, BAND_Y));
   mk.target.updateMatrixWorld();
   mk.angle = 0.6;
 }

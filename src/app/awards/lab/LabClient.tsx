@@ -67,7 +67,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
           const camV = isO5 ? (qs.get('cam') as import('../stage/opening/O5cam').CamVariant | null) : null;
           const chor = opening
             ? (t: number, kk: typeof k) => {
-                if (camV && ['A2', 'T1', 'T2', 'T3', 'A3'].includes(camV)) o5wide.wideClip(camV as unknown as import('../stage/opening/O5wide').WideVariant, t, kk, run);
+                if (camV && ['A2', 'T1', 'T2', 'T3', 'A3', 'A4'].includes(camV)) o5wide.wideClip(camV as unknown as import('../stage/opening/O5wide').WideVariant, t, kk, run);
                 else if (camV) o5cam.camClip(camV, t, kk, run);
                 else opening.choreograph(t, kk, run);
                 post()?.(kk, t);
