@@ -11,8 +11,8 @@ import { HermitePath, type HKey } from './hermite';
 import type { OpeningKit, Slot } from './index';
 import { O5, BAND_Y, around, type OpeningRun } from './O5';
 
-export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3';
-export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0 };
+export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3' | 'A3';
+export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0, A3: 4.8 };
 
 type V = [number, number, number];
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
@@ -238,6 +238,7 @@ function floorDim(kit: OpeningKit, k: number) {
 }
 
 export function wideClip(v: WideVariant, t: number, kit: OpeningKit, run: OpeningRun) {
+  if (v === 'A3') return turntable(t, kit, run);
   const P = getPaths(kit, v);
   kit.camera.portraitFov = 1;
   kit.dofOnCompact = false;
@@ -316,4 +317,76 @@ function darken(kit: OpeningKit, k: number) {
   kit.ctx.gains.lights *= k;
   // 테·반사가 완전히 꺼지도록 노출도 함께(0이면 검정)
   kit.exposure = Math.max(k, 0.0001);
+}
+
+// ── A3: 첫 A 구도(띠를 비스듬히 가까이) 고정 + 트로피 턴테이블 ──
+// 트로피(받침 띠 포함)가 수직축으로 아주 느리게 돌아 문구가 화면 오른쪽(띠 지평선)에서 흘러 들어온다.
+// 시작은 '· AWARDS ·'가 보이고 '2026'은 아직 지평선 너머 → '2'부터 차례로 들어와 끝 1.5초는 '2026 · YASIRO'가 한 화면에 머문다.
+// 스치는 빛은 월드에 고정: 도는 글자가 빛 경계를 넘으며 차례로 깨어난다(빛은 움직이지 않는다)
+const A3_LEN = 4.8;
+/** 문구 첫 글자 '2'의 가운데(트로피 회전 0일 때 방위, 도) */
+const GLYPH2 = -33.8;
+/** '2'의 월드 방위 시작값(지평선 너머) */
+const A3_FROM = 24;
+function a3Shot(portrait: boolean): { pos: V; look: V; fov: number; to: number } {
+  if (portrait) {
+    // 세로: A 자리로는 화면 폭에 '6 · Y'만 들어왔다 → 문구 가운데(방위 −8°)를 4.5m에서 정면으로, 띠를 화면 가운데 높이에
+    return { pos: around(-8, 4.5, 1.76), look: onBand(-8, 0), fov: 44, to: -35 };
+  }
+  // 데스크톱: 첫 A와 같은 자리·화각(방위 −28°, 1.75m, 높이 1.70, 화각 28)
+  // 첫 A와 같은 방위·높이·화각·바라보는 점. 다만 1.75m에서는 띠 지평선이 +18.7°라 'YASIRO' 끝(+22°)이 넘어가 0.2m 물렀다(지평선 +24°)
+  return { pos: around(-28, 1.95, 1.7), look: onBand(-16, 0.012), fov: 28, to: -32 };
+}
+let a3Path: { kit: OpeningKit; portrait: boolean; path: HermitePath; shot: ReturnType<typeof a3Shot> } | null = null;
+/** 사다리꼴 속도(가속·감속은 사인 곡선 1.1초, 가운데는 일정)의 진행 0~1 */
+function turnProgress(t: number) {
+  const T = A3_LEN;
+  const r = 1.1;
+  const vmax = 1 / (T - r);
+  const tt = Math.min(Math.max(t, 0), T);
+  const ramp = (u: number) => (vmax * (u - (r / Math.PI) * Math.sin((Math.PI * u) / r))) / 2;
+  if (tt < r) return ramp(tt);
+  if (tt > T - r) return 1 - ramp(T - tt);
+  return vmax * (r / 2) + vmax * (tt - r);
+}
+function turntable(t: number, kit: OpeningKit, run: OpeningRun) {
+  O5.choreograph(3.0, kit, run);
+  hideWide(kit);
+  kit.camera.portraitFov = 1;
+  kit.dofOnCompact = false;
+  kit.exposure = 1;
+  const portrait = kit.portrait;
+  if (a3Path?.kit !== kit || a3Path.portrait !== portrait) {
+    const s0 = a3Shot(portrait);
+    const f = new THREE.Vector3(...s0.pos).distanceTo(new THREE.Vector3(...s0.look));
+    a3Path = { kit, portrait, path: pathOf(s0.pos, s0.look, s0.fov, f, portrait ? 0 : 0.0016), shot: s0 };
+  }
+  const sh = a3Path.shot;
+  const path = a3Path.path;
+  // 숨 쉬기 ±3mm
+  const k0 = path as unknown as { P: THREE.Vector3[]; L: THREE.Vector3[] };
+  const off = new THREE.Vector3(Math.sin(t * 1.1) * 0.003, Math.sin(t * 0.8 + 1) * 0.002, 0);
+  for (let j = 0; j < k0.P.length; j++) {
+    k0.P[j].set(...sh.pos).add(off);
+    k0.L[j].set(...sh.look).add(off);
+  }
+  kit.camera.path = path;
+  // 턴테이블: '2'가 A3_FROM → sh.to(도)로. 트로피 그룹 전체(받침 띠·기둥·머리)가 같이 돈다
+  const at2 = lerp(A3_FROM, sh.to, turnProgress(t));
+  kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(at2 - GLYPH2);
+  // 빛: 월드 고정. 경계(띠가 빛을 등지는 선)를 화면 오른쪽에 둔다 → 들어온 글자가 경계를 넘으며 옆면·그림자를 얻는다
+  const wake = portrait ? 4 : 2;
+  const rk = kit.burst;
+  rk.position.set(...around(wake - 58, 2.6, BAND_Y + 0.22));
+  rk.target.position.set(...around(wake - 8, 1.2, BAND_Y + 0.017));
+  rk.target.updateMatrixWorld();
+  rk.intensity = 20;
+  // 첫 프레임부터 글자 형태가 읽히는 바탕(A2의 기다림·깨어남 값 사이, 고정)
+  kit.macroKeyLevel = 0.14;
+  kit.macroEnvLevel = 0.32;
+  const mk = kit.macroKey;
+  mk.position.set(...around(-14, 3.4, BAND_Y + 2.6));
+  mk.target.position.set(...around(-20, 1.2, BAND_Y));
+  mk.target.updateMatrixWorld();
+  mk.angle = 0.6;
 }
