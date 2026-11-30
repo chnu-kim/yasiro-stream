@@ -1,0 +1,319 @@
+// 오프닝 5차 컷1 둘째 비교(실험 페이지 전용, ?opening=O5&cam=A2|T1|T2|T3). 룩은 O5(a24f385) 그대로.
+// A2: 고친 A(고정 카메라, 빛만 지나감). '2026 · YASIRO'가 '2'부터 한 화면에 들어오게 물러나 정면으로, 시작 프레임에서도 글자 형태가 읽히게.
+// T1~T3: A2(0~3초) 뒤에 92편 와이드로. 와이드는 셋 모두 같은 구도·배치.
+//   T1 하드 컷 → 고정 와이드, 92편이 트로피에서 바깥으로 차례로 켜진다
+//   T2 띠가 어둠에 잠김 → 검은 동안만 카메라를 와이드 자리로 → 트로피·92편이 어둠에서 떠오른다(카메라 움직임은 보이지 않는다)
+//   T3 A2 구도에서 천천히 물러나며 92편이 드러난다(비교 기준)
+// 와이드: 92편을 트로피 뒤 반원 객석(계단 단 위 4줄, 세로 화면은 6줄)에 세우고 트로피 바로 뒤는 통로로 비운다(트로피가 판을 가리지 않게).
+// 단은 입장 무대 단상과 같은 검은 대리석 + 앞 모서리 금선.
+import * as THREE from 'three';
+import { HermitePath, type HKey } from './hermite';
+import type { OpeningKit, Slot } from './index';
+import { O5, BAND_Y, around, type OpeningRun } from './O5';
+
+export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3';
+export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0 };
+
+type V = [number, number, number];
+const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
+const sm = (a: number, b: number, x: number) => {
+  const k = clamp01((x - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const onBand = (a: number, dy = 0.012): V => around(a, 1.2, BAND_Y + dy);
+const POSTER_H = 4 / 3;
+
+// ── 근접(A2) ──
+/** 문구 '2026 · YASIRO'는 방위 −36°~+22°. 가운데 −7°를 정면으로 보고 화면 폭에 다 들어오게 물러난다 */
+const CLOSE_A = -7;
+function closeShot(portrait: boolean): { pos: V; look: V; fov: number } {
+  if (portrait) {
+    // 세로: 문구 폭(약 1.2m)이 화면 폭에 들어오게 더 물러나고, 띠를 화면 아래 1/3에 두어 위로 받침·기둥이 선다
+    return { pos: around(CLOSE_A, 3.55, 1.7), look: onBand(CLOSE_A, 0.3), fov: 50 };
+  }
+  return { pos: around(CLOSE_A, 2.75, 1.76), look: onBand(CLOSE_A, 0.02), fov: 20 };
+}
+
+// ── 와이드 ──
+interface WideShot {
+  pos: V;
+  look: V;
+  fov: number;
+}
+function wideShot(portrait: boolean): WideShot {
+  return portrait ? { pos: [0, 3.4, 12.0], look: [0, 7.8, -5], fov: 64 } : { pos: [0, 3.0, 13.2], look: [0, 5.2, -4], fov: 44 };
+}
+
+interface Auditorium {
+  slots: Slot[];
+  tiers: THREE.Group;
+}
+const CENTER = new THREE.Vector3(0, 0, -1.5);
+
+/** 반원 객석: 줄마다 단(검은 대리석 + 앞 모서리 금선) 위에 판을 세운다. 트로피 바로 뒤(±AISLE)는 통로 */
+function auditorium(n: number, portrait: boolean): Auditorium {
+  const o = portrait
+    ? // 세로: 좁고 높은 객석(10줄, 호 52°). 화면 폭에 다 들어오고 트로피 뒤 위로 쌓인다
+      { rows: 10, r0: 9, gap: 0.8, rise: 1.25, y0: 1.5, arc: THREE.MathUtils.degToRad(52), size: 0.85, aisle: THREE.MathUtils.degToRad(4.5) }
+    : { rows: 4, r0: 10, gap: 1.35, rise: 2.0, y0: 1.6, arc: THREE.MathUtils.degToRad(188), size: 1.28, aisle: THREE.MathUtils.degToRad(6.5) };
+  const half = o.arc / 2;
+  const lens = Array.from({ length: o.rows }, (_, r) => (o.r0 + r * o.gap) * (o.arc - 2 * o.aisle));
+  const total = lens.reduce((a, b) => a + b, 0);
+  const counts = lens.map((l) => Math.floor((n * l) / total));
+  let left = n - counts.reduce((a, b) => a + b, 0);
+  for (let r = o.rows - 1; left > 0; r = (r - 1 + o.rows) % o.rows, left--) counts[r]++;
+  const slots: Slot[] = [];
+  const tiers = new THREE.Group();
+  tiers.name = 'o5-auditorium';
+  // 카메라가 객석 원 밖에서 오목한 안쪽을 보므로 양면
+  const marble = new THREE.MeshPhysicalMaterial({ color: 0x0b0907, metalness: 0.2, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.15, side: THREE.DoubleSide });
+  const edge = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xc9a24e).multiplyScalar(0.3), fog: true, side: THREE.DoubleSide });
+  const m4 = new THREE.Matrix4();
+  counts.forEach((cnt, r) => {
+    const R = o.r0 + r * o.gap;
+    const y = o.y0 + r * o.rise;
+    // 양쪽 날개에 반씩(가운데 통로)
+    const sides = [Math.ceil(cnt / 2), Math.floor(cnt / 2)];
+    sides.forEach((c, side) => {
+      const a0 = side === 0 ? -half : o.aisle;
+      const a1 = side === 0 ? -o.aisle : half;
+      for (let i = 0; i < c; i++) {
+        const a = a0 + ((a1 - a0) * (i + 0.5)) / c;
+        const p = new THREE.Vector3(CENTER.x + Math.sin(a) * R, y + (o.size * POSTER_H) / 2 + 0.06, CENTER.z - Math.cos(a) * R);
+        // 판은 트로피 쪽(가운데)을 보고, 위 줄은 조금 아래를 본다
+        const to = new THREE.Vector3(CENTER.x, y + 0.6 - r * 0.35, CENTER.z);
+        m4.lookAt(to, p, new THREE.Vector3(0, 1, 0));
+        slots.push({ p, q: new THREE.Quaternion().setFromRotationMatrix(m4), s: o.size });
+      }
+      // 단: 윗면(고리 조각) + 앞면(원통 조각) + 앞 모서리 금선
+      // RingGeometry 각 θ(+x에서 반시계, x축 −90° 회전 뒤 (cos θ, 0, −sin θ)) ↔ 방위 a(x = sin a, z = −cos a): θ = π/2 − a
+      const len = a1 - a0;
+      const top = new THREE.Mesh(new THREE.RingGeometry(R - 0.55, R + 0.75, 48, 1, Math.PI / 2 - a1, len), marble);
+      top.rotation.x = -Math.PI / 2;
+      top.position.set(CENTER.x, y, CENTER.z);
+      const front = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.55, R - 0.55, y, 48, 1, true, Math.PI - a1, len), marble);
+      front.position.set(CENTER.x, y / 2, CENTER.z);
+      const lip = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.54, R - 0.54, 0.02, 48, 1, true, Math.PI - a1, len), edge);
+      lip.position.set(CENTER.x, y - 0.01, CENTER.z);
+      tiers.add(top, front, lip);
+    });
+  });
+  tiers.userData.dispose = () => {
+    tiers.traverse((c) => (c as THREE.Mesh).geometry?.dispose());
+    marble.dispose();
+    edge.dispose();
+  };
+  return { slots, tiers };
+}
+
+let aud: { kit: OpeningKit; portrait: boolean; a: Auditorium } | null = null;
+function getAud(kit: OpeningKit): Auditorium {
+  if (aud?.kit === kit && aud.portrait === kit.portrait) return aud.a;
+  if (aud) {
+    aud.kit.ctx.scene.remove(aud.a.tiers);
+    (aud.a.tiers.userData.dispose as () => void)();
+  }
+  const a = auditorium(kit.posters?.count ?? 92, kit.portrait);
+  kit.ctx.scene.add(a.tiers);
+  aud = { kit, portrait: kit.portrait, a };
+  return a;
+}
+
+const pathOf = (pos: V, look: V, fov: number, focus?: number, aperture = 0): HermitePath =>
+  new HermitePath([
+    { t: -10, pos, look, fov, focus, aperture },
+    { t: 99, pos, look, fov, focus, aperture },
+  ]);
+
+let paths: { kit: OpeningKit; v: WideVariant; portrait: boolean; close: HermitePath; wide: HermitePath; pull: HermitePath } | null = null;
+function getPaths(kit: OpeningKit, v: WideVariant) {
+  if (paths?.kit === kit && paths.v === v && paths.portrait === kit.portrait) return paths;
+  const portrait = kit.portrait;
+  const c = closeShot(portrait);
+  const w = wideShot(portrait);
+  const cf = new THREE.Vector3(...c.pos).distanceTo(new THREE.Vector3(...c.look));
+  const close = pathOf(c.pos, c.look, c.fov, cf, 0.0011);
+  const wide = pathOf(w.pos, w.look, w.fov, 14, 0);
+  // T3: 3.0초부터 3.4초 동안 천천히 물러나며 고개를 든다(처음·끝 속도 0)
+  const mid: HKey = {
+    t: 4.9,
+    pos: [lerp(c.pos[0], w.pos[0], 0.45), lerp(c.pos[1], w.pos[1], 0.35), lerp(c.pos[2], w.pos[2], 0.42)],
+    look: [lerp(c.look[0], w.look[0], 0.5), lerp(c.look[1], w.look[1], 0.4), lerp(c.look[2], w.look[2], 0.5)],
+    fov: lerp(c.fov, w.fov, 0.55),
+    focus: 6,
+    aperture: 0.0003,
+  };
+  const pull = new HermitePath([
+    { t: -10, pos: c.pos, look: c.look, fov: c.fov, focus: cf, aperture: 0.0011 },
+    { t: 3.0, pos: c.pos, look: c.look, fov: c.fov, focus: cf, aperture: 0.0011 },
+    mid,
+    { t: 6.4, pos: w.pos, look: w.look, fov: w.fov, focus: 14, aperture: 0 },
+    { t: 99, pos: w.pos, look: w.look, fov: w.fov, focus: 14, aperture: 0 },
+  ]);
+  paths = { kit, v, portrait, close, wide, pull };
+  return paths;
+}
+
+/** 근접 상태: O5 미끄러짐 한가운데(3.0초)의 룩 + 빛 경계가 문구를 지나간다. 시작 프레임에서도 글자 형태가 읽힌다 */
+function closeLook(kit: OpeningKit, run: OpeningRun, t: number) {
+  O5.choreograph(3.0, kit, run);
+  const p = sm(0.3, 2.6, t);
+  const wake = lerp(-50, 34, clamp01((t - 0.3) / 2.3));
+  const rk = kit.burst;
+  rk.position.set(...around(wake - 58, 2.6, BAND_Y + 0.22));
+  rk.target.position.set(...around(wake - 8, 1.2, BAND_Y + 0.017));
+  rk.target.updateMatrixWorld();
+  rk.intensity = 20;
+  // 기다리는 상태도 글자가 형태로 읽히게(지난 A는 0.17·0.025라 '2'가 어둠에 잠겼다): 위 키가 글자 윗면을, 반사 환경이 테를 잡는다
+  kit.macroKeyLevel = 0.09 + 0.13 * p;
+  kit.macroEnvLevel = lerp(0.24, 0.44, p);
+  // 위 앞 키를 문구 가운데로(O5는 미끄러짐 각을 따라갔다)
+  const mk = kit.macroKey;
+  mk.position.set(...around(CLOSE_A + 8, 3.4, BAND_Y + 2.6));
+  mk.target.position.set(...around(CLOSE_A, 1.2, BAND_Y));
+  mk.target.updateMatrixWorld();
+  mk.angle = 0.6;
+}
+
+/** 와이드 상태: O5 와이드(7.6초) 룩에 객석 배치·트로피 주인공 조명을 얹는다. rise 0~1 = 어둠에서 떠오르는 정도, wave0 = 92편 물결 시작 */
+function wideLook(kit: OpeningKit, run: OpeningRun, t: number, rise: number, wave0: number, o5t = 7.6) {
+  O5.choreograph(o5t, kit, { pair: null, cards: null });
+  void run;
+  const g = kit.ctx.gains;
+  const a = getAud(kit);
+  a.tiers.visible = true;
+  const portrait = kit.portrait;
+  // 트로피가 주인공: 무대 조명을 0.3 → 0.8(위 키·옆 림·뒤 역광), 링(헤일로)은 0.45
+  g.lights = 0.8 * rise;
+  g.halo = 0.45 * rise;
+  kit.stairEdge = 0.5 * rise;
+  kit.backdrop.level = 0.25 * rise;
+  kit.floorReflect = 0.2;
+  floorDim(kit, 0.2);
+  const f = kit.posters;
+  if (!f) return;
+  f.group.visible = true;
+  f.blend(a.slots, a.slots, 1);
+  f.flat.fill(0);
+  f.pop.fill(0);
+  const origin = new THREE.Vector3(0, 6.5, -1.5);
+  const speed = portrait ? 9 : 10;
+  for (let i = 0; i < f.count; i++) {
+    const ti = wave0 + f.slots[i].p.distanceTo(origin) / speed;
+    const k = clamp01((t - ti) / 0.4);
+    const on = k * k * (3 - 2 * k);
+    const d = (t - ti - 0.4) / 0.45;
+    f.lit[i] = rise * (0.08 + 0.92 * on) + 0.15 * Math.exp(-d * d) * on;
+  }
+  // 벽이 어둡다는 지적: 밝기 0.9 → 1.25, 채도 0.9. 점광은 트로피 앞 위에서 객석을 고르게
+  f.uniforms.level.value = 1.25;
+  f.uniforms.sat.value = 0.9;
+  f.uniforms.keyMix.value = 0.55;
+  f.uniforms.keyPos.value.set(0, 7, 4);
+  f.uniforms.keyRange.value = 30;
+}
+
+function hideWide(kit: OpeningKit) {
+  if (aud?.kit === kit) aud.a.tiers.visible = false;
+  floorDim(kit, 1);
+}
+
+/** 바닥 막 색(세로 화면은 반사판이 없어 바닥이 위 조명을 받아 밝은 베이지 띠가 됐다). k = 원래 색 배율 */
+let floorRec: { kit: OpeningKit; m: THREE.MeshStandardMaterial; c: THREE.Color } | null = null;
+function floorDim(kit: OpeningKit, k: number) {
+  if (floorRec?.kit !== kit) {
+    floorRec = null;
+    for (const o of kit.ctx.scene.children) {
+      const m = o as THREE.Mesh;
+      const mat = m.material as THREE.MeshStandardMaterial | undefined;
+      if (m.isMesh && m.geometry?.type === 'CircleGeometry' && !(o as unknown as { isReflector?: boolean }).isReflector && mat?.isMeshStandardMaterial) {
+        floorRec = { kit, m: mat, c: mat.color.clone() };
+        break;
+      }
+    }
+    if (!floorRec) return;
+  }
+  floorRec.m.color.copy(floorRec.c).multiplyScalar(k);
+}
+
+export function wideClip(v: WideVariant, t: number, kit: OpeningKit, run: OpeningRun) {
+  const P = getPaths(kit, v);
+  kit.camera.portraitFov = 1;
+  kit.dofOnCompact = false;
+  kit.exposure = 1;
+  if (v === 'A2' || t < 3.0) {
+    closeLook(kit, run, t);
+    hideWide(kit);
+    kit.camera.path = v === 'T3' ? P.pull : P.close;
+    // T2: 빛이 다 지나간 뒤 띠가 어둠에 잠긴다(빛이 꺼진다)
+    if (v === 'T2') darken(kit, 1 - sm(2.75, 3.0, t));
+    return;
+  }
+  if (v === 'T1') {
+    // 하드 컷 → 고정 와이드. 트로피는 컷 순간부터 서 있고 92편이 트로피에서 바깥으로
+    wideLook(kit, run, t, 1, 3.25);
+    kit.camera.path = P.wide;
+    return;
+  }
+  if (v === 'T2') {
+    // 3.0–3.45 완전한 어둠(이때만 카메라가 와이드 자리로) → 트로피가 역광·위 키로 떠오르고(3.45–4.6), 92편이 4.1부터 물결로
+    if (t < 3.45) {
+      closeLook(kit, run, 2.9);
+      hideWide(kit);
+      darken(kit, 0);
+      kit.camera.path = P.close;
+      return;
+    }
+    wideLook(kit, run, t, sm(3.45, 4.6, t), 4.1);
+    kit.camera.path = P.wide;
+    return;
+  }
+  // T3: 물러나는 동안 O5의 근접 → 와이드 룩 변화를 같은 비율로 따라간다
+  const k = clamp01((t - 3.0) / 3.4);
+  if (k < 0.55) {
+    O5.choreograph(lerp(4.6, 6.0, k / 0.55), kit, { pair: null, cards: null });
+    const a = getAud(kit);
+    a.tiers.visible = true;
+    // O5 원통 대신 객석으로(같은 와이드 배치)
+    wideLookPosters(kit, t, 4.0, sm(3.4, 4.8, t));
+    floorDim(kit, lerp(1, 0.2, k / 0.55));
+  } else {
+    wideLook(kit, run, t, 1, 4.0, lerp(6.0, 7.6, (k - 0.55) / 0.45));
+    const g = kit.ctx.gains;
+    g.lights = lerp(0.3, 0.8, sm(0.55, 1, k));
+  }
+  kit.camera.path = P.pull;
+}
+
+function wideLookPosters(kit: OpeningKit, t: number, wave0: number, vis: number) {
+  const a = getAud(kit);
+  const f = kit.posters;
+  if (!f) return;
+  f.group.visible = vis > 0.01;
+  f.blend(a.slots, a.slots, 1);
+  f.flat.fill(0);
+  f.pop.fill(0);
+  const origin = new THREE.Vector3(0, 6.5, -1.5);
+  for (let i = 0; i < f.count; i++) {
+    const ti = wave0 + f.slots[i].p.distanceTo(origin) / 10;
+    const k = clamp01((t - ti) / 0.4);
+    f.lit[i] = vis * (0.08 + 0.92 * k * k * (3 - 2 * k));
+  }
+  f.uniforms.level.value = 1.25;
+  f.uniforms.sat.value = 0.9;
+  f.uniforms.keyMix.value = 0.55;
+  f.uniforms.keyPos.value.set(0, 7, 4);
+  f.uniforms.keyRange.value = 30;
+}
+
+/** 띠에 닿는 빛을 k(1 → 0)만큼 남긴다. 0이면 화면이 검다 */
+function darken(kit: OpeningKit, k: number) {
+  kit.burst.intensity *= k;
+  kit.macroKeyLevel *= k;
+  kit.macroEnvLevel *= k;
+  kit.backdrop.level *= k;
+  kit.ctx.gains.lights *= k;
+  // 테·반사가 완전히 꺼지도록 노출도 함께(0이면 검정)
+  kit.exposure = Math.max(k, 0.0001);
+}

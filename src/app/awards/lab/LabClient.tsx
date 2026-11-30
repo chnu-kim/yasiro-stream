@@ -30,7 +30,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
     let dispose = () => {};
     let cancelled = false;
     void (async () => {
-      const [{ createStage }, kitMod, demo, op, THREE, o5, o5cam] = await Promise.all([
+      const [{ createStage }, kitMod, demo, op, THREE, o5, o5cam, o5wide] = await Promise.all([
         import('../stage/createStage'),
         import('../stage/opening'),
         import('./demo'),
@@ -38,6 +38,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         import('three'),
         import('../stage/opening/O5'),
         import('../stage/opening/O5cam'),
+        import('../stage/opening/O5wide'),
       ]);
       if (cancelled) return;
       const isO5 = qs.get('opening') === 'O5';
@@ -66,7 +67,8 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
           const camV = isO5 ? (qs.get('cam') as import('../stage/opening/O5cam').CamVariant | null) : null;
           const chor = opening
             ? (t: number, kk: typeof k) => {
-                if (camV) o5cam.camClip(camV, t, kk, run);
+                if (camV && ['A2', 'T1', 'T2', 'T3'].includes(camV)) o5wide.wideClip(camV as unknown as import('../stage/opening/O5wide').WideVariant, t, kk, run);
+                else if (camV) o5cam.camClip(camV, t, kk, run);
                 else opening.choreograph(t, kk, run);
                 post()?.(kk, t);
               }
