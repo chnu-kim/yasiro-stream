@@ -55,8 +55,8 @@ const CENTER = new THREE.Vector3(0, 0, -1.5);
 function auditorium(n: number, portrait: boolean): Auditorium {
   const o = portrait
     ? // 세로: 좁고 높은 객석(10줄, 호 52°). 화면 폭에 다 들어오고 트로피 뒤 위로 쌓인다
-      { rows: 10, r0: 9, gap: 0.8, rise: 1.25, y0: 1.5, arc: THREE.MathUtils.degToRad(52), size: 0.85, aisle: THREE.MathUtils.degToRad(4.5) }
-    : { rows: 4, r0: 10, gap: 1.35, rise: 2.0, y0: 1.6, arc: THREE.MathUtils.degToRad(188), size: 1.28, aisle: THREE.MathUtils.degToRad(6.5) };
+      { rows: 10, r0: 9, gap: 0.8, rise: 1.36, y0: 1.5, arc: THREE.MathUtils.degToRad(58), size: 0.95, aisle: THREE.MathUtils.degToRad(6.5) }
+    : { rows: 5, r0: 10, gap: 1.3, rise: 1.95, y0: 1.6, arc: THREE.MathUtils.degToRad(148), size: 1.2, aisle: THREE.MathUtils.degToRad(6.5) };
   const half = o.arc / 2;
   const lens = Array.from({ length: o.rows }, (_, r) => (o.r0 + r * o.gap) * (o.arc - 2 * o.aisle));
   const total = lens.reduce((a, b) => a + b, 0);
@@ -474,4 +474,232 @@ function turntable4(t: number, kit: OpeningKit, run: OpeningRun) {
   mk.target.position.set(...around(A4_MID, 1.2, BAND_Y));
   mk.target.updateMatrixWorld();
   mk.angle = 0.6;
+}
+
+// ── A4 뒤 92편 전환 셋(P1·P2·T2b) ──
+// T3 진단(cut1-move/notes.md): ① 4.9초 중간 키에서 재가속(3.2 → 5.5m/s), 시작 전·도착 뒤 미세 표류 ② 화각 20→44·틸트 +8°·팬 8°가
+// 앞쪽에 몰려 동시에 ③ 매크로 해제·무대 조명이 경로 중간에 계단처럼 오름 ④ 3.0초 근접 빛이 한 번에 꺼짐.
+// A4는 띠를 20° 비스듬히 보므로 예전 정면 와이드로 가면 팬이 20°가 된다 → 와이드(카메라·객석 함께)를 트로피 축 둘레로 돌려
+// A4의 시선 방향 위에 둔다(구도는 예전 와이드와 같고 방향만 돈다). 그러면 물러나는 길이 A4 광축과 거의 같은 직선이 된다.
+const PULL0 = 4.9;
+const PULL_LEN = 3.6;
+const MOVE_END = 9.2;
+
+/** 와이드(돌리기 전): 데스크톱은 화각을 44 → 32로 줄이고 그만큼 물렀다(같은 트로피 크기, 줌 양을 줄이고 양 끝 판이 화면 안에) */
+function wideBase(portrait: boolean): WideShot {
+  return portrait ? { pos: [0, 3.4, 13.5], look: [0, 7.9, -5], fov: 60 } : { pos: [0, 3.0, 18.6], look: [0, 5.9, -4], fov: 32 };
+}
+/** A4 끝 시선의 수평 방향에 맞춰 와이드를 트로피 축 둘레로 돌리는 각(rad) */
+function wideYaw(portrait: boolean): number {
+  const s = a4Shot(portrait);
+  const dx = s.look[0] - s.pos[0];
+  const dz = s.look[2] - s.pos[2];
+  const l = Math.hypot(dx, dz);
+  // R(α)(0, −1) = (−sin α, −cos α) = (dx, dz)/l
+  return Math.atan2(-dx / l, -dz / l);
+}
+const rotY = (v: V, a: number): V => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)];
+function wideRot(portrait: boolean): WideShot {
+  const w = wideBase(portrait);
+  const a = wideYaw(portrait);
+  return { pos: rotY(w.pos, a), look: rotY(w.look, a), fov: w.fov };
+}
+
+/** 객석을 와이드와 같은 각으로 돌린다(트로피 축 둘레). 판 자리도 같이 */
+let audYawRec: { kit: OpeningKit; yaw: number; slots: Slot[] } | null = null;
+function audRotated(kit: OpeningKit): Slot[] {
+  const a = getAud(kit);
+  const yaw = wideYaw(kit.portrait);
+  if (audYawRec?.kit === kit && audYawRec.yaw === yaw && audYawRec.slots.length === a.slots.length) {
+    a.tiers.rotation.y = yaw;
+    return audYawRec.slots;
+  }
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const slots = a.slots.map((s) => ({ p: s.p.clone().applyQuaternion(q), q: q.clone().multiply(s.q), s: s.s }));
+  a.tiers.rotation.y = yaw;
+  audYawRec = { kit, yaw, slots };
+  return slots;
+}
+
+/** 사다리꼴 속도(사인 가속 ra·감속 rd, 가운데 일정)의 진행 0~1. u = 0~1 */
+function trap(u: number, ra = 0.3, rd = 0.34) {
+  const x = clamp01(u);
+  const v = 1 / (1 - ra / 2 - rd / 2);
+  if (x < ra) return v * (x - (ra / Math.PI) * Math.sin((Math.PI * x) / ra)) / 2;
+  if (x > 1 - rd) {
+    const y = 1 - x;
+    return 1 - (v * (y - (rd / Math.PI) * Math.sin((Math.PI * y) / rd))) / 2;
+  }
+  return v * (ra / 2) + v * (x - ra);
+}
+
+/** 매 프레임 계산값을 그대로 내주는 경로(키 보간 없음: 중간 키 재가속·표류가 생기지 않게) */
+class FnPath extends HermitePath {
+  fn: (t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number };
+  constructor(fn: FnPath['fn']) {
+    super([
+      { t: 0, pos: [0, 0, 0], look: [0, 0, -1], fov: 30 },
+      { t: 1, pos: [0, 0, 0], look: [0, 0, -1], fov: 30 },
+    ]);
+    this.fn = fn;
+  }
+  override sample(t: number, out?: CamSampleLike): CamSampleLike {
+    const r = this.fn(t);
+    const o = out ?? { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, focus: 10, aperture: 0 };
+    o.pos.copy(r.pos);
+    o.look.copy(r.look);
+    o.fov = r.fov;
+    o.focus = r.focus;
+    o.aperture = r.aperture;
+    return o;
+  }
+}
+type CamSampleLike = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number };
+
+export type MoveVariant = 'P1' | 'P2' | 'T2b';
+export const MOVE_LEN: Record<MoveVariant, number> = { P1: MOVE_END, P2: MOVE_END, T2b: 9.0 };
+
+const yawPitch = (from: THREE.Vector3, to: THREE.Vector3) => {
+  const d = to.clone().sub(from);
+  return { yaw: Math.atan2(d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), dist: d.length() };
+};
+const dirOf = (yaw: number, pitch: number) => new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+const lerpAng = (a: number, b: number, k: number) => {
+  let d = b - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * k;
+};
+
+let movePath: { kit: OpeningKit; v: MoveVariant; portrait: boolean; path: FnPath } | null = null;
+function getMovePath(kit: OpeningKit, v: MoveVariant): FnPath {
+  const portrait = kit.portrait;
+  if (movePath?.kit === kit && movePath.v === v && movePath.portrait === portrait) return movePath.path;
+  const c = a4Shot(portrait);
+  const w = wideRot(portrait);
+  const P0 = new THREE.Vector3(...c.pos);
+  const L0 = new THREE.Vector3(...c.look);
+  const P1 = new THREE.Vector3(...w.pos);
+  const L1 = new THREE.Vector3(...w.look);
+  const o0 = yawPitch(P0, L0);
+  const o1 = yawPitch(P1, L1);
+  const f0 = o0.dist;
+  const ap0 = portrait ? 0 : 0.0012;
+  const trophyAt = new THREE.Vector3(0, 4.5, 0);
+  const fn = (t: number) => {
+    if (v === 'T2b') {
+      // 근접 → (검정 동안) 와이드. 움직임 없음
+      const on = t >= 5.4;
+      return on
+        ? { pos: P1.clone(), look: L1.clone(), fov: w.fov, focus: 20, aperture: 0 }
+        : { pos: P0.clone(), look: L0.clone(), fov: c.fov, focus: f0, aperture: ap0 };
+    }
+    const s = trap((t - PULL0) / PULL_LEN);
+    if (v === 'P1') {
+      // 한 가지 움직임: 두 점을 잇는 직선 돌리. 방향(좌우·상하)과 화각은 같은 진행 s로 함께(앞쪽에 몰리지 않게)
+      const pos = P0.clone().lerp(P1, s);
+      const yaw = lerpAng(o0.yaw, o1.yaw, s);
+      const pitch = lerp(o0.pitch, o1.pitch, s);
+      const look = pos.clone().add(dirOf(yaw, pitch).multiplyScalar(lerp(o0.dist, o1.dist, s)));
+      const fov = lerp(c.fov, w.fov, s);
+      // 초점: 띠 → 트로피(같은 진행)
+      const focus = lerp(f0, pos.distanceTo(trophyAt), s);
+      return { pos, look, fov, focus, aperture: lerp(ap0, 0, s) };
+    }
+    // P2 크레인: 물러나며 먼저 올라섰다 와이드 높이로 가라앉는 2차 베지어(위로 1.3m 볼록). 바라보는 점은 띠 → 트로피 머리 → 와이드 시선점
+    const up = new THREE.Vector3(0, 2.6, 0);
+    const C = P0.clone().lerp(P1, 0.4).add(up);
+    const pos = P0.clone().multiplyScalar((1 - s) * (1 - s)).add(C.clone().multiplyScalar(2 * s * (1 - s))).add(P1.clone().multiplyScalar(s * s));
+    const head = new THREE.Vector3(0, 6.6, 0);
+    const LC = L0.clone().lerp(L1, 0.45).lerp(head, 0.6);
+    const look = L0.clone().multiplyScalar((1 - s) * (1 - s)).add(LC.clone().multiplyScalar(2 * s * (1 - s))).add(L1.clone().multiplyScalar(s * s));
+    const fov = lerp(c.fov, w.fov, s);
+    // 초점은 시선점(띠 → 트로피 → 벽 쪽)을 따라간다
+    return { pos, look, fov, focus: pos.distanceTo(look), aperture: lerp(ap0, 0, s) };
+  };
+  const path = new FnPath(fn);
+  movePath = { kit, v, portrait, path };
+  return path;
+}
+
+/** 근접 → 와이드 빛 상태(하나의 진행 q): 매크로·무대 조명·노출·대기·바닥·객석이 같은 곡선으로 */
+function moveLook(kit: OpeningKit, q: number, t: number, wave0: number, rise = 1) {
+  O5.choreograph(lerp(4.65, 7.6, q), kit, { pair: null, cards: null });
+  const g = kit.ctx.gains;
+  kit.macro = 1 - q;
+  kit.exposure = 1;
+  g.lights = lerp(0.015, 0.8, q) * rise;
+  g.halo = 0.45 * q * rise;
+  kit.stairEdge = 0.5 * q * rise;
+  kit.backdrop.level = lerp(1.1, 0.25, q) * (q > 0.999 ? rise : 1);
+  kit.floorReflect = 0.2 * q;
+  kit.daisEnv = 1 - 0.97 * (1 - q);
+  floorDim(kit, lerp(1, 0.2, q));
+  // 근접 빛(A4 끝 값)은 같은 진행으로 물러난다
+  const portrait = kit.portrait;
+  const rk = kit.burst;
+  rk.position.set(...around(30 - 58, 2.6, BAND_Y + 0.22));
+  rk.target.position.set(...around(30 - 8, 1.2, BAND_Y + 0.017));
+  rk.target.updateMatrixWorld();
+  rk.intensity = 22 * (1 - q);
+  kit.macroKeyLevel = 0.2 * (1 - q);
+  kit.macroEnvLevel = 0.4;
+  // 위 앞 키는 A4 자리 그대로(O5 미끄러짐 각으로 옮기면 5.0초에 띠 왼쪽이 꺼졌다)
+  const mk = kit.macroKey;
+  mk.position.set(...around(A4_MID - 6, 3.4, BAND_Y + 2.6));
+  mk.target.position.set(...around(A4_MID, 1.2, BAND_Y));
+  mk.target.updateMatrixWorld();
+  mk.angle = 0.6;
+  kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(portrait ? A4_END_M : A4_END_D);
+  const a = getAud(kit);
+  a.tiers.visible = q > 0.001;
+  const slots = audRotated(kit);
+  const f = kit.posters;
+  if (!f) return;
+  f.group.visible = q > 0.001;
+  f.blend(slots, slots, 1);
+  f.flat.fill(0);
+  f.pop.fill(0);
+  const origin = new THREE.Vector3(0, 6.5, 0);
+  const speed = portrait ? 9 : 10;
+  for (let i = 0; i < f.count; i++) {
+    const ti = wave0 + f.slots[i].p.distanceTo(origin) / speed;
+    const k = clamp01((t - ti) / 0.4);
+    const on = k * k * (3 - 2 * k);
+    const d = (t - ti - 0.4) / 0.45;
+    f.lit[i] = rise * q * (0.08 + 0.92 * on) + 0.15 * Math.exp(-d * d) * on * rise;
+  }
+  f.uniforms.level.value = 1.25;
+  f.uniforms.sat.value = 0.9;
+  f.uniforms.keyMix.value = 0.55;
+  f.uniforms.keyPos.value.copy(new THREE.Vector3(...rotY([0, 7, 4], wideYaw(portrait))));
+  f.uniforms.keyRange.value = 30;
+}
+
+export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: OpeningRun) {
+  kit.camera.portraitFov = 1;
+  kit.dofOnCompact = false;
+  if (t < PULL0 || (v === 'T2b' && t < 4.9)) {
+    // A4 그대로(4.6초에 멈춘 뒤 0.3초 머문다)
+    turntable4(Math.min(t, A4_LEN), kit, run);
+    return;
+  }
+  const path = getMovePath(kit, v);
+  if (v === 'T2b') {
+    if (t < 5.4) {
+      // 빛이 다 지나간 띠가 어둠에 잠긴다(4.9–5.2) → 완전한 검정(5.2–5.4)
+      turntable4(A4_LEN, kit, run);
+      darken(kit, 1 - sm(4.9, 5.2, t));
+      return;
+    }
+    // 5.4부터 와이드 자리(검정 동안 옮겼다). 트로피가 5.4–6.6에 떠오르고 92편은 6.0부터
+    moveLook(kit, 1, t, 6.0, sm(5.4, 6.6, t));
+    kit.camera.path = path;
+    return;
+  }
+  // P1·P2: 빛·노출·매크로 해제가 카메라 진행과 같은 곡선(조금 늦게 시작해 도착 전에 끝)
+  const s = trap((t - PULL0) / PULL_LEN);
+  const qL = sm(0.05, 0.9, s);
+  moveLook(kit, qL, t, PULL0 + 1.2);
+  kit.camera.path = path;
 }
