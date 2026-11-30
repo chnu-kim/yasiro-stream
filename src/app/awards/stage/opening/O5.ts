@@ -27,7 +27,7 @@ const HANDOFF = 8.0;
 const WAVE_T0 = 5.35;
 
 // ── 띠(월드: 트로피 그룹이 (0, 1.6, 0), 회전 0) ──
-const BAND_Y = 1.6 + 0.064 + 0.086;
+export const BAND_Y = 1.6 + 0.064 + 0.086;
 /** 띠 위 카메라 미끄러짐: 방위각(도, +z에서 +x 쪽으로) */
 const SLIDE_A0 = -40;
 const SLIDE_A1 = 43;
@@ -35,7 +35,7 @@ const SLIDE_A1 = 43;
 // Codex 진단 1의 3: 비스듬히(시선과 면 법선 67°) 보면 띠가 화면 왼쪽 60%만 차고 먼 글자가 납작했다 → 약 35°
 const LOOK_AHEAD = 12;
 /** 문구 시작각(도): 착지 화면 가운데 즈음 '2026'이 온다 */
-const PHRASE_AT = -36;
+export const PHRASE_AT = -36;
 /** 빛 경계(띠가 빛을 등지는 선)가 지나가는 각: 착지 직전 문구 앞 → 미끄러짐 끝에는 문구 끝 너머 */
 const WAKE_A0 = -80;
 const WAKE_A1 = 70;
@@ -50,7 +50,7 @@ const sm = (a: number, b: number, x: number) => {
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const rad = THREE.MathUtils.degToRad;
 /** 방위각 a(도), 반지름 r, 높이 y의 월드 점 */
-const around = (a: number, r: number, y: number): V => [Math.sin(rad(a)) * r, y, Math.cos(rad(a)) * r];
+export const around = (a: number, r: number, y: number): V => [Math.sin(rad(a)) * r, y, Math.cos(rad(a)) * r];
 
 // ── 92편(O4-08 원통 그대로: 검사값이 있다) ──
 const CYL = { radius: 19, rows: 4, arc: 50 / 19, size: 2.3, y0: 9.5, eye: 8, lean: 0.12, depth: 0.4, tilt: 0.05 };

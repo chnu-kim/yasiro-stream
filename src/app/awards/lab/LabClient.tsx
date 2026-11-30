@@ -30,13 +30,14 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
     let dispose = () => {};
     let cancelled = false;
     void (async () => {
-      const [{ createStage }, kitMod, demo, op, THREE, o5] = await Promise.all([
+      const [{ createStage }, kitMod, demo, op, THREE, o5, o5cam] = await Promise.all([
         import('../stage/createStage'),
         import('../stage/opening'),
         import('./demo'),
         import('../stage/opening/O4-08'),
         import('three'),
         import('../stage/opening/O5'),
+        import('../stage/opening/O5cam'),
       ]);
       if (cancelled) return;
       const isO5 = qs.get('opening') === 'O5';
@@ -61,9 +62,12 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
           if (still) stage.setPaused(true);
           // 실험용 덮어쓰기: window.__post(kit, t)가 있으면 안무 뒤에 부른다
           const post = () => (window as unknown as { __post?: (kk: typeof k, t: number) => void }).__post;
+          // ?cam=A|B|C: O5 카메라 비교 클립(룩은 O5 그대로)
+          const camV = isO5 ? (qs.get('cam') as import('../stage/opening/O5cam').CamVariant | null) : null;
           const chor = opening
             ? (t: number, kk: typeof k) => {
-                opening.choreograph(t, kk, run);
+                if (camV) o5cam.camClip(camV, t, kk, run);
+                else opening.choreograph(t, kk, run);
                 post()?.(kk, t);
               }
             : demo.demoChoreography;

@@ -176,6 +176,8 @@ export interface OpeningKit extends StageExtension {
   start(stageT: number): void;
   /** 매 프레임(오프닝 시계 t). 석상 림·포스터·카메라 경로를 여기서 정한다 */
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
+  /** 모바일 품질에서도 심도를 켠다(기본 끔. 카메라 비교 클립 B용) */
+  dofOnCompact?: boolean;
   /** 노출 배율(1 = 입장 값). 석상 비트는 0.72(−0.5EV, 날아간 하이라이트 방지) */
   exposure: number;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
@@ -699,7 +701,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           cam.fov = fov;
           cam.updateProjectionMatrix();
         }
-        kit.dof.set(smp.focus, compact ? 0 : smp.aperture);
+        kit.dof.set(smp.focus, compact && !kit.dofOnCompact ? 0 : smp.aperture);
       } else kit.dof.set(10, 0);
     },
     dispose() {
