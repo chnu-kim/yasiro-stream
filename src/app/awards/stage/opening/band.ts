@@ -14,8 +14,9 @@ const FIELD_H = 0.172;
 /** 글자 윗면 반지름(필드 기하 표면) */
 const R_TOP = 1.199;
 /** 글자 돋음·알갱이 높이(m) */
-const AMP_LETTER = 0.004;
-const AMP_PEBBLE = 0.0009;
+// Codex 진단 1(11-30): 4mm 돋음·굵은 알갱이는 띠에 붙인 별도 부품처럼 보였다 → 2.5mm, 알갱이 낮고 잘게
+const AMP_LETTER = 0.0025;
+const AMP_PEBBLE = 0.00055;
 
 export interface ReliefBand {
   mesh: THREE.Mesh;
@@ -99,13 +100,13 @@ function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanva
     for (const off of [-W, 0, W]) chars.forEach((ch, i) => g.fillText(ch, xs[i] + off, base));
   };
   const k = H / 768;
-  draw(14 * k, 110);
-  draw(6 * k, 190);
-  draw(2.2 * k, 235);
-  draw(0.6 * k, 255);
+  draw(10 * k, 110);
+  draw(4 * k, 190);
+  draw(1.5 * k, 235);
+  draw(0.5 * k, 255);
   g.filter = 'none';
   // 주조 알갱이(G): 작은 둥근 돔을 겹치지 않게 흩뿌린다(더하기 합성이라 R은 그대로)
-  const sprites = [6, 8, 10].map((r) => {
+  const sprites = [4.5, 6, 7.5].map((r) => {
     const s = document.createElement('canvas');
     const R = Math.ceil(r * k) + 1;
     s.width = s.height = R * 2;
@@ -121,7 +122,7 @@ function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanva
   g.globalCompositeOperation = 'lighter';
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const n = Math.round((W * H) / (110 * k * k));
+  const n = Math.round((W * H) / (62 * k * k));
   for (let i = 0; i < n; i++) {
     const s = sprites[Math.floor(rnd() * sprites.length)];
     const px = rnd() * W;
@@ -262,8 +263,8 @@ if (bandIn > 0.5) {
 const FRAG_ROUGH = /* glsl */ `
 {
   float fine = bandNoise(vBandObj * 900.0);
-  if (bandIn > 0.5) roughnessFactor = mix(0.5 + 0.1 * fine, 0.36 + 0.05 * fine, bandLetter);
-  else roughnessFactor = 0.32 + 0.06 * fine;
+  if (bandIn > 0.5) roughnessFactor = mix(0.45 + 0.08 * fine, 0.3 + 0.05 * fine, bandLetter);
+  else roughnessFactor = 0.4 + 0.05 * fine;
 }
 `;
 
