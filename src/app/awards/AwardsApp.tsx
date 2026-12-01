@@ -74,7 +74,8 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   const drawing = useRef(false);
 
   // 오프닝: 입장 무대에 얹은 키트가 준비되면 손잡이가 온다. 시작하기를 누르면 무대가 첫 판까지 이어지고(대진은 동시에),
-  // 대결 화면은 그 위에 숨은 채 얹혔다가 handoffAt에 나타난다. 입장 화면은 그 뒤에 내린다
+  // 대결 화면은 그 위에 숨은 채 얹혔다가 handoffAt에 나타난다. 입장 화면(무대)은 내리지 않고 대결 화면의 배경으로 남는다(backdrop).
+  // 대결을 떠나면(처음으로·결과) 배경을 거둔다
   const openingApi = useRef<OpeningApi | null>(null);
   const openingWaiters = useRef<(() => void)[]>([]);
   const [openingVeil, setOpeningVeil] = useState<OpeningApi['veil'] | null>(null);
@@ -85,7 +86,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     document.documentElement.toggleAttribute('data-awards-opening', api !== null);
     if (api) for (const w of openingWaiters.current.splice(0)) w();
   };
-  const [opening, setOpening] = useState<'running' | 'handoff' | null>(null);
+  const [opening, setOpening] = useState<'running' | 'backdrop' | null>(null);
   const [entering, setEntering] = useState(false);
 
   const start = async () => {
@@ -139,16 +140,21 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
       const tick = () => {
         const t = op.time();
         if (t >= op.handoffAt) {
-          setOpening('handoff');
+          setOpening('backdrop');
           setEntering(false);
           resolve();
         } else window.setTimeout(tick, Math.max(16, Math.min(100, (op.handoffAt - t) * 1000)));
       };
       tick();
     });
-    await wait(Math.max(0, (op.pickableAt - op.handoffAt) * 1000) + 150);
-    setOpening(null);
   };
+
+  // 무대 배경은 대결 동안만: 처음으로(입장 화면)나 결과 화면으로 가면 거둔다(입장 화면은 대기 장면으로 돌아간다)
+  const backdropOff = opening === 'backdrop' && screen.kind !== 'play';
+  useEffect(() => {
+    if (backdropOff) openingApi.current?.abort();
+  }, [backdropOff]);
+  const stageOpening = backdropOff ? null : opening;
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
   // 가짜 409로 성공 문구를 덮어쓰지 않게). 응답이 늦게 와도 지금 token의 것만 반영한다.
@@ -189,7 +195,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
 
   // 입장 화면과 대결 화면은 오프닝 동안 함께 있다(무대 위에 숨은 대결 화면). 같은 자리를 지켜 입장 무대가 다시 만들어지지 않게 한다
   if (screen.kind === 'setup' || screen.kind === 'play') {
-    const showSetup = screen.kind === 'setup' || opening !== null;
+    const showSetup = screen.kind === 'setup' || stageOpening !== null;
     return (
       <>
         {showSetup && (
@@ -207,7 +213,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
             drawing={draw.kind === 'loading'}
             drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
             onStart={start}
-            opening={opening}
+            opening={stageOpening}
             openingVeil={openingVeil}
             onOpening={onOpening}
           />

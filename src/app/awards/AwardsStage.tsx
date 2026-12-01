@@ -128,7 +128,7 @@ export default function AwardsStage({
                 // 개발 확인용(셰이더 수·시계)
                 if (process.env.NODE_ENV !== 'production') (window as unknown as { __awardsKit?: OpeningKit }).__awardsKit = k;
                 warm(k, o4, () => {
-                  if (!disposed) openingRef.current?.(makeApi(k, o4, list));
+                  if (!disposed) openingRef.current?.(makeApi(k, o4, list, () => stageRef.current));
                 });
               });
               return k;
@@ -230,8 +230,10 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
   });
 }
 
-function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): OpeningApi {
+function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stage: () => { setPaused(on: boolean): void } | null): OpeningApi {
   const O = o4.O;
+  /** 대결 배경이 가라앉아 무대 시계를 멈췄는가 */
+  let rested = false;
   const run: OpeningRun = { pair: null, cards: null };
   let eff = 0;
   let running = false;
@@ -255,6 +257,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
       // 들어가기 검은 막: 무대 시계로 매 프레임 불투명도를 정한다(캔버스와 같은 프레임에 맞물린다)
       const veilEl = document.querySelector<HTMLElement>('[data-opening-veil]');
       let veilLast = -1;
+      rested = false;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > HOLD) {
           // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
@@ -268,6 +271,11 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
           const v = Math.round(O.veil(eff) * 1000) / 1000;
           if (v !== veilLast) veilEl.style.opacity = String(v);
           veilLast = v;
+        }
+        // 대결 배경이 다 가라앉으면 무대 시계를 멈춘다(정지 장면을 계속 그리지 않게. 창 크기가 바뀌면 무대가 다시 그린다)
+        if (!rested && eff >= O.restAt) {
+          rested = true;
+          window.setTimeout(() => stage()?.setPaused(true), 0);
         }
       };
     },
@@ -290,6 +298,10 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
     abort() {
       running = false;
       k.choreograph = (_t, kk) => O.idle(kk);
+      if (rested) {
+        rested = false;
+        stage()?.setPaused(false);
+      }
     },
   };
 }

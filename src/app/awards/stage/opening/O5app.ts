@@ -48,8 +48,38 @@ const T2B_RISE = 5.4;
 const T2B_LEN = MOVE_LEN.T2b;
 /** T2b 시계 = 앱 시각 − WOFF */
 const WOFF = WIDE_AT - T2B_RISE;
-/** 92편이 다 켜진 뒤 두 판이 날아오는 시간 */
-const FLY = 1.1;
+// ── 이음(컷4): 두 판이 객석에서 불려 나와(CALL) 트로피 위로 둥글게 넘어(ARC) 카드 화면 자리 먼 곳에 서고,
+//    둘이 함께 시선 방향 그대로 앞으로 다가와(APPROACH) 살짝 넘었다 제자리에 앉는다(SETTLE). 카메라는 와이드 고정.
+//    이음 뒤 무대는 그대로 남아 대결 화면의 배경이 된다(트로피 + 어둡게 낮춘 92편). 다 가라앉으면 무대 시계를 멈춘다(REST)
+/** 불려 나옴: 판이 객석에서 카메라 쪽으로 0.6m 나오며 고르게 밝아진다 */
+const CALL = 0.5;
+/** 길: 첫 판 ARC0부터, 둘째 판은 ARC_GAP 늦게(둘 다 트로피 건너편 카드로 가면 ARC_GAP_X: 앞 판이 내려앉은 뒤 떠난다). 길이 ARC_LEN.
+ *  화면 좌표로 정한 3차 곡선: 제자리에서 위로 → (트로피를 건너면) 트로피 머리 위 화면 윗단을 가로질러 → 카드 위에서 내려와 카드 화면 자리의 먼 점 */
+const ARC0 = 0.3;
+const ARC_GAP = 0.35;
+const ARC_GAP_X = 1.0;
+/** 건너는 길의 높이(NDC y 제어점, 1 = 화면 위 끝) */
+const LANE_Y = 1.12;
+const ARC_LEN = 1.3;
+/** 다가옴(카메라에서 FAR → 2.95m)과 자리 잡기(→ 3m, 카드 자리) */
+const APPROACH = 0.7;
+const SETTLE = 0.25;
+const FAR = 9;
+const OVER = 2.95;
+const FLY = ARC0 + ARC_GAP_X + ARC_LEN + APPROACH + SETTLE;
+/** 날아오는 판 밝기(lit). 판 밝기 level 1.25와 곱해 약 1.0(흰 그림이 날지 않게) */
+const FLY_LIT = 0.8;
+/** 대결 배경: 92편 밝기 배율·채도, 무대 조명 배율 */
+const BG_LIT = 0.22;
+const BG_SAT = 0.55;
+const BG_LIGHTS = 0.55;
+/** 이음 뒤: 두 판은 DOM 카드가 다 덮은 뒤(RETURN0) 객석 자리로 돌아가 RETURN_LEN 동안 작게 → 제 크기로(어두운 배경 밝기) */
+const RETURN0 = 0.4;
+const RETURN_LEN = 1.5;
+/** 대결 화면 글자가 차례로 나타나는 시간(awards.module.css data-arriving)과 맞춘 고르기 시작 */
+const PICK_AFTER = 1.2;
+/** 무대 시계를 멈추는 때(배경이 다 가라앉은 뒤) */
+const REST_AFTER = RETURN0 + RETURN_LEN + 0.3;
 /** 꿀붕이 장면 트로피 회전 속도(도/초). A4와 같다 */
 const TURN = 3;
 
@@ -64,6 +94,8 @@ export interface O5AppTimes {
   wideAt: number;
   cardsAt: number;
   handoffAt: number;
+  /** 무대 시계를 멈춰도 되는 때(대결 배경이 다 가라앉음) */
+  restAt: number;
 }
 export const O5_APP_TIMES: O5AppTimes = {
   veilBlack: A4_AT,
@@ -74,6 +106,7 @@ export const O5_APP_TIMES: O5AppTimes = {
   wideAt: WIDE_AT,
   cardsAt: WOFF + T2B_LEN,
   handoffAt: WOFF + T2B_LEN + FLY,
+  restAt: WOFF + T2B_LEN + FLY + REST_AFTER,
 };
 
 /** 들어가기 검은 막 불투명도(0~1) */
@@ -139,7 +172,7 @@ function kkulShot(kit: OpeningKit, u: number) {
   darken(kit, sm(0, FADE_IN, u) * (1 - sm(SHOT_LEN - FADE_OUT, SHOT_LEN, u)));
 }
 
-export type O5AppOpening = Opening & { mountAt: number; times: O5AppTimes; veil(t: number): number; prepare(kit: OpeningKit): Promise<void> };
+export type O5AppOpening = Opening & { mountAt: number; restAt: number; times: O5AppTimes; veil(t: number): number; prepare(kit: OpeningKit): Promise<void> };
 
 export function makeO5App(): O5AppOpening {
   const T = O5_APP_TIMES;
@@ -149,13 +182,14 @@ export function makeO5App(): O5AppOpening {
     times: T,
     veil,
     handoffAt: HANDOFF,
-    pickableAt: HANDOFF + 0.5,
+    pickableAt: HANDOFF + PICK_AFTER,
+    restAt: T.restAt,
     holdAt: CARDS_AT - 0.1,
     // 대결 화면 마운트와 첫 그리기(래스터·GPU 파이프라인 멈춤 약 0.45초)는 A4 뒤 검정(0.45초) 안에서.
     // 숨은 대결 화면은 투명도 0.002로 그려 두어 이음 순간에 처음 그리며 멈추지 않게 한다(awards.module.css)
     mountAt: A4_BLACK + 0.02,
     // 입장(막 뒤)·A4·잠김·꿀붕이·와이드 떠오름·92편·이음 직전·이음
-    warmTimes: [0.2, A4_AT + 1.0, A4_AT + 3.9, KKUL_AT + 1.5, WIDE_AT + 0.6, WIDE_AT + 2.6, CARDS_AT + 0.5, HANDOFF],
+    warmTimes: [0.2, A4_AT + 1.0, A4_AT + 3.9, KKUL_AT + 1.5, WIDE_AT + 0.6, WIDE_AT + 2.6, CARDS_AT + 0.4, CARDS_AT + 1.2, HANDOFF - 0.5, HANDOFF, HANDOFF + 1.0],
     // 92편 물결이 끝나는 때(세로가 늦다, 약 T2b 8.6) ~ 두 판이 떠나기 전
     allPostersWindow: [WOFF + 8.6, CARDS_AT],
     placement: () => ({}),
@@ -187,44 +221,103 @@ export function makeO5App(): O5AppOpening {
       if (t < WIDE_AT) return kkulShot(kit, t - KKUL_AT);
       const m = t - WOFF;
       moveClip('T2b', Math.min(m, T2B_LEN), kit, run);
-      // 이음: 첫 판 두 편이 객석 자리 → 카드 자리(카메라는 와이드 고정)
+      // 이음과 대결 배경(카메라는 와이드 고정, 판만 움직인다)
       const f = kit.posters;
+      if (!f || t < CARDS_AT) return;
+      // 배경 가라앉히기: 두 판이 다가오는 동안 92편·무대 조명을 낮춘다
+      const dim = sm(CARDS_AT + ARC0 + ARC_GAP_X + ARC_LEN, HANDOFF + 0.3, t);
+      const g = kit.ctx.gains;
+      g.lights *= lerp(1, BG_LIGHTS, dim);
+      g.halo *= lerp(1, BG_LIGHTS, dim);
+      kit.stairEdge *= lerp(1, BG_LIGHTS, dim);
+      const wallLit = lerp(1, BG_LIT, dim);
+      for (let i = 0; i < f.count; i++) f.lit[i] *= wallLit;
+      f.uniforms.sat.value = lerp(f.uniforms.sat.value, BG_SAT, dim);
       const pair = run.pair;
-      if (!f || !pair || m < T2B_LEN - 0.5) return;
-      const wall = audRotated(kit);
       const cards = run.cards;
-      const k = sm(CARDS_AT, HANDOFF, t);
-      if (cards && k > 0) {
-        const to = wall.slice();
-        to[pair[0]] = cards[0];
-        to[pair[1]] = cards[1];
-        f.blend(wall, to, k, 0, (x) => x * x * (3 - 2 * x));
-        // 둘째 판은 0.1초 늦게 떠난다
-        const k2 = sm(CARDS_AT + 0.1, HANDOFF, t);
-        const e2 = k2 * k2 * (3 - 2 * k2);
-        const s = f.slots[pair[1]];
-        s.p.lerpVectors(wall[pair[1]].p, cards[1].p, e2);
-        s.q.slerpQuaternions(wall[pair[1]].q, cards[1].q, e2);
-        s.s = lerp(wall[pair[1]].s, cards[1].s, e2);
-        // 카드 그림 상자 비율과 cover 잘림(DOM 카드가 보이는 그대로)으로 날아오며 바뀐다
-        const boxes = run.boxes;
-        if (boxes) {
-          const e1 = k * k * (3 - 2 * k);
-          coverTo(f, pair[0], boxes[0], e1);
-          coverTo(f, pair[1], boxes[1], e2);
+      if (!pair || !cards) return;
+      const wall = audRotated(kit);
+      const cam = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
+      const boxes = run.boxes;
+      // 화면 좌표 계산용 와이드 카메라(고정)
+      const pc = projCam(kit);
+      const tx = new THREE.Vector3(0, 4.5, 0).project(pc).x;
+      // 판이 트로피를 사이에 두고 반대쪽 카드로 가면(화면에서 트로피를 가로지르면) 화면 윗단으로 넘긴다
+      const crosses = pair.map((pi, j) => (wall[pi].p.clone().project(pc).x - tx) * (cards[j].p.clone().project(pc).x - tx) < 0);
+      const gap = crosses[0] && crosses[1] ? ARC_GAP_X : ARC_GAP;
+      pair.forEach((pi, j) => {
+        const from = wall[pi];
+        const to = cards[j];
+        const slot = f.slots[pi];
+        const back = t - HANDOFF;
+        if (back >= RETURN0) {
+          // DOM 카드가 다 덮은 뒤: 객석 자리로 돌아가 작게 → 제 크기로, 배경 밝기로
+          const r = sm(RETURN0, RETURN0 + RETURN_LEN, back);
+          slot.p.copy(from.p);
+          slot.q.copy(from.q);
+          slot.s = from.s * r;
+          f.lit[pi] = BG_LIT * r;
+          f.flat[pi] = 0;
+          f.pop[pi] = 0;
+          return;
         }
-      }
-      for (const [j, i] of pair.entries()) {
-        const kj = sm(CARDS_AT + j * 0.1, HANDOFF - 0.1, t);
-        f.flat[i] = kj;
-        f.pop[i] = kj;
-        f.lit[i] = lerp(f.lit[i], 1.12, kj);
-      }
+        // 불려 나옴: 고르게 밝아지며(flat·pop) 카메라 쪽으로 0.6m
+        const c = sm(CARDS_AT, CARDS_AT + CALL, t);
+        f.flat[pi] = c;
+        f.pop[pi] = c;
+        f.lit[pi] = lerp(f.lit[pi] / Math.max(wallLit, 1e-3), FLY_LIT, c);
+        const toCam = cam.clone().sub(from.p).normalize();
+        const s1 = from.p.clone().addScaledVector(toCam, 0.6 * c);
+        // 카드 화면 자리의 먼 점(시선 방향, 카메라에서 FAR)
+        const ray = to.p.clone().sub(cam);
+        const a0 = CARDS_AT + ARC0 + j * gap;
+        const a = sm(a0, a0 + ARC_LEN, t);
+        if (t < CARDS_AT + ARC0 + ARC_GAP_X + ARC_LEN) {
+          // 화면 좌표 3차 곡선(제자리 위로 → 윗단 → 카드 위에서 내려옴). 거리는 같은 진행으로 객석 → 먼 점
+          const s0 = s1.clone().project(pc);
+          const sc = to.p.clone().project(pc);
+          const top = crosses[j] ? LANE_Y : Math.max(s0.y, sc.y) + 0.15;
+          const u = 1 - a;
+          const x = u * u * u * s0.x + 3 * u * u * a * s0.x + 3 * u * a * a * sc.x + a * a * a * sc.x;
+          const y = u * u * u * s0.y + 3 * u * u * a * top + 3 * u * a * a * top + a * a * a * sc.y;
+          const dist = lerp(s1.distanceTo(cam), ray.length() * (FAR / 3), a);
+          const dir = new THREE.Vector3(x, y, 0.5).unproject(pc).sub(cam).normalize();
+          slot.p.copy(cam).addScaledVector(dir, dist);
+          slot.q.slerpQuaternions(from.q, to.q, a);
+          slot.s = lerp(from.s, to.s, a);
+          return;
+        }
+        // 다가옴: 시선 방향 그대로 FAR → OVER(조금 넘음) → 3m(카드 자리)
+        const ap0 = CARDS_AT + ARC0 + ARC_GAP_X + ARC_LEN;
+        const ua = clamp01((t - ap0) / APPROACH);
+        const eo = 1 - Math.pow(1 - ua, 3);
+        const settle = sm(ap0 + APPROACH, ap0 + APPROACH + SETTLE, t);
+        const d = lerp(lerp(FAR, OVER, eo), 3, settle);
+        slot.p.copy(cam).addScaledVector(ray, d / 3);
+        slot.q.copy(to.q);
+        slot.s = to.s;
+        if (boxes) coverTo(f, pi, boxes[j], eo);
+      });
     },
     handoffCamera(kit) {
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
+}
+
+/** 와이드 카메라(고정)와 같은 투영 카메라(화면 좌표 길 계산용) */
+let pcRec: { key: string; cam: THREE.PerspectiveCamera } | null = null;
+function projCam(kit: OpeningKit): THREE.PerspectiveCamera {
+  const aspect = kit.ctx.camera.aspect;
+  const key = `${kit.portrait}|${aspect.toFixed(5)}`;
+  if (pcRec?.key === key) return pcRec.cam;
+  const w = wideCamera(kit.portrait, aspect);
+  const cam = new THREE.PerspectiveCamera(w.fov, aspect, 0.1, 200);
+  cam.position.copy(w.pos);
+  cam.lookAt(w.look);
+  cam.updateMatrixWorld();
+  pcRec = { key, cam };
+  return cam;
 }
 
 /** 판 i를 DOM 카드 상자(box, px)의 비율·object-fit: cover 잘림으로 e(0~1)만큼. 판 자리 s는 cardSlot(상자 안 3:4) 값 */

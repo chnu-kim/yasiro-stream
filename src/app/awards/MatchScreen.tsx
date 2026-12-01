@@ -54,6 +54,8 @@ export default function MatchScreen({
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
   // 오프닝으로 들어온 대결 화면(무대가 첫 판을 넘겨준다): 부문 카드·암전 열림·후보 등장 애니메이션 없음
   const [viaOpening] = useState(entering);
+  // 오프닝으로 들어온 첫 판의 차례 등장(data-intro): 숨어 있을 때부터 켜 두고 나타난 뒤 끈다(다음 판부터는 바로 보인다)
+  const [intro, setIntro] = useState(entering);
   const [card, setCard] = useState(() => run.picks.length === 0 && !entering);
   useEffect(() => {
     if (!card) return;
@@ -134,9 +136,12 @@ export default function MatchScreen({
       );
     };
     const t = window.setTimeout(measure, 650);
+    // 숨어 있는 몇 초 사이에 글꼴이 늦게 들어오면 머리말 높이가 바뀌어 카드가 1px 안팎 움직였다(무대 판이 옛 자리에 앉음) → 다시 잰다
+    const again = window.setInterval(measure, 500);
     window.addEventListener('resize', measure);
     return () => {
       window.clearTimeout(t);
+      window.clearInterval(again);
       window.removeEventListener('resize', measure);
     };
   }, [entering]);
@@ -148,7 +153,11 @@ export default function MatchScreen({
     wasEntering.current = entering;
     if (!was || entering) return;
     setArriving(true);
-    const t = window.setTimeout(() => setArriving(false), 500);
+    // 오프닝으로 들어온 첫 판: 글자가 차례로 나타나는 동안(약 1.2초, awards.module.css data-arriving) 고르지 못한다
+    const t = window.setTimeout(() => {
+      setArriving(false);
+      setIntro(false);
+    }, 1200);
     return () => window.clearTimeout(t);
   }, [entering]);
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
@@ -177,6 +186,7 @@ export default function MatchScreen({
       data-entering={entering || undefined}
       data-arrive={(viaOpening && !entering) || undefined}
       data-arriving={arriving || undefined}
+      data-intro={intro || undefined}
     >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       {!viaOpening && <div className={styles.fromBlack} aria-hidden="true" />}

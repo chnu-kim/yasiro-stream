@@ -70,8 +70,8 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
-  /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), handoff = 무대가 흐려지며 첫 판으로. 없으면 입장 화면 */
-  opening?: 'running' | 'handoff' | null;
+  /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), backdrop = 첫 판 뒤 무대가 대결 화면의 배경으로 남는다. 없으면 입장 화면 */
+  opening?: 'running' | 'backdrop' | null;
   /** 오프닝 들어가기 검은 막(초): 다 덮이면 위촉장을 닫고, 다 걷히면 막을 닫는다. 불투명도는 무대가 정한다 */
   openingVeil?: { black: number; end: number } | null;
   /** 오프닝 키트 손잡이(준비되면) */
@@ -83,7 +83,7 @@ export default function SetupScreen({
   const note = selected === undefined ? null : thirdPlaceNote(selected.size, n);
   const canThird = selected !== undefined && thirdPlaceAvailable(selected.size, n);
   const canStart = divisionAvailable(n) && selected !== undefined && !drawing;
-  const inOpening = opening === 'running' || opening === 'handoff';
+  const inOpening = opening === 'running' || opening === 'backdrop';
   // 오프닝이 돌면 출발 암전(curtain·카메라 돌진)은 쓰지 않는다
   const launching = drawing && !inOpening;
   const lines = ceremonyLines(nominees.length);
@@ -182,7 +182,6 @@ export default function SetupScreen({
       className={styles.ceremony}
       data-launch={launching || undefined}
       data-opening={inOpening || undefined}
-      data-handoff={opening === 'handoff' || undefined}
       data-hide-footer={inOpening ? '' : undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}

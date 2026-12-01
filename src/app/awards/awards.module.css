@@ -2590,9 +2590,33 @@
   animation: openingArrive 0.3s ease both;
 }
 
-.match[data-arrive] .matchHeader,
-.match[data-arrive] .tools {
-  animation: openingArrive 0.4s ease 0.1s both;
+/* 오프닝으로 들어온 첫 판(data-intro, 약 1.2초): 두 판이 카드 자리에 앉은 뒤 무대 위에 대결 정보가 차례로 나타난다.
+   영문 의전 줄 → 판 이름(16강 1/8) → 안내 → 가운데 링 → 카드 아래 이름·날짜 → 아래 도구. 새 글은 없다(있는 글자만 순서를 준다).
+   숨은 동안(data-entering)에는 시작하지 않는다 */
+.match[data-intro]:not([data-entering]) .matchKicker {
+  animation: openingArrive 0.5s ease 0.15s both;
+}
+
+.match[data-intro]:not([data-entering]) .round {
+  animation: openingArrive 0.5s ease 0.3s both;
+}
+
+.match[data-intro]:not([data-entering]) .hint {
+  animation: openingArrive 0.5s ease 0.45s both;
+}
+
+.match[data-intro]:not([data-entering]) .vs,
+.match[data-intro]:not([data-entering]) .glow {
+  animation: openingArrive 0.6s ease 0.5s both;
+}
+
+.match[data-intro]:not([data-entering]) .cardName,
+.match[data-intro]:not([data-entering]) .cardDate {
+  animation: openingArrive 0.5s ease 0.65s both;
+}
+
+.match[data-intro]:not([data-entering]) .tools {
+  animation: openingArrive 0.5s ease 0.8s both;
 }
 
 .match[data-arriving] .versus {
