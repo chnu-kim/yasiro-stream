@@ -178,8 +178,19 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
   const v = new URLSearchParams(search).get('match');
   return v === 'A' || v === 'B' || v === 'C' ? v : null;
 }
-/** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간(정지), 'match' 대결 */
-export type ProtoPhase = '' | 'moment' | 'match';
+/** A 호명 장면 시안(12-01 choice11 = A): 1 어둠 속 컷(객석 판 근접 고정 컷), 2 판이 빛 속으로 한 걸음, 3 이름 자막. 0 = 11차 그대로 */
+export type MatchCall = 0 | 1 | 2 | 3;
+export function matchCallFromSearch(search: string): MatchCall {
+  const v = Number(new URLSearchParams(search).get('call'));
+  return v === 1 || v === 2 || v === 3 ? v : 0;
+}
+/** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간, 'call1'·'call2' A의 첫째·둘째 호명(스폿 켜짐), 'match' 대결 */
+export type ProtoPhase = '' | 'moment' | 'call1' | 'call2' | 'match';
+/** A 호명 시각(두 판 시작부터 초): 스폿 켜짐·꺼짐 */
+const CALL1 = [0.5, 0.9, 1.6, 1.85] as const;
+const CALL2 = [1.85, 2.25, 3.0, 3.3] as const;
+/** A 암전(두 판 시작부터 초). 이음(약 3.55)에 맞춰 끝나 완전 검정이 한두 프레임만 */
+const A_DARK = [3.05, 3.5] as const;
 
 export type O5AppOpening = Opening & {
   mountAt: number;
@@ -191,7 +202,7 @@ export type O5AppOpening = Opening & {
   prepare(kit: OpeningKit): Promise<void>;
 };
 
-export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
+export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT, handoffAt: HANDOFF } = T;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
@@ -199,7 +210,14 @@ export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
   return {
     proto,
-    phase: (t) => (!proto || t < MOMENT0 ? '' : t < MATCH0 ? 'moment' : 'match'),
+    phase: (t) => {
+      if (!proto || t < MOMENT0) return '';
+      if (t >= MATCH0) return 'match';
+      const c = t - CARDS_AT;
+      if (proto === 'A' && c >= CALL1[0] + 0.1 && c < CALL1[2]) return 'call1';
+      if (proto === 'A' && c >= CALL2[0] + 0.1 && c < CALL2[2]) return 'call2';
+      return 'moment';
+    },
     id: 'O5-app',
     times: T,
     veil,
@@ -247,7 +265,7 @@ export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
       const f = kit.posters;
       if (!f || t < CARDS_AT) return;
       if (proto) {
-        protoMotion(proto, t - CARDS_AT, t - HANDOFF, kit, run);
+        protoMotion(proto, call, t - CARDS_AT, t - HANDOFF, kit, run);
         return;
       }
       // 배경 가라앉히기: 두 판이 다가오는 동안 92편·무대 조명을 낮춘다
@@ -335,7 +353,7 @@ export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
  *  A: 하우스 다운 → 객석 첫 후보 스폿(0.5–1.85) → 둘째 후보 스폿(1.85–3.2) → 암전(2.9–3.4) → 이음에서 대결(거의 검정)이 떠오름(0.8초)
  *  B: 하우스 다운 → 카드 자리에서 두 판이 차례로 빛을 받음(0.9–1.7, 1.4–2.2) → 이음에서 DOM 카드가 그 자리를 덮음, 무대는 살아 있음
  *  C: 하우스 다운 → 부문 자막(DOM, 0.6–2.6) → 무대가 어둠에 덮임(DOM, 2.6–3.3) → 이음에서 방송 그래픽 한 판 */
-function protoMotion(proto: MatchProto, c: number, b: number, kit: OpeningKit, run: OpeningRun) {
+function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   const f = kit.posters!;
   const g = kit.ctx.gains;
   const pair = run.pair;
@@ -383,21 +401,35 @@ function protoMotion(proto: MatchProto, c: number, b: number, kit: OpeningKit, r
     if (b < 0) {
       house(0.06, 0.3);
       g.lights *= lerp(1, 0.35, k);
+      // 호명 동안 트로피가 화면에서 가장 밝지 않게(반사 환경을 낮춤)
+      kit.envLevel *= lerp(1, 0.35, k);
       if (pair) {
         // 한 번에 한 후보: 빛은 하나(kit.burst)라 둘째로 옮겨 간다
-        const j = c < 1.85 ? 0 : 1;
-        const on = j === 0 ? sm(0.5, 0.9, c) * (1 - sm(1.6, 1.85, c)) : sm(1.85, 2.25, c) * (1 - sm(2.9, 3.2, c));
+        const j = c < CALL2[0] ? 0 : 1;
+        const C = j === 0 ? CALL1 : CALL2;
+        const on = sm(C[0], C[1], c) * (1 - sm(C[2], C[3], c));
+        const cam = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
         pair.forEach((pi, jj) => {
-          const w = jj === 0 ? sm(0.5, 0.9, c) : sm(1.85, 2.25, c);
-          f.lit[pi] = lerp(f.lit[pi], 1.4, w);
+          const Cj = jj === 0 ? CALL1 : CALL2;
+          const w = sm(Cj[0], Cj[1], c);
+          // 근접 컷에서는 밝은 그림이 하얗게 날아서(12-01 A1 '데코레이트 데코레이션') 낮춘다
+          f.lit[pi] = lerp(f.lit[pi], call === 1 ? 1.0 : 1.4, w);
           f.pop[pi] = w;
           const sl = f.slots[pi];
           const toCam = new THREE.Vector3(0, 0, 1).applyQuaternion(sl.q);
           sl.p.copy(wall[pi].p).addScaledVector(toCam, 0.05 * w);
+          if (call === 2) {
+            // 빛 속으로 한 걸음: 스폿이 켜진 동안 카메라 쪽으로 거리의 45%만큼 나오며 1.5배, 꺼지면 제자리로
+            const fw = sm(Cj[0], Cj[1] + 0.2, c) * (1 - sm(Cj[2], Cj[3] + 0.2, c));
+            sl.p.lerp(cam, 0.45 * fw);
+            sl.s = wall[pi].s * (1 + 0.5 * fw);
+          }
         });
-        spotOn(wall[pair[j]].p.clone(), 5.5, 0.09, 260 * on);
+        spotOn(f.slots[pair[j]].p.clone(), 5.5, call === 2 ? 0.14 : 0.09, (call === 1 ? 150 : 260) * on);
+        // 어둠 속 컷: 스폿이 켜지는 순간 그 판 근접 고정 컷(카메라 이동 없음), 둘째 후보로 컷, 암전 뒤 와이드
+        if (call === 1 && c >= C[0]) kit.camera.path = boardShot(kit, pair[j]);
       }
-      darken(kit, 1 - sm(2.9, 3.4, c));
+      darken(kit, 1 - sm(A_DARK[0], A_DARK[1], c));
       return;
     }
     // 대결: 객석 0.04, 트로피는 림만 남은 먼 실루엣, 카드 자리 아래 바닥에 약한 빛 웅덩이. 검정에서 0.8초에 떠오름
@@ -409,7 +441,7 @@ function protoMotion(proto: MatchProto, c: number, b: number, kit: OpeningKit, r
     hidePair();
     const wc = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
     spotOn(new THREE.Vector3(wc.x * 0.3, 0.05, wc.z * 0.3), 6, 0.5, 30);
-    darken(kit, sm(0, 0.8, b));
+    darken(kit, call ? sm(-0.05, 0.6, b) : sm(0, 0.8, b));
     return;
   }
   if (proto === 'B') {
@@ -424,6 +456,29 @@ function protoMotion(proto: MatchProto, c: number, b: number, kit: OpeningKit, r
   // C: 객석 0.15·채도 0.25(따뜻한 단색), 트로피 그대로. 자막·덮개는 DOM(MatchScreen, awards.module.css)
   house(0.15, 0.25);
   if (b >= 0) hidePair();
+}
+
+/** 객석 판 i 정면 근접 고정 컷(A 호명 '어둠 속 컷'). 판이 화면 높이의 약 50%(세로 화면은 폭 80% 이내) */
+let boardRec: { kit: OpeningKit; key: string; path: FnPath } | null = null;
+function boardShot(kit: OpeningKit, i: number): FnPath {
+  const aspect = kit.ctx.camera.aspect;
+  const key = `${i}|${kit.portrait}|${aspect.toFixed(4)}`;
+  kit.camera.portraitFov = 1;
+  if (boardRec?.kit === kit && boardRec.key === key) return boardRec.path;
+  const wall = audRotated(kit);
+  const w = wall[i];
+  const fov = 22;
+  const tv = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const bw = w.s * 0.94;
+  const bh = bw * (4 / 3);
+  const d = Math.max(bh / (2 * tv * 0.5), bw / (2 * tv * aspect * 0.8));
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(w.q);
+  const look = w.p.clone();
+  const pos = look.clone().addScaledVector(n, d);
+  const ap = kit.portrait ? 0 : 0.0007;
+  const path = new FnPath(() => ({ pos: pos.clone(), look: look.clone(), fov, focus: d, aperture: ap }));
+  boardRec = { kit, key, path };
+  return path;
 }
 
 /** 와이드 카메라(고정)와 같은 투영 카메라(화면 좌표 길 계산용) */

@@ -2899,3 +2899,50 @@
 :global(:root[data-match-proto='C']) .match[data-intro]:not([data-entering]) .protoVs {
   animation: openingArrive 0.5s ease 0.6s both;
 }
+
+/* ─── A 호명 시안 3: 이름 자막(?match=A&call=3). 스폿이 켜진 동안 화면 아래 가운데에 그 후보 이름만(새 문구 없음) ─── */
+.protoCall {
+  display: none;
+}
+
+:global(:root[data-match-proto='A']) .protoCall {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 14%;
+  z-index: 3;
+  text-align: center;
+  pointer-events: none;
+}
+
+.protoCallName {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 400;
+  font-size: 34px;
+  letter-spacing: 0.02em;
+  color: rgba(240, 233, 218, 0.95);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+:global(:root[data-opening-phase='call1']) .protoCallName[data-call='1'],
+:global(:root[data-opening-phase='call2']) .protoCallName[data-call='2'] {
+  opacity: 1;
+}
+
+/* A 대결: 이름이 카드 폭에서 두 줄로 꺾이지 않게(데스크톱. 모바일은 위 20px) */
+@media (min-width: 641px) {
+  :global(:root[data-match-proto='A']) .match .cardName {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .protoCallName {
+    font-size: 26px;
+  }
+}

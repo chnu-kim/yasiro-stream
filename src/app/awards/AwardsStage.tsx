@@ -115,7 +115,7 @@ export default function AwardsStage({
         const extend = op
           ? (ctx: StageContext) => {
               const [kitMod, mod] = op;
-              const o4 = { mod, O: mod.makeO5App(mod.matchProtoFromSearch(location.search)) };
+              const o4 = { mod, O: mod.makeO5App(mod.matchProtoFromSearch(location.search), mod.matchCallFromSearch(location.search)) };
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
               // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음

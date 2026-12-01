@@ -58,6 +58,7 @@ export default function MatchScreen({
   const [intro, setIntro] = useState(entering);
   // 정지 시안(?match=A|B|C): 머리말·자막·가운데 표지만 더한다(문구는 있는 것만, 'VS'만 자리표시)
   const [proto] = useState(() => new URLSearchParams(window.location.search).get('match'));
+  const [call] = useState(() => new URLSearchParams(window.location.search).get('call'));
   const [card, setCard] = useState(() => run.picks.length === 0 && !entering);
   useEffect(() => {
     if (!card) return;
@@ -200,6 +201,16 @@ export default function MatchScreen({
           </svg>
           <p className={styles.kicker}>{cardEyebrow}</p>
           <p className={styles.categoryTitle}>{cardTitle}</p>
+        </div>
+      )}
+      {proto === 'A' && call === '3' && (
+        <div className={styles.protoCall} aria-hidden="true">
+          <p className={styles.protoCallName} data-call="1">
+            {a.name}
+          </p>
+          <p className={styles.protoCallName} data-call="2">
+            {b.name}
+          </p>
         </div>
       )}
       {proto === 'C' && (
