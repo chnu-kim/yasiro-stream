@@ -149,6 +149,21 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     });
   };
 
+  // 대결 화면 정지 시안(?match=A|B|C, retro5 §4): 문서에 시안을 적고(CSS), 시안용 나눔명조 400을 이 시험에서만 읽는다
+  useEffect(() => {
+    const p = new URLSearchParams(location.search).get('match');
+    if (p !== 'A' && p !== 'B' && p !== 'C') return;
+    document.documentElement.dataset.matchProto = p;
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400&display=swap';
+    document.head.appendChild(l);
+    return () => {
+      delete document.documentElement.dataset.matchProto;
+      l.remove();
+    };
+  }, []);
+
   // 무대 배경은 대결 동안만: 처음으로(입장 화면)나 결과 화면으로 가면 거둔다(입장 화면은 대기 장면으로 돌아간다)
   const backdropOff = opening === 'backdrop' && screen.kind !== 'play';
   useEffect(() => {

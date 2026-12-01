@@ -172,12 +172,33 @@ function kkulShot(kit: OpeningKit, u: number) {
   darken(kit, sm(0, FADE_IN, u) * (1 - sm(SHOT_LEN - FADE_OUT, SHOT_LEN, u)));
 }
 
-export type O5AppOpening = Opening & { mountAt: number; restAt: number; times: O5AppTimes; veil(t: number): number; prepare(kit: OpeningKit): Promise<void> };
+/** 대결 화면 정지 시안(retro5 synthesis §4, 정지 화면 판정용 시험). null = 컷4(대조군) */
+export type MatchProto = 'A' | 'B' | 'C';
+export function matchProtoFromSearch(search: string): MatchProto | null {
+  const v = new URLSearchParams(search).get('match');
+  return v === 'A' || v === 'B' || v === 'C' ? v : null;
+}
+/** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간(정지), 'match' 대결 */
+export type ProtoPhase = '' | 'moment' | 'match';
 
-export function makeO5App(): O5AppOpening {
+export type O5AppOpening = Opening & {
+  mountAt: number;
+  restAt: number;
+  times: O5AppTimes;
+  veil(t: number): number;
+  proto: MatchProto | null;
+  phase(t: number): ProtoPhase;
+  prepare(kit: OpeningKit): Promise<void>;
+};
+
+export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT, handoffAt: HANDOFF } = T;
+  const MOMENT0 = CARDS_AT + 0.5;
+  const MATCH0 = HANDOFF - 0.3;
   return {
+    proto,
+    phase: (t) => (!proto || t < MOMENT0 ? '' : t < MATCH0 ? 'moment' : 'match'),
     id: 'O5-app',
     times: T,
     veil,
@@ -224,6 +245,10 @@ export function makeO5App(): O5AppOpening {
       // 이음과 대결 배경(카메라는 와이드 고정, 판만 움직인다)
       const f = kit.posters;
       if (!f || t < CARDS_AT) return;
+      if (proto) {
+        protoPose(proto, t < MATCH0 ? 'moment' : 'match', sm(CARDS_AT, MOMENT0, t), kit, run);
+        return;
+      }
       // 배경 가라앉히기: 두 판이 다가오는 동안 92편·무대 조명을 낮춘다
       const dim = sm(CARDS_AT + ARC0 + ARC_GAP_X + ARC_LEN, HANDOFF + 0.3, t);
       const g = kit.ctx.gains;
@@ -303,6 +328,100 @@ export function makeO5App(): O5AppOpening {
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
+}
+
+/** 정지 시안 무대 상태(움직임·타이밍은 아직 설계하지 않음: 순간과 대결 두 정지 상태만). k = 와이드에서 순간으로 넘어가는 정도 */
+function protoPose(proto: MatchProto, phase: 'moment' | 'match', k: number, kit: OpeningKit, run: OpeningRun) {
+  const f = kit.posters!;
+  const g = kit.ctx.gains;
+  const pair = run.pair;
+  const cards = run.cards;
+  const wall = audRotated(kit);
+  // 공통: 2D처럼 읽히는 선(트로피 뒤 원호 링·계단 금선)은 끈다
+  g.halo *= 1 - k;
+  kit.stairEdge *= 1 - k;
+  const house = (lit: number, sat: number) => {
+    for (let i = 0; i < f.count; i++) f.lit[i] *= lerp(1, lit, k);
+    f.uniforms.sat.value = lerp(f.uniforms.sat.value, sat, k);
+  };
+  const rk = kit.burst;
+  rk.color.set(0xffd2a0);
+  rk.penumbra = 0.5;
+  rk.distance = 0;
+  rk.decay = 2;
+  rk.intensity = 0;
+  const spotOn = (target: THREE.Vector3, fromUp: number, angle: number, intensity: number) => {
+    rk.position.set(target.x * 0.85, target.y + fromUp, target.z + 1.2);
+    rk.target.position.copy(target);
+    rk.target.updateMatrixWorld();
+    rk.angle = angle;
+    rk.intensity = intensity * k;
+  };
+  const hidePair = () => {
+    if (!pair) return;
+    for (const pi of pair) f.slots[pi].s = 0;
+  };
+  const toCards = (lit: number) => {
+    if (!pair || !cards) return;
+    pair.forEach((pi, j) => {
+      const sl = f.slots[pi];
+      sl.p.copy(cards[j].p);
+      sl.q.copy(cards[j].q);
+      sl.s = cards[j].s;
+      f.flat[pi] = 1;
+      f.pop[pi] = 1;
+      f.lit[pi] = lit;
+      if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
+    });
+  };
+  if (proto === 'A') {
+    if (phase === 'moment') {
+      // 하우스 다운 + 객석 제자리 판 하나(첫 후보)에 위에서 좁은 스폿
+      house(0.06, 0.3);
+      g.lights *= lerp(1, 0.35, k);
+      if (pair) {
+        const pi = pair[0];
+        f.lit[pi] = lerp(f.lit[pi], 1.4, k);
+        f.pop[pi] = k;
+        const sl = f.slots[pi];
+        const toCam = new THREE.Vector3(0, 0, 1).applyQuaternion(sl.q);
+        sl.p.copy(wall[pi].p).addScaledVector(toCam, 0.05 * k);
+        spotOn(wall[pi].p.clone(), 5.5, 0.09, 260);
+      }
+      return;
+    }
+    // 대결: 객석 0.04, 트로피는 림만 남은 먼 실루엣, 카드 자리 아래 바닥에 약한 빛 웅덩이
+    house(0.04, 0.3);
+    g.lights *= 0.1;
+    // 반사 환경도 낮춰 트로피가 금빛 기둥이 아니라 먼 실루엣(테두리만)으로
+    kit.envLevel = 0.12;
+    kit.backdrop.level *= 0.2;
+    kit.floorReflect *= 0.3;
+    hidePair();
+    const wc = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
+    spotOn(new THREE.Vector3(wc.x * 0.3, 0.05, wc.z * 0.3), 6, 0.5, 30);
+    return;
+  }
+  if (proto === 'B') {
+    house(0.07, 0.3);
+    g.lights *= lerp(1, 0.45, k);
+    if (phase === 'moment') {
+      // 두 판이 카드 자리(카메라 3m)에서 빛으로 드러남(움직임 없음)
+      toCards(0.8 * k);
+      return;
+    }
+    hidePair();
+    return;
+  }
+  // C
+  if (phase === 'moment') {
+    // 객석 0.15·채도 0.25(따뜻한 단색), 트로피 그대로. 자막은 DOM(MatchScreen)
+    house(0.15, 0.25);
+    return;
+  }
+  // 대결: 무대는 숨김(DOM이 덮음, awards.module.css). 무대 상태는 순간과 같게 둔다
+  house(0.15, 0.25);
+  hidePair();
 }
 
 /** 와이드 카메라(고정)와 같은 투영 카메라(화면 좌표 길 계산용) */

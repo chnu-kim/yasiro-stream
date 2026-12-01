@@ -2622,3 +2622,239 @@
 .match[data-arriving] .versus {
   pointer-events: none;
 }
+
+/* ─── 대결 화면 정지 시안(?match=A|B|C, retro5 synthesis §4, 2026-12-01). 정지 화면 판정용 시험: 움직임 없음 ───
+   공통: nav 숨김, 아래 도구 0.38, 안내·VS 링·빛 없음, 2D 선·틀 없음(카드 테두리·둥근 모서리 없음, 접지 그림자만),
+   머리말은 부문명(있는 글자 '올해의 게임 부문', 나눔명조 400) + 회차 작은 줄, 이름은 가운데 나눔명조 400.
+   그림 통일: 같은 그레이드, 현장 사진은 3:4 cover(꼬리말 없음), 그림 없는 후보는 명판(어두운 면 + 큰 세리프 이름) */
+:global(:root[data-match-proto]) :global(header[style*='site-nav']) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.protoTitle,
+.protoSub,
+.protoVs {
+  display: none;
+}
+
+:global(:root[data-match-proto]) .match .hint,
+:global(:root[data-match-proto]) .match .glow,
+:global(:root[data-match-proto]) .match .vs,
+:global(:root[data-match-proto]) .match .matchKicker {
+  display: none;
+}
+
+:global(:root[data-match-proto]) .match:not([data-entering]) .tools {
+  opacity: 0.38;
+}
+
+:global(:root[data-match-proto]) .protoTitle {
+  display: block;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: 0;
+  color: rgba(240, 233, 218, 0.94);
+}
+
+:global(:root[data-match-proto]) .match .round {
+  margin-top: 6px;
+  font-family: 'Cinzel', 'Nanum Myeongjo', serif;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.2em;
+  margin-right: -0.2em;
+  color: rgba(233, 226, 210, 0.5);
+}
+
+:global(:root[data-match-proto]) .match .cardCover {
+  border-radius: 0;
+  background: #0c0b0a;
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.7);
+}
+
+/* 위 6% 밝은 그라데이션 + 아래 45% 0 → 0.75 검정(같은 그레이드) */
+:global(:root[data-match-proto]) .match .art::after {
+  background:
+    linear-gradient(180deg, rgba(255, 244, 224, 0.08), transparent 6%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent 45%);
+}
+
+:global(:root[data-match-proto]) .match .artImg,
+:global(:root[data-match-proto]) .match .artShot img {
+  filter: brightness(var(--lift, 1)) saturate(0.85) contrast(1.06);
+}
+
+:global(:root[data-match-proto]) .match .art[data-kind='photo'] .artShot {
+  inset: 0;
+  top: 0;
+  aspect-ratio: auto;
+  transform: none;
+  box-shadow: none;
+}
+
+/* 다시보기 썸네일(4:3)에 박힌 16:9 위아래 검은 띠를 잘라 낸다(1/0.75배) */
+:global(:root[data-match-proto]) .match .art[data-kind='photo'] .artShot img {
+  transform: scale(1.334);
+}
+
+:global(:root[data-match-proto]) .match .artCap {
+  display: none;
+}
+
+:global(:root[data-match-proto]) .match .art[data-kind='none'] {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(236, 224, 196, 0.07), transparent 70%),
+    linear-gradient(180deg, #16130f, #0a0908);
+}
+
+:global(:root[data-match-proto]) .match .artTitle {
+  font-weight: 400;
+  font-size: 30px;
+  color: rgba(240, 233, 218, 0.86);
+}
+
+:global(:root[data-match-proto]) .match .cardName {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.3;
+  text-align: center;
+  color: rgba(240, 233, 218, 0.94);
+}
+
+:global(:root[data-match-proto]) .match .cardDate {
+  text-align: center;
+  font-size: 11px;
+  color: rgba(233, 226, 210, 0.4);
+}
+
+/* A: 카드 높이 화면의 약 50%, 사이 56px 빈 어둠, 날짜 없음 */
+:global(:root[data-match-proto='A']) .match {
+  --ch: 50vh;
+  --gap: 56px;
+}
+
+:global(:root[data-match-proto='A']) .match .cardDate {
+  display: none;
+}
+
+/* B: 카드 높이 약 46%, 사이 140px(트로피가 사이에 선다) */
+:global(:root[data-match-proto='B']) .match {
+  --ch: 46vh;
+  --gap: 140px;
+}
+
+/* C: 무대를 숨기고 방송 그래픽 한 판. 카드 높이 60%, 사이 140px, 가운데 'VS' 글자 하나(자리표시) */
+:global(:root[data-match-proto='C']) .match {
+  --ch: 60vh;
+  --gap: 140px;
+  --meta-h: 60px;
+  padding-top: 0;
+}
+
+:global(:root[data-match-proto='C'][data-opening-phase='match']) .ceremony {
+  opacity: 0;
+}
+
+:global(:root[data-match-proto='C'][data-opening-phase='match']) .match::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 112%, rgba(214, 156, 92, 0.12), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55)),
+    #0b0907;
+}
+
+:global(:root[data-match-proto='C']) .protoVs {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ch) / 2);
+  transform: translate(-50%, -50%);
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: calc(var(--ch) * 0.09);
+  letter-spacing: 0.08em;
+  color: rgba(240, 233, 218, 0.82);
+}
+
+/* C 순간: 어둡게 낮춘 와이드 위 화면 아래 1/3 가운데 부문 자막(있는 글자: Best Game of 2026 / 올해의 게임 부문) */
+:global(:root[data-match-proto='C']) .protoSub {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 70%;
+  z-index: 3;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:global(:root[data-match-proto='C'][data-opening-phase='moment']) .protoSub {
+  opacity: 1;
+}
+
+.protoSubEyebrow {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(233, 226, 210, 0.6);
+}
+
+.protoSubTitle {
+  margin-top: 8px;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 400;
+  font-size: 34px;
+  color: rgba(240, 233, 218, 0.94);
+}
+
+@media (max-width: 640px) {
+  :global(:root[data-match-proto]) .match {
+    --gap: 16px;
+    --cw: calc((100vw - 48px - var(--gap)) / 2);
+  }
+
+  :global(:root[data-match-proto='A']) .match {
+    --ch: 45vh;
+  }
+
+  :global(:root[data-match-proto='B']) .match {
+    --ch: 42vh;
+  }
+
+  :global(:root[data-match-proto='C']) .match {
+    --ch: 40vh;
+  }
+
+  :global(:root[data-match-proto]) .protoTitle {
+    font-size: 22px;
+    line-height: 30px;
+  }
+
+  :global(:root[data-match-proto]) .match .cardName {
+    font-size: 20px;
+  }
+
+  :global(:root[data-match-proto]) .match .artTitle {
+    font-size: 20px;
+  }
+
+  :global(:root[data-match-proto='C']) .protoVs {
+    display: none;
+  }
+
+  .protoSubTitle {
+    font-size: 26px;
+  }
+}
