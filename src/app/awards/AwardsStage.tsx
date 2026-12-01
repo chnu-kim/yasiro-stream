@@ -33,7 +33,7 @@ export interface OpeningApi {
   pickableAt: number;
   /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 멈춘 정지 프레임이라 마운트 멈춤이 보이지 않는다 */
   mountAt: number;
-  /** 시작하기 순간 무대가 바로 끊기는가(들어가기 E2). 그러면 입장 화면 글자·위촉장도 같은 프레임에 사라진다 */
+  /** 시작하기 순간 무대가 바로 끊기는가(하드 컷). 그러면 입장 화면 글자·위촉장도 같은 프레임에 사라진다 */
   cut: boolean;
   /** 대진 실패: 입장 대기 장면으로 */
   abort(): void;
@@ -115,8 +115,8 @@ export default function AwardsStage({
         const extend = op
           ? (ctx: StageContext) => {
               const [kitMod, mod] = op;
-              // 들어가기 안(E1 어둠 / E2 하드 컷): 기본은 DEFAULT_ENTRY, 확인용으로 ?entry=
-              const o4 = { mod, O: mod.makeO5App(mod.entryFromSearch(location.search)) };
+              // 훑기 안(S1 트로피 회전 / S2 카메라 기울이기): 기본은 DEFAULT_SWEEP, 확인용으로 ?sweep=
+              const o4 = { mod, O: mod.makeO5App(mod.sweepFromSearch(location.search)) };
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
               // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
@@ -243,7 +243,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
     handoffAt: O.handoffAt,
     pickableAt: O.pickableAt,
     mountAt: O.mountAt,
-    cut: O.entry === 'E2',
+    cut: true,
     begin() {
       o4.mod.beginO5App(k);
       run.pair = null;

@@ -607,7 +607,7 @@ function trap(u: number, ra = 0.3, rd = 0.34) {
 }
 
 /** 매 프레임 계산값을 그대로 내주는 경로(키 보간 없음: 중간 키 재가속·표류가 생기지 않게) */
-class FnPath extends HermitePath {
+export class FnPath extends HermitePath {
   fn: (t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number };
   constructor(fn: FnPath['fn']) {
     super([
