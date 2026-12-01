@@ -92,6 +92,8 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
           }
           const rc = new THREE.Raycaster();
           const lab = {
+            /** 실험: A4 문구 끝 화면 좌표(NDC) */
+            edges: () => o5wide.a4Edges(k),
             quality: compact ? 'mobile' : 'desktop',
             posters: posters.length,
             readyMs: Math.round(performance.now() - t0),

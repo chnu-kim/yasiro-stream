@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { HermitePath, type HKey } from './hermite';
 import { layoutCylinder, type OpeningKit, type Slot } from './index';
 import { createReliefBand, type ReliefBand } from './band';
-import type { Opening, OpeningRun } from './O4-08';
+import type { Opening } from './O4-08';
 
 export { cardSlot, type OpeningRun } from './O4-08';
 
@@ -183,6 +183,7 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
     g.spin = 1;
     kit.macro = 0;
     kit.exposure = 1;
+    kit.envLevel = 1;
     kit.bloomThreshold = null;
     kit.floorReflect = 1;
     kit.stairEdge = 1;
@@ -225,6 +226,7 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
     kit.daisEnv = 1 - 0.97 * macro;
     kit.bloomThreshold = 1.05;
     kit.exposure = 1;
+    kit.envLevel = 1;
     kit.camera.portraitFov = portrait ? lerp(1, 1.2, macroIn) * (1 - open) + open : 1;
     if (kit.engraving) kit.engraving.visible = false;
     const bd = band?.kit === kit ? band.band : null;
@@ -332,6 +334,12 @@ function fogTone(kit: OpeningKit, k: number) {
   if (fogRec?.kit !== kit) fogRec = { kit, c: fog.color.clone(), d: fog.density };
   fog.color.copy(fogRec.c).lerp(FOG_AIR, k);
   fog.density = lerp(fogRec.d, 0.05, k);
+}
+
+/** 문구 글자 [왼쪽, 오른쪽] 끝의 방위(도, 트로피 회전 0, 빈칸 제외). 띠를 아직 안 만들었으면 null */
+export function phraseGlyphSpans(kit: OpeningKit): [number, number][] | null {
+  if (band?.kit !== kit) return null;
+  return band.band.glyphSpans.map(([a, b]) => [PHRASE_AT + THREE.MathUtils.radToDeg(a), PHRASE_AT + THREE.MathUtils.radToDeg(b)]);
 }
 
 /** 시작하기 순간 입장 카메라·트로피 각도를 적어 둔다(경로 첫 키) */

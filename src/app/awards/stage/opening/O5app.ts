@@ -34,6 +34,8 @@ const E1_RISE = 0.8;
 
 /** T2b 시계 안의 시각(O5wide moveClip T2b) */
 const T2B_BLACK0 = 5.2;
+/** A4가 사실상 멈춘 때: 빛 경계는 4.3에 멈추고 회전은 남은 0.03° 감속, 4.6–4.9는 완전 정지(그 뒤 잠김) */
+const T2B_HOLD0 = 4.3;
 const T2B_LEN = MOVE_LEN.T2b;
 /** 92편이 다 켜진 뒤 두 판이 날아오는 시간 */
 const FLY = 1.1;
@@ -41,8 +43,10 @@ const FLY = 1.1;
 export interface O5AppTimes {
   /** A4가 시작하는(T2b 시계 0) 오프닝 시각 */
   a4At: number;
-  /** T2b 검정 시작(대결 화면을 이때 숨겨 얹는다: 마운트 멈춤이 검정 안에 들어간다) */
+  /** T2b 검정 시작 */
   blackAt: number;
+  /** A4가 사실상 멈춘 때(T2b 4.3, 4.6–4.9 완전 정지). 대결 화면을 이때 숨겨 얹는다 */
+  holdAt: number;
   cardsAt: number;
   handoffAt: number;
 }
@@ -50,7 +54,7 @@ export interface O5AppTimes {
 export function o5AppTimes(entry: EntryVariant): O5AppTimes {
   const a4At = entry === 'E1' ? E1_FADE + E1_BLACK : 0;
   const cardsAt = a4At + T2B_LEN;
-  return { a4At, blackAt: a4At + T2B_BLACK0, cardsAt, handoffAt: cardsAt + FLY };
+  return { a4At, blackAt: a4At + T2B_BLACK0, holdAt: a4At + T2B_HOLD0, cardsAt, handoffAt: cardsAt + FLY };
 }
 
 export type O5AppOpening = Opening & { entry: EntryVariant; mountAt: number; times: O5AppTimes; prepare(kit: OpeningKit): Promise<void> };
@@ -65,8 +69,9 @@ export function makeO5App(entry: EntryVariant): O5AppOpening {
     handoffAt: HANDOFF,
     pickableAt: HANDOFF + 0.5,
     holdAt: CARDS_AT - 0.1,
-    // 검정이 시작되고 0.02초 뒤(타이머가 조금 늦어도 검정 0.2초 안)
-    mountAt: T.blackAt + 0.02,
+    // 대결 화면 마운트와 첫 그리기(래스터·GPU 파이프라인, 멈춤 0.1~0.19초 서너 번)는 A4가 멈춘 뒤(정지 → 잠김 → 검정)에 넣는다.
+    // 숨은 대결 화면은 투명도 0.002로 그려 두어 이음 순간에 처음 그리며 멈추지 않게 한다(awards.module.css)
+    mountAt: T.holdAt + 0.02,
     // 입장 잠김·A4·검정·떠오름·92편·이음 직전·이음
     warmTimes: [entry === 'E1' ? 0.3 : 0.05, a4At + 1.0, a4At + 3.5, T.blackAt + 0.1, a4At + 6.2, a4At + 8.0, CARDS_AT + 0.5, HANDOFF],
     // 92편 물결이 끝나는 때(세로가 늦다, 약 T2b 8.6) ~ 두 판이 떠나기 전
@@ -97,6 +102,11 @@ export function makeO5App(entry: EntryVariant): O5AppOpening {
         return;
       }
       const m = t - a4At;
+      const fp = kit.posters;
+      if (fp) {
+        fp.shape.fill(1);
+        fp.crop.fill(1);
+      }
       moveClip('T2b', Math.min(m, T2B_LEN), kit, run);
       if (entry === 'E1' && m < E1_RISE) darken(kit, sm(0, E1_RISE, m));
       // 이음: 첫 판 두 편이 객석 자리 → 카드 자리(카메라는 와이드 고정)
@@ -118,6 +128,13 @@ export function makeO5App(entry: EntryVariant): O5AppOpening {
         s.p.lerpVectors(wall[pair[1]].p, cards[1].p, e2);
         s.q.slerpQuaternions(wall[pair[1]].q, cards[1].q, e2);
         s.s = lerp(wall[pair[1]].s, cards[1].s, e2);
+        // 카드 그림 상자 비율과 cover 잘림(DOM 카드가 보이는 그대로)으로 날아오며 바뀐다
+        const boxes = run.boxes;
+        if (boxes) {
+          const e1 = k * k * (3 - 2 * k);
+          coverTo(f, pair[0], boxes[0], e1);
+          coverTo(f, pair[1], boxes[1], e2);
+        }
       }
       for (const [j, i] of pair.entries()) {
         const kj = sm(CARDS_AT + j * 0.1, HANDOFF - 0.1, t);
@@ -127,9 +144,35 @@ export function makeO5App(entry: EntryVariant): O5AppOpening {
       }
     },
     handoffCamera(kit) {
-      return wideCamera(kit.portrait);
+      return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
+}
+
+/** 판 i를 DOM 카드 상자(box, px)의 비율·object-fit: cover 잘림으로 e(0~1)만큼. 판 자리 s는 cardSlot(상자 안 3:4) 값 */
+function coverTo(f: NonNullable<OpeningKit['posters']>, i: number, box: { w: number; h: number }, e: number) {
+  const B = box.w / Math.max(1, box.h);
+  const face = 3 / 4;
+  // 그림 면을 상자 비율로(cardSlot은 상자 안에 3:4가 들어가는 크기)
+  const fx = Math.max(1, B / face);
+  const fy = Math.max(1, face / B);
+  // 상자에 보이는 원본 부분(cover) ↔ 아틀라스 칸에 담긴 원본 부분(칸 비율 t로 cover)
+  const t = f.cellAspect;
+  const a = f.aspects[i] > 0 ? f.aspects[i] : t;
+  const wd = Math.min(1, B / a);
+  const hd = Math.min(1, a / B);
+  const wc = Math.min(1, t / a);
+  const hc = Math.min(1, a / t);
+  let cx = Math.min(1, wd / wc);
+  let cy = Math.min(1, hd / hc);
+  // 칸에 없는 부분이 필요하면(원본이 칸보다 세로로 길 때) 비율을 지키며 칸 안에서 가장 가깝게
+  const r = (t * cx) / cy;
+  if (r > B) cx = (B * cy) / t;
+  else if (r < B) cy = (t * cx) / B;
+  f.shape[i * 2] = lerp(1, fx, e);
+  f.shape[i * 2 + 1] = lerp(1, fy, e);
+  f.crop[i * 2] = lerp(1, cx, e);
+  f.crop[i * 2 + 1] = lerp(1, cy, e);
 }
 
 /** 주소 ?entry=E1|E2(확인·녹화용). 없으면 DEFAULT_ENTRY */

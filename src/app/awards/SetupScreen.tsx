@@ -52,6 +52,7 @@ export default function SetupScreen({
   drawError,
   onStart,
   opening,
+  openingCut = false,
   onOpening,
 }: {
   division: Division;
@@ -71,6 +72,8 @@ export default function SetupScreen({
   onStart: () => void;
   /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), handoff = 무대가 흐려지며 첫 판으로. 없으면 입장 화면 */
   opening?: 'running' | 'handoff' | null;
+  /** 오프닝이 하드 컷으로 시작한다(위촉장·입장 글자를 페이드 없이 그 프레임에 지운다) */
+  openingCut?: boolean;
   /** 오프닝 키트 손잡이(준비되면) */
   onOpening?: (api: OpeningApi | null) => void;
 }) {
@@ -180,6 +183,7 @@ export default function SetupScreen({
       data-opening={inOpening || undefined}
       data-handoff={opening === 'handoff' || undefined}
       data-hide-footer={inOpening ? '' : undefined}
+      data-cut={(inOpening && openingCut) || undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
@@ -352,7 +356,7 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                if (onOpening) closeSoftly();
+                if (onOpening && !openingCut) closeSoftly();
                 else closeSettings();
                 onStart();
               }}

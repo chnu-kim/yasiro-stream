@@ -161,6 +161,8 @@ export interface OpeningKit extends StageExtension {
   macroKeyLevel: number;
   /** 매크로 반사 환경 세기 배율(기본 1) */
   macroEnvLevel: number;
+  /** 반사 환경 밝기 배율(기본 1). 어둠에서 떠오를 때 반사도 같이 오르게 */
+  envLevel: number;
   /** 지금 화면이 세로(가로/세로 < 1.1)인가 */
   readonly portrait: boolean;
   camera: {
@@ -623,6 +625,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     daisEnv: 1,
     macroKeyLevel: 1,
     macroEnvLevel: 1,
+    envLevel: 1,
     get portrait() {
       return ctx.camera.aspect < 1.1;
     },
@@ -665,6 +668,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = (0.7 + 0.5 * mk) * kit.macroEnvLevel;
+      // 무대(createStage applyLights)가 매 프레임 값을 다시 정하므로 곱해도 쌓이지 않는다
+      scene.environmentIntensity *= Math.max(0, kit.envLevel);
       macroKey.intensity = 150 * mk * kit.macroKeyLevel;
       for (const [m, base] of marbles) m.envMapIntensity = base * Math.max(0, kit.daisEnv);
       // 클리어코트 반사는 envMapIntensity로 충분히 줄지 않았다(띠 아래 흰 빛 막대가 남음)

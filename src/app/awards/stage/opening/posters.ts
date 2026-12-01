@@ -35,6 +35,8 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
   g.fillStyle = '#0b0a09';
   g.fillRect(0, 0, size, size);
   const texes = await Promise.all(items.map((it) => (it.url ? load(it.url) : Promise.resolve(null))));
+  /** 칸에 그린 원본 그림의 가로/세로(그림 없으면 0) */
+  const aspects = new Float32Array(items.length);
   items.forEach((it, i) => {
     const x = (i % cols) * cw;
     const y = Math.floor(i / cols) * ch;
@@ -52,6 +54,7 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
       }
       try {
         g.drawImage(img, sx, sy, sw, sh, x, y, cw, ch);
+        aspects[i] = a;
         return;
       } catch {
         // 그리기 실패는 이름 칸으로
@@ -83,7 +86,7 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
   tex.anisotropy = 8;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return { tex, cols, rows, cellU: cw / size, cellV: ch / size, size };
+  return { tex, cols, rows, cellU: cw / size, cellV: ch / size, size, aspects, cellAspect: cw / ch };
 }
 
 function wrap(g: CanvasRenderingContext2D, text: string, cx: number, cy: number, maxW: number, lh: number) {
@@ -129,6 +132,14 @@ export interface PosterField {
   flat: Float32Array;
   /** 판마다 채도 더하기(0~1). 1이면 uSat과 상관없이 원색 */
   pop: Float32Array;
+  /** 판마다 그림 면 [가로, 세로] 배율(기본 1). 카드 상자 비율에 맞출 때(판 자체도 같이 줄고 늘어난다) */
+  shape: Float32Array;
+  /** 판마다 칸 안에서 보일 [가로, 세로] 비율(기본 1, 가운데 기준). 카드의 cover 잘림에 맞출 때 */
+  crop: Float32Array;
+  /** 판마다 원본 그림 가로/세로(그림 없으면 0) */
+  aspects: Float32Array;
+  /** 아틀라스 칸 가로/세로(약 3/4) */
+  cellAspect: number;
   /** 전체 밝기·채도(0 흑백 ~ 1 원색) */
   /** keyPos·keyMix·keyRange: 점광 한 개(예: 트로피 앞)로 판을 비춘다. keyMix 0 = 고르게(r2), 1 = 빛 쪽만 밝고 멀수록 어둡게 */
   uniforms: {
@@ -177,6 +188,11 @@ export async function createPosterField(
   const popAttr = new THREE.InstancedBufferAttribute(pop, 1);
   popAttr.setUsage(THREE.DynamicDrawUsage);
   face.setAttribute('aPop', popAttr);
+  const shape = new Float32Array(n * 2).fill(1);
+  const crop = new Float32Array(n * 2).fill(1);
+  const cropAttr = new THREE.InstancedBufferAttribute(crop, 2);
+  cropAttr.setUsage(THREE.DynamicDrawUsage);
+  face.setAttribute('aCrop', cropAttr);
   const uniforms = {
     level: { value: 1 },
     sat: { value: 1 },
@@ -194,11 +210,11 @@ export async function createPosterField(
     sh.uniforms.uKeyMix = uniforms.keyMix;
     sh.uniforms.uKeyRange = uniforms.keyRange;
     sh.vertexShader =
-      'attribute vec2 aCell;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'attribute vec2 aCell;\nattribute vec2 aCrop;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.vertexShader.replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
-  vMapUv = uv * uCellSize + aCell;
+  vMapUv = (0.5 + (uv - 0.5) * aCrop) * uCellSize + aCell;
   vLit = aLit;
   vFlat = aFlat;
   vPop = aPop;
@@ -250,6 +266,10 @@ export async function createPosterField(
     lit,
     flat,
     pop,
+    shape,
+    crop,
+    aspects: atlas.aspects,
+    cellAspect: atlas.cellAspect,
     uniforms,
     blend(from, to, t, stagger = 0, ease = (x) => x * x * (3 - 2 * x)) {
       for (let i = 0; i < n; i++) {
@@ -265,12 +285,16 @@ export async function createPosterField(
     commit() {
       for (let i = 0; i < n; i++) {
         const s = slots[i];
-        sc.setScalar(s.s);
+        const fx = shape[i * 2];
+        const fy = shape[i * 2 + 1];
+        // 카메라 앞으로 날아온 판(flat)은 돌 판을 그림 면 크기로 줄인다(카드 둘레에 금 테가 남지 않게)
+        const shrink = 1 + (0.94 / 1.06 - 1) * flat[i];
+        sc.set(s.s * fx * shrink, s.s * fy * shrink, s.s);
         m.compose(s.p, s.q, sc);
         slabs.setMatrixAt(i, m);
         // 그림 면은 판 앞면보다 조금 앞
         off.set(0, 0, (SLAB_DEPTH / 2 + 0.004)).applyQuaternion(s.q).multiplyScalar(s.s);
-        sc.set(s.s * 0.94, s.s * 0.94, s.s);
+        sc.set(s.s * 0.94 * fx, s.s * 0.94 * fy, s.s);
         m.compose(off.add(s.p), s.q, sc);
         faces.setMatrixAt(i, m);
       }
@@ -279,6 +303,7 @@ export async function createPosterField(
       litAttr.needsUpdate = true;
       flatAttr.needsUpdate = true;
       popAttr.needsUpdate = true;
+      cropAttr.needsUpdate = true;
     },
     dispose() {
       face.dispose();

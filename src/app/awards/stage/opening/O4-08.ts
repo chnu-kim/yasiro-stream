@@ -20,6 +20,8 @@ export interface OpeningRun {
   pair: [number, number] | null;
   /** DOM 카드 그림 자리를 이음 시점 카메라 앞 월드 자리로 바꾼 것 */
   cards: [Slot, Slot] | null;
+  /** DOM 카드 그림 상자 크기(px). 있으면 날아온 판이 상자 비율·cover 잘림까지 맞춘다(O5app) */
+  boxes?: [{ w: number; h: number }, { w: number; h: number }] | null;
 }
 
 export interface Opening {

@@ -31,8 +31,10 @@ export interface OpeningApi {
   time(): number;
   handoffAt: number;
   pickableAt: number;
-  /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 검은 동안이라 마운트 멈춤이 보이지 않는다 */
+  /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 멈춘 정지 프레임이라 마운트 멈춤이 보이지 않는다 */
   mountAt: number;
+  /** 시작하기 순간 무대가 바로 끊기는가(들어가기 E2). 그러면 입장 화면 글자·위촉장도 같은 프레임에 사라진다 */
+  cut: boolean;
   /** 대진 실패: 입장 대기 장면으로 */
   abort(): void;
 }
@@ -241,6 +243,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
     handoffAt: O.handoffAt,
     pickableAt: O.pickableAt,
     mountAt: O.mountAt,
+    cut: O.entry === 'E2',
     begin() {
       o4.mod.beginO5App(k);
       run.pair = null;
@@ -271,6 +274,10 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
       const cam = O.handoffCamera(k);
       const view = { w: window.innerWidth, h: window.innerHeight };
       run.cards = [o4.mod.cardSlot(rects[0], view, cam), o4.mod.cardSlot(rects[1], view, cam)];
+      run.boxes = [
+        { w: rects[0].w, h: rects[0].h },
+        { w: rects[1].w, h: rects[1].h },
+      ];
     },
     time: () => (running ? eff : 0),
     abort() {

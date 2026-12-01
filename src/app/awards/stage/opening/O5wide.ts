@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { HermitePath, type HKey } from './hermite';
 import type { OpeningKit, Slot } from './index';
-import { O5, BAND_Y, around, type OpeningRun } from './O5';
+import { O5, BAND_Y, around, phraseGlyphSpans, type OpeningRun } from './O5';
 
 export type WideVariant = 'A2' | 'T1' | 'T2' | 'T3' | 'A3' | 'A4';
 export const WIDE_LEN: Record<WideVariant, number> = { A2: 3.6, T1: 6.6, T2: 6.8, T3: 7.0, A3: 4.8, A4: 4.6 };
@@ -48,6 +48,9 @@ function wideShot(portrait: boolean): WideShot {
 interface Auditorium {
   slots: Slot[];
   tiers: THREE.Group;
+  /** 단 앞 모서리 금선(빛을 받지 않는 재질): 떠오름에 맞춰 밝기를 곱한다 */
+  edge: THREE.MeshBasicMaterial;
+  edgeColor: THREE.Color;
 }
 const CENTER = new THREE.Vector3(0, 0, -1.5);
 
@@ -104,7 +107,7 @@ function auditorium(n: number, portrait: boolean): Auditorium {
     marble.dispose();
     edge.dispose();
   };
-  return { slots, tiers };
+  return { slots, tiers, edge, edgeColor: edge.color.clone() };
 }
 
 let aud: { kit: OpeningKit; portrait: boolean; a: Auditorium } | null = null;
@@ -397,7 +400,7 @@ function turntable(t: number, kit: OpeningKit, run: OpeningRun) {
 // 끝 구도: '2026 · YASIRO'(트로피 회전 0에서 방위 −36°~+22°, 가운데 A4_MID)의 가운데가 화면 가운데에, 문구가 화면에 딱 맞게.
 // 카메라는 1차 A처럼 비스듬한 근접이되 A보다 문구 가운데 정면 쪽·조금 뒤(지평선 쪽 'IRO'가 눌리지 않게).
 // 빛: 스치는 빛 경계가 아주 느리게 문구를 왼쪽에서 오른쪽으로 지나가고, 바탕은 A3보다 낮다(첫 프레임에도 글자 형태는 읽힌다)
-export const A4_LEN = 4.6;
+const A4_LEN = 4.6;
 /** 문구 '2026 · YASIRO' 가운데 방위(회전 0) */
 let A4_MID = -9;
 /** 처음 회전(도): 문구가 오른쪽으로 치우친 자리에서 시작해 0에서 멈춘다 */
@@ -416,7 +419,7 @@ export function setA4(o: { fovD?: number; fovM?: number; endD?: number; endM?: n
   A4_END_M = o.endM ?? A4_END_M;
   a4Path = null;
 }
-function a4Shot(portrait: boolean): { pos: V; look: V; fov: number } {
+function a4Base(portrait: boolean): { pos: V; look: V; fov: number } {
   if (portrait) return { pos: around(A4_MID - 3, 4.6, 1.76), look: onBand(A4_MID, 0), fov: A4_FOV_M };
   return { pos: around(A4_MID - 6, 2.7, 1.74), look: onBand(A4_MID, 0.012), fov: A4_FOV_D };
 }
@@ -429,7 +432,69 @@ function a4Turned(t: number) {
   const u = tt - (T - r);
   return A4_SPEED * (T - r) + A4_SPEED * (u / 2 + (r / (2 * Math.PI)) * Math.sin((Math.PI * u) / r));
 }
-let a4Path: { kit: OpeningKit; portrait: boolean; path: HermitePath; shot: ReturnType<typeof a4Shot> } | null = null;
+/** 구도를 맞춘 실험 화면 비율(데스크톱 1568×764, 세로 390×844). 다른 비율은 가로 화각을 이 값으로 지킨다 */
+const REF_ASPECT_D = 1568 / 764;
+const REF_ASPECT_M = 390 / 844;
+/** 기준 비율의 세로 화각 vfov와 같은 가로 화각이 되는 aspect 비율의 세로 화각(도) */
+function sameHFov(vfov: number, refAspect: number, aspect: number): number {
+  const t = Math.tan(THREE.MathUtils.degToRad(vfov / 2)) * refAspect;
+  return THREE.MathUtils.radToDeg(2 * Math.atan(t / aspect));
+}
+/** 띠 반지름(R_TOP) */
+const BAND_R = 1.199;
+
+/** A4 카메라를 실제 화면 비율에 맞춘다. 끝 구도(트로피 회전 = 끝 값)에서 '2'의 왼쪽 끝과 'YASIRO'의 'O' 오른쪽 끝이
+ *  같은 여백으로 화면 양쪽에 오고, 화면 오른쪽 끝이 'O'와 'G' 사이 틈 가운데에 오게 화각과 좌우 시선(고정)을 푼다.
+ *  카메라 자리·높이·바라보는 높이는 승인된 A4 그대로. 띠를 아직 안 만들었으면(글자 자리를 모르면) 가로 화각만 지킨다 */
+function a4Shot(kit: OpeningKit, portrait: boolean, aspect: number): { pos: V; look: V; fov: number } {
+  const b = a4Base(portrait);
+  const sp = phraseGlyphSpans(kit);
+  const refFov = sameHFov(b.fov, portrait ? REF_ASPECT_M : REF_ASPECT_D, aspect);
+  if (!sp || sp.length < 12) return { ...b, fov: refFov };
+  const th = portrait ? A4_END_M : A4_END_D;
+  const pt = (az: number) => new THREE.Vector3(...around(az + th, BAND_R, BAND_Y));
+  const P2 = pt(sp[0][0]);
+  const PO = pt(sp[10][1]);
+  const PG = pt(sp[11][0]);
+  const pos = new THREE.Vector3(...b.pos);
+  const look0 = new THREE.Vector3(...b.look);
+  const cam = new THREE.PerspectiveCamera(refFov, aspect, 0.05, 100);
+  cam.position.copy(pos);
+  const ndcX = (p: THREE.Vector3) => p.clone().project(cam).x;
+  let yaw = 0;
+  let fov = refFov;
+  const aim = (y: number) => {
+    const d = look0.clone().sub(pos).applyAxisAngle(new THREE.Vector3(0, 1, 0), y);
+    cam.lookAt(pos.clone().add(d));
+    cam.updateMatrixWorld();
+  };
+  for (let it = 0; it < 7; it++) {
+    // 좌우: '2' 왼쪽과 'O' 오른쪽이 화면 가운데에 대칭이 되게(이분법)
+    let lo = THREE.MathUtils.degToRad(-15);
+    let hi = THREE.MathUtils.degToRad(15);
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      aim(mid);
+      // yaw가 늘면(왼쪽으로 돌면) 점들의 NDC x가 커진다
+      if (ndcX(P2) + ndcX(PO) > 0) hi = mid;
+      else lo = mid;
+    }
+    yaw = (lo + hi) / 2;
+    aim(yaw);
+    if (it === 6) break;
+    // 화각: 'O'와 'G' 사이 가운데가 화면 오른쪽 끝(NDC 1)에
+    const edge = (ndcX(PO) + ndcX(PG)) / 2;
+    const t = Math.tan(THREE.MathUtils.degToRad(fov / 2)) * edge;
+    fov = THREE.MathUtils.radToDeg(2 * Math.atan(t));
+  }
+  aim(yaw);
+  const d = look0.clone().sub(pos).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const look = pos.clone().add(d);
+  return { pos: b.pos, look: [look.x, look.y, look.z], fov };
+}
+let a4Path: { kit: OpeningKit; portrait: boolean; aspect: number; ready: boolean; path: HermitePath; shot: ReturnType<typeof a4Shot> } | null = null;
 export function setA4Mid(deg: number) {
   A4_MID = deg;
   a4Path = null;
@@ -441,10 +506,12 @@ function turntable4(t: number, kit: OpeningKit, run: OpeningRun) {
   kit.dofOnCompact = false;
   kit.exposure = 1;
   const portrait = kit.portrait;
-  if (a4Path?.kit !== kit || a4Path.portrait !== portrait) {
-    const s0 = a4Shot(portrait);
+  const aspect = kit.ctx.camera.aspect;
+  const ready = phraseGlyphSpans(kit) !== null;
+  if (a4Path?.kit !== kit || a4Path.portrait !== portrait || Math.abs(a4Path.aspect - aspect) > 1e-4 || a4Path.ready !== ready) {
+    const s0 = a4Shot(kit, portrait, aspect);
     const f = new THREE.Vector3(...s0.pos).distanceTo(new THREE.Vector3(...s0.look));
-    a4Path = { kit, portrait, path: pathOf(s0.pos, s0.look, s0.fov, f, portrait ? 0 : 0.0012), shot: s0 };
+    a4Path = { kit, portrait, aspect, ready, path: pathOf(s0.pos, s0.look, s0.fov, f, portrait ? 0 : 0.0012), shot: s0 };
   }
   const sh = a4Path.shot;
   const path = a4Path.path;
@@ -491,7 +558,7 @@ function wideBase(portrait: boolean): WideShot {
 }
 /** A4 끝 시선의 수평 방향에 맞춰 와이드를 트로피 축 둘레로 돌리는 각(rad) */
 function wideYaw(portrait: boolean): number {
-  const s = a4Shot(portrait);
+  const s = a4Base(portrait);
   const dx = s.look[0] - s.pos[0];
   const dz = s.look[2] - s.pos[2];
   const l = Math.hypot(dx, dz);
@@ -499,14 +566,15 @@ function wideYaw(portrait: boolean): number {
   return Math.atan2(-dx / l, -dz / l);
 }
 const rotY = (v: V, a: number): V => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)];
-function wideRot(portrait: boolean): WideShot {
+/** aspect: 실제 화면 비율. 가로 화각을 구도를 맞춘 실험 화면 값으로 지킨다(양 끝 판이 화면 밖으로 나가지 않게) */
+function wideRot(portrait: boolean, aspect: number): WideShot {
   const w = wideBase(portrait);
   const a = wideYaw(portrait);
-  return { pos: rotY(w.pos, a), look: rotY(w.look, a), fov: w.fov };
+  return { pos: rotY(w.pos, a), look: rotY(w.look, a), fov: sameHFov(w.fov, portrait ? REF_ASPECT_M : REF_ASPECT_D, aspect) };
 }
 /** T2b 와이드 카메라(고정). 앱 오프닝의 이음 카메라(카드 자리 역투영)와 같다 */
-export function wideCamera(portrait: boolean): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
-  const w = wideRot(portrait);
+export function wideCamera(portrait: boolean, aspect: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+  const w = wideRot(portrait, aspect);
   return { pos: new THREE.Vector3(...w.pos), look: new THREE.Vector3(...w.look), fov: w.fov };
 }
 
@@ -576,12 +644,13 @@ const lerpAng = (a: number, b: number, k: number) => {
   return a + d * k;
 };
 
-let movePath: { kit: OpeningKit; v: MoveVariant; portrait: boolean; path: FnPath } | null = null;
+let movePath: { kit: OpeningKit; v: MoveVariant; portrait: boolean; aspect: number; path: FnPath } | null = null;
 function getMovePath(kit: OpeningKit, v: MoveVariant): FnPath {
   const portrait = kit.portrait;
-  if (movePath?.kit === kit && movePath.v === v && movePath.portrait === portrait) return movePath.path;
-  const c = a4Shot(portrait);
-  const w = wideRot(portrait);
+  const aspect = kit.ctx.camera.aspect;
+  if (movePath?.kit === kit && movePath.v === v && movePath.portrait === portrait && Math.abs(movePath.aspect - aspect) < 1e-4) return movePath.path;
+  const c = a4Shot(kit, portrait, aspect);
+  const w = wideRot(portrait, aspect);
   const P0 = new THREE.Vector3(...c.pos);
   const L0 = new THREE.Vector3(...c.look);
   const P1 = new THREE.Vector3(...w.pos);
@@ -623,7 +692,7 @@ function getMovePath(kit: OpeningKit, v: MoveVariant): FnPath {
     return { pos, look, fov, focus: pos.distanceTo(look), aperture: lerp(ap0, 0, s) };
   };
   const path = new FnPath(fn);
-  movePath = { kit, v, portrait, path };
+  movePath = { kit, v, portrait, aspect, path };
   return path;
 }
 
@@ -635,10 +704,16 @@ function moveLook(kit: OpeningKit, q: number, t: number, wave0: number, rise = 1
   kit.exposure = 1;
   g.lights = lerp(0.015, 0.8, q) * rise;
   g.halo = 0.45 * q * rise;
+  // 빛을 받지 않는 것들(대기 먼지·안개, 단 금선)도 떠오름을 따른다(검정 뒤 첫 프레임에 먼저 보였다)
+  g.dust *= rise;
+  g.haze *= rise;
+  // 트로피·판 금 테의 반사 환경(빛 세기와 따로 논다)
+  kit.envLevel = rise;
   kit.stairEdge = 0.5 * q * rise;
   kit.backdrop.level = lerp(1.1, 0.25, q) * (q > 0.999 ? rise : 1);
-  kit.floorReflect = 0.2 * q;
-  kit.daisEnv = 1 - 0.97 * (1 - q);
+  // 바닥 반사·단 반사 환경도 떠오름(rise)을 따른다(검정 → 떠오름 첫 프레임에 바닥만 먼저 켜져 밝기가 한 계단 올랐다)
+  kit.floorReflect = 0.2 * q * rise;
+  kit.daisEnv = (1 - 0.97 * (1 - q)) * rise;
   floorDim(kit, lerp(1, 0.2, q));
   // 근접 빛(A4 끝 값)은 같은 진행으로 물러난다
   const portrait = kit.portrait;
@@ -658,6 +733,7 @@ function moveLook(kit: OpeningKit, q: number, t: number, wave0: number, rise = 1
   kit.ctx.trophy.rotation.y = THREE.MathUtils.degToRad(portrait ? A4_END_M : A4_END_D);
   const a = getAud(kit);
   a.tiers.visible = q > 0.001;
+  a.edge.color.copy(a.edgeColor).multiplyScalar(rise);
   const slots = audRotated(kit);
   const f = kit.posters;
   if (!f) return;
@@ -707,4 +783,19 @@ export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: Openin
   const qL = sm(0.05, 0.9, s);
   moveLook(kit, qL, t, PULL0 + 1.2);
   kit.camera.path = path;
+}
+
+/** 검사용: 지금 카메라로 본 문구 글자 끝의 화면 좌표(NDC). 트로피 회전 포함. '·'은 앞 벌 끝 점, 'G'는 YASIRO 다음 글자 */
+export function a4Edges(kit: OpeningKit) {
+  const sp = phraseGlyphSpans(kit);
+  if (!sp) return null;
+  const cam = kit.ctx.camera;
+  cam.updateMatrixWorld();
+  const th = THREE.MathUtils.radToDeg(kit.ctx.trophy.rotation.y);
+  const ndc = (az: number) => new THREE.Vector3(...around(az + th, 1.199, BAND_Y)).project(cam);
+  const p = (az: number) => {
+    const v = ndc(az);
+    return [Math.round(v.x * 1000) / 1000, Math.round(v.y * 1000) / 1000];
+  };
+  return { dotPrevRight: p(sp[sp.length - 1][1] - 360 / Math.round((2 * Math.PI * 1.199) / 2.4)), twoLeft: p(sp[0][0]), oRight: p(sp[10][1]), gLeft: p(sp[11][0]), fov: cam.fov, aspect: cam.aspect };
 }

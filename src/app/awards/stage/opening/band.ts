@@ -26,6 +26,8 @@ export interface ReliefBand {
   readonly tileAngle: number;
   /** 문구 안 글자 중심들의 각 오프셋(rad, 문구 시작 기준). 안무가 글자 순서로 빛을 보낼 때 쓴다 */
   readonly glyphAngles: number[];
+  /** 글자마다 [왼쪽, 오른쪽] 끝 각(rad, 문구 시작 기준, 빈칸 제외). 구도 맞춤에 쓴다 */
+  readonly glyphSpans: [number, number][];
   dispose(): void;
 }
 
@@ -61,7 +63,7 @@ function latheProfile(): THREE.Vector2[] {
 }
 
 /** R = 글자 높이(경사 포함), G = 주조 알갱이. 가로 = 문구 한 벌(필드 높이 비율에 맞춘 px), 세로 = 필드 높이 */
-function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanvasElement; glyphs: number[] } {
+function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanvasElement; glyphs: number[]; spans: [number, number][] } {
   const H = compact ? 384 : 768;
   const W = Math.round((H * tileMeters) / FIELD_H / 2) * 2; // 텍셀이 정사각에 가깝게
   const c = document.createElement('canvas');
@@ -90,8 +92,12 @@ function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanva
     x += w + gap;
   }
   const glyphs: number[] = [];
+  const spans: [number, number][] = [];
   chars.forEach((ch, i) => {
-    if (ch.trim()) glyphs.push((xs[i] + widths[i] / 2) / W);
+    if (ch.trim()) {
+      glyphs.push((xs[i] + widths[i] / 2) / W);
+      spans.push([xs[i] / W, (xs[i] + widths[i]) / W]);
+    }
   });
   const draw = (blur: number, v: number) => {
     g.filter = blur > 0 ? `blur(${blur}px)` : 'none';
@@ -135,7 +141,7 @@ function heightCanvas(compact: boolean, tileMeters: number): { canvas: HTMLCanva
   }
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
-  return { canvas: c, glyphs };
+  return { canvas: c, glyphs, spans };
 }
 
 const VERT_HEAD = /* glsl */ `
@@ -315,7 +321,7 @@ export async function createReliefBand(compact: boolean): Promise<ReliefBand> {
   // 문구 한 벌 길이 ≈ 2.4m(글자 높이 0.107m) → 반복 수는 정수로
   const reps = Math.max(2, Math.round(circ / 2.4));
   const tileM = circ / reps;
-  const { canvas, glyphs } = heightCanvas(compact, tileM);
+  const { canvas, glyphs, spans } = heightCanvas(compact, tileM);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -361,6 +367,7 @@ export async function createReliefBand(compact: boolean): Promise<ReliefBand> {
     mesh,
     tileAngle,
     glyphAngles: glyphs.map((u) => u * tileAngle),
+    glyphSpans: spans.map(([a, b]) => [a * tileAngle, b * tileAngle] as [number, number]),
     setPhraseStart(phi) {
       // u = φ/2π·reps + off, 문구 시작(u 정수)이 φ에 오게
       const off = -(phi / (2 * Math.PI)) * reps;

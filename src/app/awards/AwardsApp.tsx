@@ -77,8 +77,10 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
   // 대결 화면은 그 위에 숨은 채 얹혔다가 handoffAt에 나타난다. 입장 화면은 그 뒤에 내린다
   const openingApi = useRef<OpeningApi | null>(null);
   const openingWaiters = useRef<(() => void)[]>([]);
+  const [openingCut, setOpeningCut] = useState(false);
   const onOpening = (api: OpeningApi | null) => {
     openingApi.current = api;
+    setOpeningCut(api?.cut ?? false);
     // 녹화·확인용 표시(오프닝 준비됨)
     document.documentElement.toggleAttribute('data-awards-opening', api !== null);
     if (api) for (const w of openingWaiters.current.splice(0)) w();
@@ -206,6 +208,7 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
             drawError={draw.kind === 'failed' ? drawFailureMessage(draw.reason) : null}
             onStart={start}
             opening={opening}
+            openingCut={openingCut}
             onOpening={onOpening}
           />
         )}
