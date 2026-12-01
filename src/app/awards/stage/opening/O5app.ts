@@ -194,8 +194,9 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT, handoffAt: HANDOFF } = T;
-  const MOMENT0 = CARDS_AT + 0.5;
-  const MATCH0 = HANDOFF - 0.3;
+  // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
+  const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
+  const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
   return {
     proto,
     phase: (t) => (!proto || t < MOMENT0 ? '' : t < MATCH0 ? 'moment' : 'match'),
@@ -246,7 +247,7 @@ export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
       const f = kit.posters;
       if (!f || t < CARDS_AT) return;
       if (proto) {
-        protoPose(proto, t < MATCH0 ? 'moment' : 'match', sm(CARDS_AT, MOMENT0, t), kit, run);
+        protoMotion(proto, t - CARDS_AT, t - HANDOFF, kit, run);
         return;
       }
       // 배경 가라앉히기: 두 판이 다가오는 동안 92편·무대 조명을 낮춘다
@@ -330,19 +331,23 @@ export function makeO5App(proto: MatchProto | null = null): O5AppOpening {
   };
 }
 
-/** 정지 시안 무대 상태(움직임·타이밍은 아직 설계하지 않음: 순간과 대결 두 정지 상태만). k = 와이드에서 순간으로 넘어가는 정도 */
-function protoPose(proto: MatchProto, phase: 'moment' | 'match', k: number, kit: OpeningKit, run: OpeningRun) {
+/** 시안 움직임(거친 1차, 12-01 "영상으로 보여 주자"). c = 두 판 시작(CARDS_AT)부터, b = 이음(HANDOFF)부터 초. 이음까지 약 3.55초.
+ *  A: 하우스 다운 → 객석 첫 후보 스폿(0.5–1.85) → 둘째 후보 스폿(1.85–3.2) → 암전(2.9–3.4) → 이음에서 대결(거의 검정)이 떠오름(0.8초)
+ *  B: 하우스 다운 → 카드 자리에서 두 판이 차례로 빛을 받음(0.9–1.7, 1.4–2.2) → 이음에서 DOM 카드가 그 자리를 덮음, 무대는 살아 있음
+ *  C: 하우스 다운 → 부문 자막(DOM, 0.6–2.6) → 무대가 어둠에 덮임(DOM, 2.6–3.3) → 이음에서 방송 그래픽 한 판 */
+function protoMotion(proto: MatchProto, c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   const f = kit.posters!;
   const g = kit.ctx.gains;
   const pair = run.pair;
   const cards = run.cards;
   const wall = audRotated(kit);
+  const k = sm(0, proto === 'B' ? 0.7 : 0.6, c);
   // 공통: 2D처럼 읽히는 선(트로피 뒤 원호 링·계단 금선)은 끈다
   g.halo *= 1 - k;
   kit.stairEdge *= 1 - k;
-  const house = (lit: number, sat: number) => {
-    for (let i = 0; i < f.count; i++) f.lit[i] *= lerp(1, lit, k);
-    f.uniforms.sat.value = lerp(f.uniforms.sat.value, sat, k);
+  const house = (lit: number, sat: number, kk = k) => {
+    for (let i = 0; i < f.count; i++) f.lit[i] *= lerp(1, lit, kk);
+    f.uniforms.sat.value = lerp(f.uniforms.sat.value, sat, kk);
   };
   const rk = kit.burst;
   rk.color.set(0xffd2a0);
@@ -355,73 +360,70 @@ function protoPose(proto: MatchProto, phase: 'moment' | 'match', k: number, kit:
     rk.target.position.copy(target);
     rk.target.updateMatrixWorld();
     rk.angle = angle;
-    rk.intensity = intensity * k;
+    rk.intensity = intensity;
   };
   const hidePair = () => {
     if (!pair) return;
     for (const pi of pair) f.slots[pi].s = 0;
   };
-  const toCards = (lit: number) => {
+  const atCard = (j: number, lit: number) => {
     if (!pair || !cards) return;
-    pair.forEach((pi, j) => {
-      const sl = f.slots[pi];
-      sl.p.copy(cards[j].p);
-      sl.q.copy(cards[j].q);
-      sl.s = cards[j].s;
-      f.flat[pi] = 1;
-      f.pop[pi] = 1;
-      f.lit[pi] = lit;
-      if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
-    });
+    const pi = pair[j];
+    const sl = f.slots[pi];
+    sl.p.copy(cards[j].p);
+    sl.q.copy(cards[j].q);
+    // 빛을 받기 전에는 판을 두지 않는다(검은 판이 밝은 객석 위에 툭 생겼다)
+    sl.s = lit > 0 ? cards[j].s : 0;
+    f.flat[pi] = 1;
+    f.pop[pi] = 1;
+    f.lit[pi] = lit;
+    if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
   if (proto === 'A') {
-    if (phase === 'moment') {
-      // 하우스 다운 + 객석 제자리 판 하나(첫 후보)에 위에서 좁은 스폿
+    if (b < 0) {
       house(0.06, 0.3);
       g.lights *= lerp(1, 0.35, k);
       if (pair) {
-        const pi = pair[0];
-        f.lit[pi] = lerp(f.lit[pi], 1.4, k);
-        f.pop[pi] = k;
-        const sl = f.slots[pi];
-        const toCam = new THREE.Vector3(0, 0, 1).applyQuaternion(sl.q);
-        sl.p.copy(wall[pi].p).addScaledVector(toCam, 0.05 * k);
-        spotOn(wall[pi].p.clone(), 5.5, 0.09, 260);
+        // 한 번에 한 후보: 빛은 하나(kit.burst)라 둘째로 옮겨 간다
+        const j = c < 1.85 ? 0 : 1;
+        const on = j === 0 ? sm(0.5, 0.9, c) * (1 - sm(1.6, 1.85, c)) : sm(1.85, 2.25, c) * (1 - sm(2.9, 3.2, c));
+        pair.forEach((pi, jj) => {
+          const w = jj === 0 ? sm(0.5, 0.9, c) : sm(1.85, 2.25, c);
+          f.lit[pi] = lerp(f.lit[pi], 1.4, w);
+          f.pop[pi] = w;
+          const sl = f.slots[pi];
+          const toCam = new THREE.Vector3(0, 0, 1).applyQuaternion(sl.q);
+          sl.p.copy(wall[pi].p).addScaledVector(toCam, 0.05 * w);
+        });
+        spotOn(wall[pair[j]].p.clone(), 5.5, 0.09, 260 * on);
       }
+      darken(kit, 1 - sm(2.9, 3.4, c));
       return;
     }
-    // 대결: 객석 0.04, 트로피는 림만 남은 먼 실루엣, 카드 자리 아래 바닥에 약한 빛 웅덩이
-    house(0.04, 0.3);
+    // 대결: 객석 0.04, 트로피는 림만 남은 먼 실루엣, 카드 자리 아래 바닥에 약한 빛 웅덩이. 검정에서 0.8초에 떠오름
+    house(0.04, 0.3, 1);
     g.lights *= 0.1;
-    // 반사 환경도 낮춰 트로피가 금빛 기둥이 아니라 먼 실루엣(테두리만)으로
     kit.envLevel = 0.12;
     kit.backdrop.level *= 0.2;
     kit.floorReflect *= 0.3;
     hidePair();
     const wc = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
     spotOn(new THREE.Vector3(wc.x * 0.3, 0.05, wc.z * 0.3), 6, 0.5, 30);
+    darken(kit, sm(0, 0.8, b));
     return;
   }
   if (proto === 'B') {
     house(0.07, 0.3);
     g.lights *= lerp(1, 0.45, k);
-    if (phase === 'moment') {
-      // 두 판이 카드 자리(카메라 3m)에서 빛으로 드러남(움직임 없음)
-      toCards(0.8 * k);
-      return;
-    }
-    hidePair();
+    // DOM 카드가 덮은 뒤(0.4초) 무대 판을 거둔다
+    if (b >= 0.4) return hidePair();
+    atCard(0, 0.8 * sm(0.9, 1.7, c));
+    atCard(1, 0.8 * sm(1.4, 2.2, c));
     return;
   }
-  // C
-  if (phase === 'moment') {
-    // 객석 0.15·채도 0.25(따뜻한 단색), 트로피 그대로. 자막은 DOM(MatchScreen)
-    house(0.15, 0.25);
-    return;
-  }
-  // 대결: 무대는 숨김(DOM이 덮음, awards.module.css). 무대 상태는 순간과 같게 둔다
+  // C: 객석 0.15·채도 0.25(따뜻한 단색), 트로피 그대로. 자막·덮개는 DOM(MatchScreen, awards.module.css)
   house(0.15, 0.25);
-  hidePair();
+  if (b >= 0) hidePair();
 }
 
 /** 와이드 카메라(고정)와 같은 투영 카메라(화면 좌표 길 계산용) */

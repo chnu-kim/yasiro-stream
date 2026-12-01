@@ -2858,3 +2858,44 @@
     font-size: 26px;
   }
 }
+
+/* ─── 시안 움직임(거친 1차, 12-01): 자막·덮개·카드 등장 시간. 무대 쪽은 O5app protoMotion ─── */
+:global(:root[data-match-proto='C']) .protoSub {
+  transition: opacity 0.5s ease;
+}
+
+/* 무대가 한 프레임에 사라지지 않게 덮개와 같은 시간으로 */
+:global(:root[data-match-proto='C']) .ceremony {
+  transition: opacity 0.7s ease;
+}
+
+:global(:root[data-match-proto='C'][data-opening-phase='match']) .match::before {
+  animation: openingArrive 0.7s ease both;
+}
+
+/* A: 검정에서 카드가 천천히(0.9초), 글자는 그 뒤 */
+:global(:root[data-match-proto='A']) .match[data-arrive] .versus {
+  animation: openingArrive 0.9s ease both;
+}
+
+/* C: 덮인 어둠 위에 카드 0.6초 */
+:global(:root[data-match-proto='C']) .match[data-arrive] .versus {
+  animation: openingArrive 0.6s ease both;
+}
+
+:global(:root[data-match-proto]) .match[data-intro]:not([data-entering]) .protoTitle {
+  animation: openingArrive 0.6s ease 0.5s both;
+}
+
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .protoTitle {
+  animation-delay: 0.8s;
+}
+
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .cardName {
+  animation-delay: 0.95s;
+}
+
+:global(:root[data-match-proto='C']) .match[data-intro]:not([data-entering]) .protoVs {
+  animation: openingArrive 0.5s ease 0.6s both;
+}
