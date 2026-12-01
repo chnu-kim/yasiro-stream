@@ -25,10 +25,8 @@ const noopSubscribe = () => () => {};
 /** 심사 시작 연출(카메라가 고리 안으로 → 암전) 길이. 대진 요청과 함께 기다린다. 동작 줄이기면 0 */
 const LAUNCH_MS = 1500;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-/** 오프닝(시작하기 → 첫 판, stage/opening/O5): 키트가 아직 준비 중이면 이만큼 기다리고, 그래도 안 되면 지금 출발로 */
+/** 오프닝(시작하기 → 첫 판, stage/opening/O5app): 키트가 아직 준비 중이면 이만큼 기다리고, 그래도 안 되면 지금 출발로 */
 const OPENING_WAIT_MS = 4000;
-/** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 카메라가 느리게 미끄러지는 매크로 구간이라 마운트 멈춤이 덜 보인다 */
-const MOUNT_AT = 3.0;
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
 // 그리고, AwardsGame은 첫 렌더에서 localStorage를 읽어 바로 이어 할 화면으로 시작한다(설정 화면이 깜빡이지 않게).
@@ -127,8 +125,8 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     }
     const first = currentMatch(outcome.run);
     if (first) op.setPair([first.a, first.b]);
-    // 대결 화면은 매크로 미끄러짐 중에 숨긴 채 얹는다
-    const untilMount = (MOUNT_AT - op.time()) * 1000;
+    // 대결 화면은 오프닝이 정한 시각(T2b 검정)에 숨긴 채 얹는다
+    const untilMount = (op.mountAt - op.time()) * 1000;
     if (untilMount > 0) await wait(untilMount);
     drawing.current = false;
     setDraw({ kind: 'idle' });

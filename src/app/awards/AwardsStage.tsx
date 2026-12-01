@@ -8,7 +8,7 @@ import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
 import type { Stage, StageContext, StageIntro } from './stage/createStage';
 import type { OpeningKit } from './stage/opening';
-import type { OpeningRun } from './stage/opening/O5';
+import type { OpeningRun } from './stage/opening/O5app';
 import styles from './awards.module.css';
 
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
@@ -31,6 +31,8 @@ export interface OpeningApi {
   time(): number;
   handoffAt: number;
   pickableAt: number;
+  /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 검은 동안이라 마운트 멈춤이 보이지 않는다 */
+  mountAt: number;
   /** 대진 실패: 입장 대기 장면으로 */
   abort(): void;
 }
@@ -105,21 +107,23 @@ export default function AwardsStage({
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
-    Promise.all([import('./stage/createStage'), withOpening ? Promise.all([import('./stage/opening'), import('./stage/opening/O5')]) : null])
+    Promise.all([import('./stage/createStage'), withOpening ? Promise.all([import('./stage/opening'), import('./stage/opening/O5app')]) : null])
       .then(([{ createStage }, op]) => {
         if (disposed) return;
         const extend = op
           ? (ctx: StageContext) => {
-              const [kitMod, o4] = op;
+              const [kitMod, mod] = op;
+              // 들어가기 안(E1 어둠 / E2 하드 컷): 기본은 DEFAULT_ENTRY, 확인용으로 ?entry=
+              const o4 = { mod, O: mod.makeO5App(mod.entryFromSearch(location.search)) };
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
               // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
-              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O5.placement(portrait), statues: [], debris: 0 });
+              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O.placement(portrait), statues: [], debris: 0 });
               // 입장 동안: 입장 장면 그대로(석상·판은 늦게 읽혀도 매 프레임 숨긴다)
-              k.choreograph = (_t, kk) => o4.O5.idle(kk);
-              void k.ready.then(() => o4.O5.prepare(k)).then(() => {
+              k.choreograph = (_t, kk) => o4.O.idle(kk);
+              void k.ready.then(() => o4.O.prepare(k)).then(() => {
                 if (disposed) return;
-                o4.O5.setup(k);
+                o4.O.setup(k);
                 // 개발 확인용(셰이더 수·시계)
                 if (process.env.NODE_ENV !== 'production') (window as unknown as { __awardsKit?: OpeningKit }).__awardsKit = k;
                 warm(k, o4, () => {
@@ -188,7 +192,7 @@ export default function AwardsStage({
   return <canvas ref={canvasRef} className={styles.stageCanvas} aria-hidden="true" />;
 }
 
-type O4 = typeof import('./stage/opening/O5');
+type O4 = { mod: typeof import('./stage/opening/O5app'); O: import('./stage/opening/O5app').O5AppOpening };
 
 /** 오프닝 셰이더 미리 만들기: 매크로(심도)·석상·92편·카드 이음 장면을 한 번씩 그린 뒤 같은 프레임 안에서 원래 장면을 다시 그린다
  *  (마지막 그림만 화면에 나가므로 보이지 않는다). 첫 매크로 프레임에서 심도 패스 셰이더를 만들며 멈추던 것을 막는다 */
@@ -202,8 +206,8 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
     const run: OpeningRun = { pair: [0, 1], cards: null };
     try {
       k.manual = true;
-      k.choreograph = (tt, kk) => o4.O5.choreograph(tt, kk, run);
-      for (const t of o4.O5.warmTimes) {
+      k.choreograph = (tt, kk) => o4.O.choreograph(tt, kk, run);
+      for (const t of o4.O.warmTimes) {
         k.time = t;
         k.update(0, 1 / 60);
         k.ctx.renderNow();
@@ -226,7 +230,7 @@ function warm(k: OpeningKit, o4: O4, done: () => void) {
 }
 
 function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): OpeningApi {
-  const O = o4.O5;
+  const O = o4.O;
   const run: OpeningRun = { pair: null, cards: null };
   let eff = 0;
   let running = false;
@@ -236,8 +240,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
   return {
     handoffAt: O.handoffAt,
     pickableAt: O.pickableAt,
+    mountAt: O.mountAt,
     begin() {
-      o4.beginO5(k);
+      o4.mod.beginO5App(k);
       run.pair = null;
       run.cards = null;
       shift = 0;
@@ -265,7 +270,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
       if (rects.length < 2) return;
       const cam = O.handoffCamera(k);
       const view = { w: window.innerWidth, h: window.innerHeight };
-      run.cards = [o4.cardSlot(rects[0], view, cam), o4.cardSlot(rects[1], view, cam)];
+      run.cards = [o4.mod.cardSlot(rects[0], view, cam), o4.mod.cardSlot(rects[1], view, cam)];
     },
     time: () => (running ? eff : 0),
     abort() {

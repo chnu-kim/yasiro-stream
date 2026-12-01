@@ -30,7 +30,7 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
     let dispose = () => {};
     let cancelled = false;
     void (async () => {
-      const [{ createStage }, kitMod, demo, op, THREE, o5, o5cam, o5wide] = await Promise.all([
+      const [{ createStage }, kitMod, demo, op, THREE, o5, o5cam, o5wide, o5app] = await Promise.all([
         import('../stage/createStage'),
         import('../stage/opening'),
         import('./demo'),
@@ -39,10 +39,13 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
         import('../stage/opening/O5'),
         import('../stage/opening/O5cam'),
         import('../stage/opening/O5wide'),
+        import('../stage/opening/O5app'),
       ]);
       if (cancelled) return;
       const isO5 = qs.get('opening') === 'O5';
-      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : isO5 ? o5.O5 : null;
+      // ?opening=O5&cam=E1|E2: 실제 앱 안무(O5app, 들어가기 안 E1·E2). 입장 장면은 실험 페이지 무대 그대로
+      const appEntry = isO5 && (qs.get('cam') === 'E1' || qs.get('cam') === 'E2') ? (qs.get('cam') as 'E1' | 'E2') : null;
+      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : appEntry ? o5app.makeO5App(appEntry) : isO5 ? o5.O5 : null;
       const portraitGuess = window.innerWidth / window.innerHeight < 1.1;
       const run: import('../stage/opening/O4-08').OpeningRun = { pair: [0, 1], cards: null };
       let kit: import('../stage/opening').OpeningKit | null = null;
@@ -67,7 +70,8 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
           const camV = isO5 ? (qs.get('cam') as import('../stage/opening/O5cam').CamVariant | null) : null;
           const chor = opening
             ? (t: number, kk: typeof k) => {
-                if (camV && ['P1', 'P2', 'T2b'].includes(camV)) o5wide.moveClip(camV as unknown as import('../stage/opening/O5wide').MoveVariant, t, kk, run);
+                if (appEntry) opening.choreograph(t, kk, run);
+                else if (camV && ['P1', 'P2', 'T2b'].includes(camV)) o5wide.moveClip(camV as unknown as import('../stage/opening/O5wide').MoveVariant, t, kk, run);
                 else if (camV && ['A2', 'T1', 'T2', 'T3', 'A3', 'A4'].includes(camV)) o5wide.wideClip(camV as unknown as import('../stage/opening/O5wide').WideVariant, t, kk, run);
                 else if (camV) o5cam.camClip(camV, t, kk, run);
                 else opening.choreograph(t, kk, run);

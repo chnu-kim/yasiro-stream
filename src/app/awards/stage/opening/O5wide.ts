@@ -214,7 +214,7 @@ function wideLook(kit: OpeningKit, run: OpeningRun, t: number, rise: number, wav
   f.uniforms.keyRange.value = 30;
 }
 
-function hideWide(kit: OpeningKit) {
+export function hideWide(kit: OpeningKit) {
   if (aud?.kit === kit) aud.a.tiers.visible = false;
   floorDim(kit, 1);
 }
@@ -310,7 +310,7 @@ function wideLookPosters(kit: OpeningKit, t: number, wave0: number, vis: number)
 }
 
 /** 띠에 닿는 빛을 k(1 → 0)만큼 남긴다. 0이면 화면이 검다 */
-function darken(kit: OpeningKit, k: number) {
+export function darken(kit: OpeningKit, k: number) {
   kit.burst.intensity *= k;
   kit.macroKeyLevel *= k;
   kit.macroEnvLevel *= k;
@@ -397,7 +397,7 @@ function turntable(t: number, kit: OpeningKit, run: OpeningRun) {
 // 끝 구도: '2026 · YASIRO'(트로피 회전 0에서 방위 −36°~+22°, 가운데 A4_MID)의 가운데가 화면 가운데에, 문구가 화면에 딱 맞게.
 // 카메라는 1차 A처럼 비스듬한 근접이되 A보다 문구 가운데 정면 쪽·조금 뒤(지평선 쪽 'IRO'가 눌리지 않게).
 // 빛: 스치는 빛 경계가 아주 느리게 문구를 왼쪽에서 오른쪽으로 지나가고, 바탕은 A3보다 낮다(첫 프레임에도 글자 형태는 읽힌다)
-const A4_LEN = 4.6;
+export const A4_LEN = 4.6;
 /** 문구 '2026 · YASIRO' 가운데 방위(회전 0) */
 let A4_MID = -9;
 /** 처음 회전(도): 문구가 오른쪽으로 치우친 자리에서 시작해 0에서 멈춘다 */
@@ -504,10 +504,15 @@ function wideRot(portrait: boolean): WideShot {
   const a = wideYaw(portrait);
   return { pos: rotY(w.pos, a), look: rotY(w.look, a), fov: w.fov };
 }
+/** T2b 와이드 카메라(고정). 앱 오프닝의 이음 카메라(카드 자리 역투영)와 같다 */
+export function wideCamera(portrait: boolean): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+  const w = wideRot(portrait);
+  return { pos: new THREE.Vector3(...w.pos), look: new THREE.Vector3(...w.look), fov: w.fov };
+}
 
 /** 객석을 와이드와 같은 각으로 돌린다(트로피 축 둘레). 판 자리도 같이 */
 let audYawRec: { kit: OpeningKit; yaw: number; slots: Slot[] } | null = null;
-function audRotated(kit: OpeningKit): Slot[] {
+export function audRotated(kit: OpeningKit): Slot[] {
   const a = getAud(kit);
   const yaw = wideYaw(kit.portrait);
   if (audYawRec?.kit === kit && audYawRec.yaw === yaw && audYawRec.slots.length === a.slots.length) {
