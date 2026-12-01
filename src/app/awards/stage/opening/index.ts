@@ -163,6 +163,8 @@ export interface OpeningKit extends StageExtension {
   macroEnvLevel: number;
   /** 반사 환경 밝기 배율(기본 1). 어둠에서 떠오를 때 반사도 같이 오르게 */
   envLevel: number;
+  /** 매크로 금 표면 주조 결 세기 배율(기본 1, 실험·조정용) */
+  castLevel: number;
   /** 지금 화면이 세로(가로/세로 < 1.1)인가 */
   readonly portrait: boolean;
   camera: {
@@ -577,10 +579,13 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
           sh.fragmentShader =
             /* glsl */ `uniform float uCast;
 varying vec3 vCastPos;
-float cH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(cH(i + vec3(0,0,1)), cH(i + vec3(1,0,1)), f.x), mix(cH(i + vec3(0,1,1)), cH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// 그레이디언트 잡음(5차 보간). 예전 값 잡음(칸마다 값 하나 + 3차 보간)은 칸 경계가 반사에서 네모 모자이크로 보였다(근접 꿀붕이·기둥, 12-01 A/B)
+vec3 cG(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return -1.0 + 2.0 * fract((p.xxy + p.yxx) * p.zyx); }
+float cD(vec3 i, vec3 f, vec3 o) { return dot(cG(i + o), f - o); }
+float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float n = mix(mix(mix(cD(i, f, vec3(0,0,0)), cD(i, f, vec3(1,0,0)), u.x), mix(cD(i, f, vec3(0,1,0)), cD(i, f, vec3(1,1,0)), u.x), u.y),
+                mix(mix(cD(i, f, vec3(0,0,1)), cD(i, f, vec3(1,0,1)), u.x), mix(cD(i, f, vec3(0,1,1)), cD(i, f, vec3(1,1,1)), u.x), u.y), u.z);
+  return n * 0.5 + 0.5; }
 ` +
             sh.fragmentShader
               .replace(
@@ -626,6 +631,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
     macroKeyLevel: 1,
     macroEnvLevel: 1,
     envLevel: 1,
+    castLevel: 1,
     get portrait() {
       return ctx.camera.aspect < 1.1;
     },
@@ -664,7 +670,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 
           g.m.roughness = g.rough + (0.24 - g.rough) * mk;
           g.m.envMapIntensity = g.envI * (1 + 0.4 * mk);
         }
-      castGrain.value = mk;
+      castGrain.value = mk * kit.castLevel;
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = (0.7 + 0.5 * mk) * kit.macroEnvLevel;

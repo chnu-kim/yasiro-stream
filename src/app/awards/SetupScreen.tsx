@@ -52,7 +52,7 @@ export default function SetupScreen({
   drawError,
   onStart,
   opening,
-  openingCut = false,
+  openingVeil = null,
   onOpening,
 }: {
   division: Division;
@@ -72,8 +72,8 @@ export default function SetupScreen({
   onStart: () => void;
   /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), handoff = 무대가 흐려지며 첫 판으로. 없으면 입장 화면 */
   opening?: 'running' | 'handoff' | null;
-  /** 오프닝이 하드 컷으로 시작한다(위촉장·입장 글자를 페이드 없이 그 프레임에 지운다) */
-  openingCut?: boolean;
+  /** 오프닝 들어가기 검은 막(초): 다 덮이면 위촉장을 닫고, 다 걷히면 막을 닫는다. 불투명도는 무대가 정한다 */
+  openingVeil?: { black: number; end: number } | null;
   /** 오프닝 키트 손잡이(준비되면) */
   onOpening?: (api: OpeningApi | null) => void;
 }) {
@@ -160,6 +160,7 @@ export default function SetupScreen({
   const captionIndex = cues.captions.reduce((acc, at, i) => (at >= 0 && elapsed >= at ? i : acc), -1);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const veilRef = useRef<HTMLDialogElement>(null);
   const openSettings = () => {
     dialogRef.current?.showModal();
     // 처음 초점은 주 행동(시작하기)에. 기본값이면 첫 라디오에 초점 테두리가 생겨 선택된 것처럼 보였다
@@ -183,7 +184,6 @@ export default function SetupScreen({
       data-opening={inOpening || undefined}
       data-handoff={opening === 'handoff' || undefined}
       data-hide-footer={inOpening ? '' : undefined}
-      data-cut={(inOpening && openingCut) || undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
@@ -256,6 +256,9 @@ export default function SetupScreen({
 
       {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
       <div className={styles.curtain} aria-hidden="true" />
+
+      {/* 오프닝 들어가기 검은 막(위촉장 위 top layer). 장식이라 내용 없음 */}
+      <dialog ref={veilRef} className={styles.openingVeil} data-opening-veil="" aria-hidden="true" />
 
       <dialog
         ref={dialogRef}
@@ -356,7 +359,17 @@ export default function SetupScreen({
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                if (onOpening && !openingCut) closeSoftly();
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (onOpening && openingVeil && !reduced) {
+                  // 검은 막이 위촉장째 화면을 덮는다(위촉장 투명도 페이드는 GPU 멈춤을 냈다). 덮인 뒤 위촉장을, 걷힌 뒤 막을 닫는다
+                  const v = veilRef.current;
+                  if (v) {
+                    v.style.opacity = '0';
+                    v.showModal();
+                  }
+                  window.setTimeout(closeSettings, openingVeil.black * 1000);
+                  window.setTimeout(() => veilRef.current?.close(), openingVeil.end * 1000 + 100);
+                } else if (onOpening) closeSoftly();
                 else closeSettings();
                 onStart();
               }}

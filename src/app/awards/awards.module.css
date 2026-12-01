@@ -2516,12 +2516,30 @@
   transition: opacity 0.4s ease;
 }
 
-/* 하드 컷(E2): 무대가 A4로 끊기는 프레임에 입장 화면 글자·조작도 함께 사라진다 */
-.ceremony[data-opening][data-cut] .ceremonyTop,
-.ceremony[data-opening][data-cut] .ceremonyBottom,
-.ceremony[data-opening][data-cut] .stageControl,
-.ceremony[data-opening][data-cut] .preparing {
-  transition: none;
+/* 오프닝 들어가기 검은 막: 위촉장(top layer)까지 덮는 모달. 불투명도는 무대 시계가 매 프레임 정한다(SetupScreen·AwardsStage) */
+.openingVeil {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.openingVeil::backdrop {
+  background: transparent;
+}
+
+/* 오프닝이 시작되면 시작하기 버튼이 비활성이 되는데, 그 반투명(0.45)을 위촉장 안에서 처음 그리며 GPU가 약 0.1초 멈췄다(12-01 계측).
+   검은 막이 덮는 동안이라 바뀐 모습을 보일 까닭이 없어 그대로 둔다 */
+.ceremony[data-opening] .ctaButton:disabled {
+  opacity: 1;
 }
 
 .ceremony[data-handoff] {

@@ -43,9 +43,9 @@ export default function LabClient({ entries }: { entries: readonly AwardEntry[] 
       ]);
       if (cancelled) return;
       const isO5 = qs.get('opening') === 'O5';
-      // ?opening=O5&cam=S1|S2: 실제 앱 안무(O5app, 훑기 안 S1·S2). 0초가 하드 컷 뒤 A4 첫 프레임
-      const appEntry = isO5 && (qs.get('cam') === 'S1' || qs.get('cam') === 'S2') ? (qs.get('cam') as 'S1' | 'S2') : null;
-      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : appEntry ? o5app.makeO5App(appEntry) : isO5 ? o5.O5 : null;
+      // ?opening=O5&cam=app: 실제 앱 안무(O5app). 0초가 시작하기(0–0.45초는 검은 막 뒤라 입장 무대 그대로)
+      const appEntry = isO5 && qs.get('cam') === 'app';
+      const opening = qs.get('opening') === 'O4-08' ? op.O4_08 : appEntry ? o5app.makeO5App() : isO5 ? o5.O5 : null;
       const portraitGuess = window.innerWidth / window.innerHeight < 1.1;
       const run: import('../stage/opening/O4-08').OpeningRun = { pair: [0, 1], cards: null };
       let kit: import('../stage/opening').OpeningKit | null = null;

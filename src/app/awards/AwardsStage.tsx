@@ -31,10 +31,10 @@ export interface OpeningApi {
   time(): number;
   handoffAt: number;
   pickableAt: number;
-  /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 멈춘 정지 프레임이라 마운트 멈춤이 보이지 않는다 */
+  /** 대결 화면을 숨긴 채 얹는 오프닝 시각(초). 화면이 검은 동안이라 마운트 멈춤이 보이지 않는다 */
   mountAt: number;
-  /** 시작하기 순간 무대가 바로 끊기는가(하드 컷). 그러면 입장 화면 글자·위촉장도 같은 프레임에 사라진다 */
-  cut: boolean;
+  /** 들어가기 검은 막(SetupScreen의 data-opening-veil 대화상자): 다 덮인 때(위촉장을 닫는다)·다 걷힌 때(막을 닫는다), 초 */
+  veil: { black: number; end: number };
   /** 대진 실패: 입장 대기 장면으로 */
   abort(): void;
 }
@@ -115,8 +115,7 @@ export default function AwardsStage({
         const extend = op
           ? (ctx: StageContext) => {
               const [kitMod, mod] = op;
-              // 훑기 안(S1 트로피 회전 / S2 카메라 기울이기): 기본은 DEFAULT_SWEEP, 확인용으로 ?sweep=
-              const o4 = { mod, O: mod.makeO5App(mod.sweepFromSearch(location.search)) };
+              const o4 = { mod, O: mod.makeO5App() };
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
               // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
@@ -243,7 +242,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
     handoffAt: O.handoffAt,
     pickableAt: O.pickableAt,
     mountAt: O.mountAt,
-    cut: true,
+    veil: { black: O.times.veilBlack, end: O.times.veilEnd },
     begin() {
       o4.mod.beginO5App(k);
       run.pair = null;
@@ -253,6 +252,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
       k.manual = false;
       k.start(k.ctx.now());
       running = true;
+      // 들어가기 검은 막: 무대 시계로 매 프레임 불투명도를 정한다(캔버스와 같은 프레임에 맞물린다)
+      const veilEl = document.querySelector<HTMLElement>('[data-opening-veil]');
+      let veilLast = -1;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > HOLD) {
           // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
@@ -262,6 +264,11 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[]): Ope
         }
         eff = t - shift;
         O.choreograph(eff, kk, run);
+        if (veilEl && eff <= O.times.veilEnd + 0.1) {
+          const v = Math.round(O.veil(eff) * 1000) / 1000;
+          if (v !== veilLast) veilEl.style.opacity = String(v);
+          veilLast = v;
+        }
       };
     },
     setPair(ids) {
