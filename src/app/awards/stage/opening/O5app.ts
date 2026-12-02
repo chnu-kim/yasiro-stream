@@ -186,13 +186,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
 /** 12-02 밤(사용자 자는 동안) 조사 반영판(work/.../launch/research5-*.md): 11 = 7(두 판 제자리) + 근거, 12 = 8(두 판이 카드 자리로) + 근거.
  *  근거: 객석 구역 시차 소등(S5 §3-2), 두 판 밝기는 내리지 않음(R2 §4-3), 목적지 빛 먼저(R2 §4-2), 카메라 한 번 작게(입장 §2-6, 거리 6.5%·화각 고정),
  *  객석 0.08로 남김(R2 §4-2), 카드·글자 두 박(S5 A표) */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+/** 12-03 사용자 "초기 버전(컷3)이 제일 나았다" → 13 = 컷3 이음(밝은 무대에서 두 판이 한 번에 날아와 앉고, 무대가 걷힌 깨끗한 대결 화면)
+ *  + 그 뒤 고친 것(명판·사진 크롭·bloom 걷기·카드 자리 직선 경로). 비교 근거: launch/cand5/cut5-motion/why-initial.md */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 12 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 13 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1 };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98 };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -202,6 +204,9 @@ const PUSH = [0.1, 2.1] as const;
 const PUSH_K = 0.35;
 /** 8·9: 날아온 판의 끝 밝기(DOM 카드 그레이드와 맞춤) */
 const FLY8_LIT = 0.7;
+/** 13: 와이드 정지 뒤 두 판이 0.6초에 날아와 앉는다(둘째 판 FLY_GAP13 늦게). 무대는 그동안 밝게 두고, 이음에서 걷는다(CSS) */
+const FLY13 = [0.3, 0.9] as const;
+const FLY_GAP13 = 0.08;
 /** 11·12: 카메라 접근(두 판 시작 PUSH11_LEAD초 전부터 이음까지, 트로피 쪽으로 거리의 PUSH11_K) */
 const PUSH11_LEAD = 2.0;
 const PUSH11_K = 0.065;
@@ -232,7 +237,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -292,7 +297,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       moveClip('T2b', Math.min(m, T2B_LEN), kit, run);
       // 이음과 대결 배경(카메라는 와이드 고정, 판만 움직인다)
       const f = kit.posters;
-      if (proto === 'A' && call >= 11 && t >= CARDS_AT - PUSH11_LEAD) {
+      if (proto === 'A' && (call === 11 || call === 12) && t >= CARDS_AT - PUSH11_LEAD) {
         const u = clamp01((t - (CARDS_AT - PUSH11_LEAD)) / (HANDOFF - (CARDS_AT - PUSH11_LEAD)));
         kit.camera.path = pushPath(kit, u * u * u * (u * (u * 6 - 15) + 10), 'near');
       }
@@ -378,7 +383,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
     },
     handoffCamera(kit) {
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
-      if (proto === 'A' && call >= 11) return pushPose(kit, lastRun, 1, 'near');
+      if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
@@ -469,6 +474,42 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && call === 13) {
+    // 컷3 이음: 무대는 밝은 채, 두 판만 객석에서 카드 자리로 날아온다(카메라 와이드 고정). 판 밝기 1.12, bloom은 비행 동안 걷는다
+    if (!pair || !cards) return;
+    const endCam = camOf(wideCamera(kit.portrait, kit.ctx.camera.aspect), kit.ctx.camera.aspect);
+    const keep = pair.map((pi) => f.lit[pi]);
+    const e0 = sm(FLY13[0], FLY13[1], c);
+    kit.bloomThreshold = lerp(1.05, 3, e0);
+    pair.forEach((pi, j) => {
+      const sl = f.slots[pi];
+      if (b >= 0.35) {
+        sl.s = 0;
+        return;
+      }
+      const from = wall[pi];
+      const to = cards[j];
+      const e = sm(FLY13[0] + j * FLY_GAP13, FLY13[1] + j * FLY_GAP13, c);
+      // 화면에서는 곧게, 거리는 선형(카메라에 가까워질수록 빨리 커져 마지막에 크게 다가온다, 컷3과 같은 느낌)
+      const s0 = from.p.clone().project(endCam);
+      const s1 = to.p.clone().project(endCam);
+      const d = lerp(from.p.distanceTo(endCam.position), to.p.distanceTo(endCam.position), e);
+      const dir = new THREE.Vector3(lerp(s0.x, s1.x, e), lerp(s0.y, s1.y, e), 0.5).unproject(endCam).sub(endCam.position).normalize();
+      sl.p.copy(endCam.position).addScaledVector(dir, d);
+      sl.q.slerpQuaternions(from.q, to.q, e);
+      sl.s = lerp(from.s, to.s, e);
+      const kj = sm(0, FLY13[0] + 0.2, c);
+      f.flat[pi] = kj;
+      f.pop[pi] = kj;
+      f.lit[pi] = lerp(keep[j], 1.12, kj);
+      if (run.boxes) coverTo(f, pi, run.boxes[j], e);
+      if (f.aspects[pi] > 1.2) {
+        f.crop[pi * 2] *= lerp(1, 0.75, e);
+        f.crop[pi * 2 + 1] *= lerp(1, 0.75, e);
+      }
+    });
+    return;
+  }
   if (proto === 'A' && call >= 11) {
     // 무대 조명·반사는 1.3초에 대결 상태로. 객석은 구역 시차로(화면 가장자리 → 가운데, 두 판은 끄지 않음)
     // 12: 객석이 다 꺼진 뒤에야 판이 커지면 화면의 가장 밝은 곳(p99)이 207 → 117로 꺼졌다(12-02 A12 13.6초, 밝기 톱니).
