@@ -178,12 +178,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
   const v = new URLSearchParams(search).get('match');
   return v === 'A' || v === 'B' || v === 'C' ? v : null;
 }
-/** A 호명 장면 시안(12-01 choice11 = A): 1 어둠 속 컷(객석 판 근접 고정 컷), 2 판이 빛 속으로 한 걸음, 3 이름 자막. 0 = 11차 그대로 */
-export type MatchCall = 0 | 1 | 2 | 3;
+/** A 호명 장면 시안(12-01 choice11 = A): 1 어둠 속 컷(객석 판 근접 고정 컷), 2 판이 빛 속으로 한 걸음, 3 이름 자막. 0 = 11차 그대로.
+ *  12-02 "다 별로, 호명 자체가 불필요·리듬 어색" → 호명 없이 92편에서 곧장 대결: 4 곧장(0.7초 암전), 5 가라앉혀 숨 고르기(92편만 내려가고 트로피 홀로 → 암전) */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v === 1 || v === 2 || v === 3 ? v : 0;
+  return v >= 1 && v <= 5 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
+/** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
+const NOCALL_HANDOFF: Record<4 | 5, number> = { 4: 0.85, 5: 2.85 };
 /** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간, 'call1'·'call2' A의 첫째·둘째 호명(스폿 켜짐), 'match' 대결 */
 export type ProtoPhase = '' | 'moment' | 'call1' | 'call2' | 'match';
 /** A 호명 시각(두 판 시작부터 초): 스폿 켜짐·꺼짐 */
@@ -204,7 +207,8 @@ export type O5AppOpening = Opening & {
 
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
-  const { cardsAt: CARDS_AT, handoffAt: HANDOFF } = T;
+  const { cardsAt: CARDS_AT } = T;
+  const HANDOFF = proto === 'A' && (call === 4 || call === 5) ? CARDS_AT + NOCALL_HANDOFF[call] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -223,7 +227,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
     veil,
     handoffAt: HANDOFF,
     pickableAt: HANDOFF + PICK_AFTER,
-    restAt: T.restAt,
+    restAt: T.restAt + (HANDOFF - T.handoffAt),
     holdAt: CARDS_AT - 0.1,
     // 대결 화면 마운트와 첫 그리기(래스터·GPU 파이프라인 멈춤 약 0.45초)는 A4 뒤 검정(0.45초) 안에서.
     // 숨은 대결 화면은 투명도 0.002로 그려 두어 이음 순간에 처음 그리며 멈추지 않게 한다(awards.module.css)
@@ -397,6 +401,21 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && (call === 4 || call === 5)) {
+    if (b < 0) {
+      if (call === 4) {
+        // 곧장: 92편 그대로 0.7초에 암전
+        darken(kit, 1 - sm(0, 0.7, c));
+      } else {
+        // 숨 고르기: 92편만 1.2초에 가라앉아 트로피 홀로 남고, 잠시 뒤 암전
+        const k5 = sm(0, 1.2, c);
+        house(0.05, 0.3, k5);
+        g.lights *= lerp(1, 0.7, k5);
+        darken(kit, 1 - sm(2.0, 2.7, c));
+      }
+      return;
+    }
+  }
   if (proto === 'A') {
     if (b < 0) {
       house(0.06, 0.3);
