@@ -180,13 +180,14 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
 }
 /** A 호명 장면 시안(12-01 choice11 = A): 1 어둠 속 컷(객석 판 근접 고정 컷), 2 판이 빛 속으로 한 걸음, 3 이름 자막. 0 = 11차 그대로.
  *  12-02 "다 별로, 호명 자체가 불필요·리듬 어색" → 호명 없이 92편에서 곧장 대결: 4 곧장(0.7초 암전), 5 가라앉혀 숨 고르기(92편만 내려가고 트로피 홀로 → 암전) */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5;
+/** 12-02 choice13 = 4, "앞뒤 장면이 이어지지 않는다" → 암전 없이 잇기: 6 디졸브(무대가 가라앉는 동안 카드가 겹쳐 떠오름), 7 두 판이 남아 이어 줌 */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 5 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 7 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5, number> = { 4: 0.85, 5: 2.85 };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3 };
 /** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간, 'call1'·'call2' A의 첫째·둘째 호명(스폿 켜짐), 'match' 대결 */
 export type ProtoPhase = '' | 'moment' | 'call1' | 'call2' | 'match';
 /** A 호명 시각(두 판 시작부터 초): 스폿 켜짐·꺼짐 */
@@ -208,7 +209,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && (call === 4 || call === 5) ? CARDS_AT + NOCALL_HANDOFF[call] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -401,6 +402,25 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && (call === 6 || call === 7)) {
+    // 암전 없음: 무대가 대결 배경(A 대결 상태)으로 1.4초(7은 1.0초)에 걸쳐 가라앉는 동안 이음(6은 0.5초, 7은 1.3초)에서 카드가 0.9초에 겹쳐 떠오른다
+    const m = sm(0, call === 6 ? 1.4 : 1.0, c);
+    const keep = pair && call === 7 ? pair.map((pi) => f.lit[pi]) : null;
+    house(0.04, 0.3, m);
+    g.lights *= lerp(1, 0.1, m);
+    kit.envLevel *= lerp(1, 0.12, m);
+    kit.backdrop.level *= lerp(1, 0.2, m);
+    kit.floorReflect *= lerp(1, 0.3, m);
+    if (pair && keep) {
+      // 두 판이 남아 이어 줌: 첫 판 두 후보는 제자리에서 밝게 남았다가, 카드가 떠오르는 동안 같이 사라진다(날지 않음)
+      const out = 1 - sm(0, 0.9, b);
+      pair.forEach((pi, j) => {
+        f.lit[pi] = lerp(keep[j], 1.1, m) * out;
+        f.pop[pi] = m * out;
+      });
+    }
+    return;
+  }
   if (proto === 'A' && (call === 4 || call === 5)) {
     if (b < 0) {
       if (call === 4) {
