@@ -2900,6 +2900,34 @@
   animation: openingArrive 0.5s ease 0.6s both;
 }
 
+/* A 글자: 첫 판 등장(data-intro)은 나타난 뒤 1.2초에 꺼진다(MatchScreen). 0.8~1.45초에 걸친 글자가 1.2초에 한 번에 켜졌다(12-02 0.1초 리뷰 15.1초).
+   1.05초 안에 끝나게. 애니메이션이 끝나 합성 층에서 내려오면 글자가 한 단계 흐려 보여서(12-02 A10 15.0초) 층을 계속 둔다 */
+:global(:root[data-match-proto='A']) .match .protoTitle,
+:global(:root[data-match-proto='A']) .match .round,
+:global(:root[data-match-proto='A']) .match .cardName {
+  will-change: opacity;
+}
+
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A']) .match[data-intro]:not([data-entering]) .tools {
+  animation: openingArrive 0.7s ease 0.35s both;
+}
+
+/* 이음 시안 8·9: 무대의 두 판이 이미 카드 자리에 와 있어 DOM 카드는 0.3초에 덮는다. 10: 가라앉은 어둠 위에 카드·글자 0.6초 함께 */
+:global(:root[data-match-proto='A'][data-match-call='8']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='9']) .match[data-arrive] .versus {
+  animation: openingArrive 0.3s ease both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='10']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='10']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='10']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='10']) .match[data-intro]:not([data-entering]) .cardName {
+  animation: openingArrive 0.6s ease both;
+}
+
 /* ─── A 호명 시안 3: 이름 자막(?match=A&call=3). 스폿이 켜진 동안 화면 아래 가운데에 그 후보 이름만(새 문구 없음) ─── */
 .protoCall {
   display: none;

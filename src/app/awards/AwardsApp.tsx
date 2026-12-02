@@ -154,12 +154,15 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     const p = new URLSearchParams(location.search).get('match');
     if (p !== 'A' && p !== 'B' && p !== 'C') return;
     document.documentElement.dataset.matchProto = p;
+    const call = new URLSearchParams(location.search).get('call');
+    if (call) document.documentElement.dataset.matchCall = call;
     const l = document.createElement('link');
     l.rel = 'stylesheet';
     l.href = 'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400&display=swap';
     document.head.appendChild(l);
     return () => {
       delete document.documentElement.dataset.matchProto;
+      delete document.documentElement.dataset.matchCall;
       l.remove();
     };
   }, []);
