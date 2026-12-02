@@ -2928,6 +2928,24 @@
   animation: openingArrive 0.6s ease both;
 }
 
+/* 11·12(조사 반영판): 카드와 글자 두 박, 서로 다른 이징(S5 A표). 카드 0.6초(12는 판이 이미 자리에 있어 0.3초), 글자는 0.45초 뒤 0.5초 */
+:global(:root[data-match-proto='A'][data-match-call='11']) .match[data-arrive] .versus {
+  animation: openingArrive 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='12']) .match[data-arrive] .versus {
+  animation: openingArrive 0.3s ease both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='11']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='11']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='11']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='12']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='12']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='12']) .match[data-intro]:not([data-entering]) .cardName {
+  animation: openingArrive 0.5s ease-out 0.45s both;
+}
+
 /* ─── A 호명 시안 3: 이름 자막(?match=A&call=3). 스폿이 켜진 동안 화면 아래 가운데에 그 후보 이름만(새 문구 없음) ─── */
 .protoCall {
   display: none;

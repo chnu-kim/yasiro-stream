@@ -183,15 +183,18 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
 /** 12-02 choice13 = 4, "앞뒤 장면이 이어지지 않는다" → 암전 없이 잇기: 6 디졸브(무대가 가라앉는 동안 카드가 겹쳐 떠오름), 7 두 판이 남아 이어 줌 */
 /** 12-02 choice14 = 7 '그나마', 0.1초 리뷰 → 이음만 다시(다): 8 두 판이 카드 자리로 커지며 옮겨 감(카메라 고정),
  *  9 카메라가 두 판 쪽으로 다가가고 두 판이 카드 자리로(끝 카메라가 대결 배경), 10 남은 판 없이(무대가 다 가라앉은 뒤 카드·글자 한 번에) */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+/** 12-02 밤(사용자 자는 동안) 조사 반영판(work/.../launch/research5-*.md): 11 = 7(두 판 제자리) + 근거, 12 = 8(두 판이 카드 자리로) + 근거.
+ *  근거: 객석 구역 시차 소등(S5 §3-2), 두 판 밝기는 내리지 않음(R2 §4-3), 목적지 빛 먼저(R2 §4-2), 카메라 한 번 작게(입장 §2-6, 거리 6.5%·화각 고정),
+ *  객석 0.08로 남김(R2 §4-2), 카드·글자 두 박(S5 A표) */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 10 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 12 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1 };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1 };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
-const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15] } as const;
+const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.85, 2.0] } as const;
 const FLY_GAP8 = 0.12;
 /** 9: 카메라가 다가가는 시각과 거리(와이드 자리에서 트로피까지 거리의 PUSH_K만큼, 시선은 두 판 가운데로).
  *  두 판 가운데 쪽으로 다가가면 세로 화면에서 카메라가 트로피를 뚫고 지나갔다(12-02 A9-m 14.2–14.6초) */
@@ -199,6 +202,13 @@ const PUSH = [0.1, 2.1] as const;
 const PUSH_K = 0.35;
 /** 8·9: 날아온 판의 끝 밝기(DOM 카드 그레이드와 맞춤) */
 const FLY8_LIT = 0.7;
+/** 11·12: 카메라 접근(두 판 시작 PUSH11_LEAD초 전부터 이음까지, 트로피 쪽으로 거리의 PUSH11_K) */
+const PUSH11_LEAD = 2.0;
+const PUSH11_K = 0.065;
+/** 11·12: 객석 남김 밝기, 구역 시차(가장자리 → 가운데), 구역마다 꺼지는 시간 */
+const HOUSE11 = 0.08;
+const ZONE_GAP = 0.25;
+const ZONE_LEN = 0.8;
 /** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간, 'call1'·'call2' A의 첫째·둘째 호명(스폿 켜짐), 'match' 대결 */
 export type ProtoPhase = '' | 'moment' | 'call1' | 'call2' | 'match';
 /** A 호명 시각(두 판 시작부터 초): 스폿 켜짐·꺼짐 */
@@ -220,7 +230,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -280,6 +290,10 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       moveClip('T2b', Math.min(m, T2B_LEN), kit, run);
       // 이음과 대결 배경(카메라는 와이드 고정, 판만 움직인다)
       const f = kit.posters;
+      if (proto === 'A' && call >= 11 && t >= CARDS_AT - PUSH11_LEAD) {
+        const u = clamp01((t - (CARDS_AT - PUSH11_LEAD)) / (HANDOFF - (CARDS_AT - PUSH11_LEAD)));
+        kit.camera.path = pushPath(kit, u * u * u * (u * (u * 6 - 15) + 10), 'near');
+      }
       if (!f || t < CARDS_AT) return;
       if (proto) {
         protoMotion(proto, call, t - CARDS_AT, t - HANDOFF, kit, run);
@@ -362,6 +376,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
     },
     handoffCamera(kit) {
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
+      if (proto === 'A' && call >= 11) return pushPose(kit, lastRun, 1, 'near');
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
@@ -370,8 +385,10 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
 let lastRun: OpeningRun = NO_RUN;
 
 /** 9: 와이드에서 k(0~1)만큼 다가간 카메라. 끝(k=1)은 트로피 쪽으로 거리의 PUSH_K만큼 다가가 두 판 가운데를 본다 */
-function pushPose(kit: OpeningKit, run: OpeningRun, k: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+function pushPose(kit: OpeningKit, run: OpeningRun, k: number, kind: 'pair' | 'near' = 'pair'): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
   const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
+  // 11·12: 시선은 그대로, 트로피 쪽으로 PUSH11_K만 다가간다
+  if (kind === 'near') return { pos: w.pos.clone().lerp(w.look, PUSH11_K * k), look: w.look, fov: w.fov };
   if (!run.pair) return w;
   const wall = audRotated(kit);
   const mid = wall[run.pair[0]].p.clone().add(wall[run.pair[1]].p).multiplyScalar(0.5);
@@ -379,13 +396,14 @@ function pushPose(kit: OpeningKit, run: OpeningRun, k: number): { pos: THREE.Vec
   return { pos: w.pos.clone().lerp(endPos, k), look: w.look.clone().lerp(mid, k), fov: w.fov };
 }
 
-const pushK = { k: 0 };
+const pushK: { k: number; kind: 'pair' | 'near' } = { k: 0, kind: 'pair' };
 let pushRec: { kit: OpeningKit; path: FnPath } | null = null;
-function pushPath(kit: OpeningKit, k: number): FnPath {
+function pushPath(kit: OpeningKit, k: number, kind: 'pair' | 'near' = 'pair'): FnPath {
   pushK.k = k;
+  pushK.kind = kind;
   if (pushRec?.kit === kit) return pushRec.path;
   const path = new FnPath(() => {
-    const p = pushPose(kit, lastRun, pushK.k);
+    const p = pushPose(kit, lastRun, pushK.k, pushK.kind);
     return { pos: p.pos, look: p.look, fov: p.fov, focus: p.pos.distanceTo(p.look), aperture: 0 };
   });
   pushRec = { kit, path };
@@ -449,9 +467,74 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && call >= 11) {
+    // 무대 조명·반사는 1.3초에 대결 상태로. 객석은 구역 시차로(화면 가장자리 → 가운데, 두 판은 끄지 않음)
+    const m = sm(0, 1.3, c);
+    // 날아오는 판의 흰 글자가 bloom으로 번졌다가 DOM 카드로 바뀌며 갑자기 또렷해졌다(12-02 A12 14.5초). 무대가 가라앉는 동안 bloom을 걷는다
+    kit.bloomThreshold = lerp(1.05, 3, m);
+    g.lights *= lerp(1, 0.1, m);
+    kit.envLevel *= lerp(1, 0.12, m);
+    kit.backdrop.level *= lerp(1, 0.2, m);
+    kit.floorReflect *= lerp(1, 0.3, m);
+    f.uniforms.sat.value = lerp(f.uniforms.sat.value, 0.3, m);
+    const pc = projCam(kit);
+    const keep = pair ? pair.map((pi) => f.lit[pi]) : null;
+    for (let i = 0; i < f.count; i++) {
+      if (pair && (i === pair[0] || i === pair[1])) continue;
+      const ax = Math.abs(wall[i].p.clone().project(pc).x);
+      const d = (ax > 0.55 ? 0 : ax > 0.25 ? 1 : 2) * ZONE_GAP;
+      f.lit[i] *= lerp(1, HOUSE11, sm(d, d + ZONE_LEN, c));
+    }
+    // 목적지 먼저: 카드 자리 바닥 빛 웅덩이가 판이 움직이기 전(0.2–0.9초)에 켜진다
+    const wc = wideCamera(kit.portrait, kit.ctx.camera.aspect).pos;
+    spotOn(new THREE.Vector3(wc.x * 0.3, 0.05, wc.z * 0.3), 6, 0.5, 30 * sm(0.2, 0.9, c));
+    if (!pair || !keep) return;
+    if (call === 11) {
+      // 두 판은 제자리에서 밝아지고(내리지 않음), 카드가 덮은 뒤(0.3초) 0.7초에 걸쳐 객석 밝기로 물러난다
+      const back = sm(0.3, 1.0, b);
+      pair.forEach((pi, j) => {
+        f.lit[pi] = lerp(lerp(keep[j], 1.1, sm(0, 0.6, c)), keep[j] * HOUSE11, back);
+        f.pop[pi] = sm(0, 0.6, c) * (1 - back);
+      });
+      return;
+    }
+    if (!cards) return;
+    const endCam = camOf(pushPose(kit, run, 1, 'near'), kit.ctx.camera.aspect);
+    const [f0, f1] = FLY8[12];
+    pair.forEach((pi, j) => {
+      const sl = f.slots[pi];
+      if (b >= 0.35) {
+        sl.s = 0;
+        return;
+      }
+      const from = wall[pi];
+      const to = cards[j];
+      const e = sm(f0 + j * FLY_GAP8, f1 + j * FLY_GAP8, c);
+      const s0 = from.p.clone().project(endCam);
+      const s1 = to.p.clone().project(endCam);
+      const d0 = from.p.distanceTo(endCam.position);
+      const d1 = to.p.distanceTo(endCam.position);
+      const d = Math.exp(lerp(Math.log(d0), Math.log(d1), e));
+      const dir = new THREE.Vector3(lerp(s0.x, s1.x, e), lerp(s0.y, s1.y, e), 0.5).unproject(endCam).sub(endCam.position).normalize();
+      sl.p.copy(endCam.position).addScaledVector(dir, d);
+      sl.q.slerpQuaternions(from.q, to.q, e);
+      sl.s = lerp(from.s, to.s, e);
+      f.flat[pi] = sm(0, 0.6, c);
+      f.pop[pi] = sm(0, 0.6, c);
+      // 밝기는 내리지 않는다(와이드 → 1.1 → 끝 0.85, 카드 그레이드와 거의 같음)
+      f.lit[pi] = lerp(lerp(keep[j], 1.1, sm(0, 0.6, c)), 0.85, e);
+      if (run.boxes) coverTo(f, pi, run.boxes[j], e);
+      if (f.aspects[pi] > 1.2) {
+        f.crop[pi * 2] *= lerp(1, 0.75, e);
+        f.crop[pi * 2 + 1] *= lerp(1, 0.75, e);
+      }
+    });
+    return;
+  }
   if (proto === 'A' && call >= 8) {
     // 공통: 무대가 1.0초에 대결 배경(A 대결 상태)으로 가라앉는다(트로피도 같이). 암전 없음
     const m = sm(0, 1.0, c);
+    if (call !== 10) kit.bloomThreshold = lerp(1.05, 3, m);
     const keep = pair ? pair.map((pi) => f.lit[pi]) : null;
     house(0.04, 0.3, m);
     g.lights *= lerp(1, 0.1, m);
