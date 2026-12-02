@@ -194,7 +194,7 @@ export function matchCallFromSearch(search: string): MatchCall {
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1 };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
-const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.85, 2.0] } as const;
+const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
 /** 9: 카메라가 다가가는 시각과 거리(와이드 자리에서 트로피까지 거리의 PUSH_K만큼, 시선은 두 판 가운데로).
  *  두 판 가운데 쪽으로 다가가면 세로 화면에서 카메라가 트로피를 뚫고 지나갔다(12-02 A9-m 14.2–14.6초) */
@@ -209,6 +209,8 @@ const PUSH11_K = 0.065;
 const HOUSE11 = 0.08;
 const ZONE_GAP = 0.25;
 const ZONE_LEN = 0.8;
+/** 12: 객석 소등을 늦추는 시간(판 비행 0.85초 시작과 겹치게) */
+const LATE12 = 0.5;
 /** 시안 단계: '' 오프닝 앞부분, 'moment' 시안마다 대결 직전 순간, 'call1'·'call2' A의 첫째·둘째 호명(스폿 켜짐), 'match' 대결 */
 export type ProtoPhase = '' | 'moment' | 'call1' | 'call2' | 'match';
 /** A 호명 시각(두 판 시작부터 초): 스폿 켜짐·꺼짐 */
@@ -469,7 +471,10 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
   };
   if (proto === 'A' && call >= 11) {
     // 무대 조명·반사는 1.3초에 대결 상태로. 객석은 구역 시차로(화면 가장자리 → 가운데, 두 판은 끄지 않음)
-    const m = sm(0, 1.3, c);
+    // 12: 객석이 다 꺼진 뒤에야 판이 커지면 화면의 가장 밝은 곳(p99)이 207 → 117로 꺼졌다(12-02 A12 13.6초, 밝기 톱니).
+    //     소등을 LATE12만큼 늦춰 판이 날기 시작한 뒤에 꺼지게 겹친다
+    const late = call === 12 ? LATE12 : 0;
+    const m = sm(late, 1.3 + late, c);
     // 날아오는 판의 흰 글자가 bloom으로 번졌다가 DOM 카드로 바뀌며 갑자기 또렷해졌다(12-02 A12 14.5초). 무대가 가라앉는 동안 bloom을 걷는다
     kit.bloomThreshold = lerp(1.05, 3, m);
     g.lights *= lerp(1, 0.1, m);
@@ -482,7 +487,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     for (let i = 0; i < f.count; i++) {
       if (pair && (i === pair[0] || i === pair[1])) continue;
       const ax = Math.abs(wall[i].p.clone().project(pc).x);
-      const d = (ax > 0.55 ? 0 : ax > 0.25 ? 1 : 2) * ZONE_GAP;
+      const d = late + (ax > 0.55 ? 0 : ax > 0.25 ? 1 : 2) * ZONE_GAP;
       f.lit[i] *= lerp(1, HOUSE11, sm(d, d + ZONE_LEN, c));
     }
     // 목적지 먼저: 카드 자리 바닥 빛 웅덩이가 판이 움직이기 전(0.2–0.9초)에 켜진다
