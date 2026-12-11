@@ -117,6 +117,33 @@ export function veil(t: number): number {
 
 const NO_RUN: OpeningRun = { pair: null, cards: null };
 
+/** 14: 장면 끝 다가감. 검정이 다 덮이기 ZOOM_LEAD초 전부터 ZOOM_TAIL초 전까지, 시선점 쪽으로 거리의 ZOOM_K(부드럽게 시작·끝).
+ *  초기 입장처럼 다가감이 거의 다 보인 뒤 막이 덮이게, 어두워짐은 끝 ZOOM_FADE초만(원래 0.7초).
+ *  첫 녹화(다가감 1.0초 + 어두워짐 0.7초)는 꿀붕이가 크게 다가가기 전에 어두워졌다(A14-d 8.4초) */
+const ZOOM_LEAD = 1.3;
+const ZOOM_TAIL = -0.1;
+const ZOOM_K = 0.55;
+const ZOOM_FADE = 0.45;
+type CamSampler = { sample(t: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number } };
+const zoomRec: { base: CamSampler | null; k: number } = { base: null, k: 0 };
+let zoomFn: FnPath | null = null;
+function zoomed(base: CamSampler, k: number): FnPath {
+  zoomRec.base = base;
+  zoomRec.k = k;
+  if (!zoomFn)
+    zoomFn = new FnPath((t) => {
+      const s = zoomRec.base!.sample(t);
+      const pos = s.pos.clone().lerp(s.look, zoomRec.k);
+      return { pos, look: s.look.clone(), fov: s.fov, focus: pos.distanceTo(s.look), aperture: s.aperture };
+    });
+  return zoomFn;
+}
+/** u = 장면 시각, dark = 검정이 다 덮이는 장면 시각 */
+function zoomOut(kit: OpeningKit, u: number, dark: number) {
+  const k = sm(dark - ZOOM_LEAD, dark + ZOOM_TAIL, u);
+  if (k > 0 && kit.camera.path && kit.camera.path !== zoomFn) kit.camera.path = zoomed(kit.camera.path as CamSampler, ZOOM_K * k);
+}
+
 /** 꿀붕이(6.04–7.76m): 앞 조금 왼쪽에서 고정 카메라. 세로 화면은 frameW(m)가 화면 폭에 들어오게 */
 const KKUL = { az: -8, distD: 6.4, distM: 7.2, y: 6.6, lookY: 6.9, fov: 21, frameW: 2.5 };
 
@@ -143,7 +170,7 @@ function getKkulPath(kit: OpeningKit): FnPath {
 }
 
 /** 꿀붕이 장면(u = 장면 안 시각). 룩은 A4와 같은 근접 상태(O5 3.0초) 위에 림·키 두 빛 */
-function kkulShot(kit: OpeningKit, u: number) {
+function kkulShot(kit: OpeningKit, u: number, fadeOut = FADE_OUT) {
   O5.choreograph(3.0, kit, NO_RUN);
   hideWide(kit);
   kit.camera.portraitFov = 1;
@@ -169,7 +196,7 @@ function kkulShot(kit: OpeningKit, u: number) {
   mk.target.updateMatrixWorld();
   kit.macroKeyLevel = 0.22;
   kit.macroEnvLevel = 0.42;
-  darken(kit, sm(0, FADE_IN, u) * (1 - sm(SHOT_LEN - FADE_OUT, SHOT_LEN, u)));
+  darken(kit, sm(0, FADE_IN, u) * (1 - sm(SHOT_LEN - fadeOut, SHOT_LEN, u)));
 }
 
 /** 대결 화면 정지 시안(retro5 synthesis §4, 정지 화면 판정용 시험). null = 컷4(대조군) */
@@ -188,13 +215,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  객석 0.08로 남김(R2 §4-2), 카드·글자 두 박(S5 A표) */
 /** 12-03 사용자 "초기 버전(컷3)이 제일 나았다" → 13 = 컷3 이음(밝은 무대에서 두 판이 한 번에 날아와 앉고, 무대가 걷힌 깨끗한 대결 화면)
  *  + 그 뒤 고친 것(명판·사진 크롭·bloom 걷기·카드 자리 직선 경로). 비교 근거: launch/cand5/cut5-motion/why-initial.md */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+/** 12-12 사용자 "넘어갈 때 꿀붕이 트로피가 줌되면서 넘어가던 초기 버전(입장 다가감)처럼" → 14 = 13 + 장면 사이 검정 전환(A4 → 꿀붕이, 꿀붕이 → 92편)마다
+ *  카메라가 트로피로 다가가며 어두워진다(초기 입장: 0.9초 다가감, 가장 빠른 때 2/3 지점, 마지막에 막이 덮음) */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 13 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 14 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98 };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98 };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -237,7 +266,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -289,10 +318,17 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
         // A4(막이 걷히며 떠오른다). 회전이 끝나기 전(A4 시계 3.7)부터 잠겨 4.4에 검정
         const a = t - A4_AT;
         moveClip('T2b', Math.min(a, A4_DARK), kit, run);
-        darken(kit, 1 - sm(A4_FADE0, A4_DARK, a));
+        const zoom = proto === 'A' && call === 14;
+        darken(kit, 1 - sm(zoom ? A4_DARK - ZOOM_FADE : A4_FADE0, A4_DARK, a));
+        if (zoom) zoomOut(kit, a, A4_DARK);
         return;
       }
-      if (t < WIDE_AT) return kkulShot(kit, t - KKUL_AT);
+      if (t < WIDE_AT) {
+        const zoom = proto === 'A' && call === 14;
+        kkulShot(kit, t - KKUL_AT, zoom ? ZOOM_FADE : FADE_OUT);
+        if (zoom) zoomOut(kit, t - KKUL_AT, SHOT_LEN);
+        return;
+      }
       const m = t - WOFF;
       moveClip('T2b', Math.min(m, T2B_LEN), kit, run);
       // 이음과 대결 배경(카메라는 와이드 고정, 판만 움직인다)
@@ -474,7 +510,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
-  if (proto === 'A' && call === 13) {
+  if (proto === 'A' && (call === 13 || call === 14)) {
     // 컷3 이음: 무대는 밝은 채, 두 판만 객석에서 카드 자리로 날아온다(카메라 와이드 고정). 판 밝기 1.12, bloom은 비행 동안 걷는다
     if (!pair || !cards) return;
     const endCam = camOf(wideCamera(kit.portrait, kit.ctx.camera.aspect), kit.ctx.camera.aspect);
