@@ -2933,6 +2933,8 @@
 :global(:root[data-match-proto='A'][data-match-call='15']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='16']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='17']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='18']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='19']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14']) .ceremony {
   transition: opacity 0.25s ease 0.3s;
 }
@@ -2941,6 +2943,8 @@
 :global(:root[data-match-proto='A'][data-match-call='15'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='16'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='17'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='18'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='19'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14'][data-opening-phase='match']) .ceremony {
   opacity: 0;
 }
@@ -2949,6 +2953,8 @@
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='16']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='17']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='18']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='19']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
 }
@@ -2957,16 +2963,22 @@
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='18']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='19']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='18']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='19']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='18']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='19']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .cardName {
   animation: openingArrive 0.3s ease both;
 }
