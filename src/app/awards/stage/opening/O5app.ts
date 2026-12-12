@@ -282,7 +282,7 @@ const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0
  *  glow25: 25 트로피가 남는 밝기, stage26: 26 무대 전체가 남는 밝기, house26: 26 객석이 남는 비율 */
 const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55, recede: 0.3 } as const;
 /** 27–29(c = CARDS_AT부터 초). flare..cut: 섬광이 차오름(노출 1 → peak). 28·29는 cut에 와이드로 컷, hold초 뒤 DOM 대결 화면 */
-const TAIL27 = { flare: 1.95, cut: 2.3, peak: 7, hold: 0.9 } as const;
+const TAIL27 = { flare: 1.85, cut: 2.3, peak: 12, widePeak: 4.2, hold: 0.9 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
@@ -679,7 +679,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     if (call === 29) {
       // 섬광이 와이드에서 걷힌다
       const fl = 1 - sm(0, 0.6, w);
-      kit.exposure *= lerp(1, TAIL27.peak * 0.6, fl * fl);
+      kit.exposure *= lerp(1, TAIL27.widePeak, fl * fl);
       kit.bloomThreshold = lerp(1.05, 0.35, fl);
     } else kit.bloomThreshold = lerp(0.6, 1.05, sm(0, 0.6, w));
     if (!pair || !cards) return;
