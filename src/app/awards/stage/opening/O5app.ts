@@ -661,13 +661,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
       if (call !== 28) {
         // 섬광: 노출이 가속하며 차오르고 bloom 문턱이 내려가 트로피 빛이 화면을 덮는다
         const fl = sm(TAIL27.flare, TAIL27.cut, c);
-        const gain = lerp(1, TAIL27.peak, fl * fl);
-        kit.exposure *= gain;
-        // 노출만 올리면 꺼져 있던 뒤 벽 빈 칸 격자·둥근 선까지 밝아졌다(12-13 A27 14.6–14.8초) → 무대 쪽 빛은 같은 만큼 낮춰 트로피만 타오르게
-        g.lights /= gain;
-        kit.backdrop.level /= gain;
-        kit.stairEdge /= gain;
-        for (let i = 0; i < f.count; i++) f.lit[i] /= gain;
+        kit.exposure *= lerp(1, TAIL27.peak, fl * fl);
         kit.bloomThreshold = lerp(1.05, 0.35, fl);
       }
       // 27: 섬광이 DOM으로 넘어간 뒤 무대는 검정(대결 화면 바탕)
