@@ -2940,6 +2940,7 @@
 :global(:root[data-match-proto='A'][data-match-call='22']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='24']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='27']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14']) .ceremony {
   transition: opacity 0.25s ease 0.3s;
 }
@@ -2955,6 +2956,7 @@
 :global(:root[data-match-proto='A'][data-match-call='22'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='24'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='27'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14'][data-opening-phase='match']) .ceremony {
   opacity: 0;
 }
@@ -3152,4 +3154,50 @@
 :global(:root[data-match-proto='A'][data-match-call='25']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='26']) .match[data-arrive] .versus {
   animation: openingArrive 0.7s ease-out both;
+}
+
+/* ─── 27–29: 레퍼런스(research6-refs) 기반. 넘어가는 순간의 사건 하나 ─── */
+@keyframes flareOut {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/* 27: 3D 섬광(트로피가 하얗게 탐)을 이어 받은 화면 전체 따뜻한 빛이 0.8초에 걷히며 대결 화면이 남는다. 카드는 처음부터 제자리 */
+:global(:root[data-match-proto='A'][data-match-call='27']) .match[data-arrive]::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, rgb(255 249 234), rgb(246 214 150) 50%, rgb(196 140 70));
+  animation: flareOut 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='27']) .match[data-arrive] .versus {
+  animation: none;
+}
+
+/* 28·29: 무대 안 두 판 자리에 카드가 0.3초에 덮인다. 트로피가 두 판 사이에 서도록 B 배치(카드 46vh, 사이 140px). 무대는 숨기지 않는다 */
+:global(:root[data-match-proto='A'][data-match-call='28']) .match,
+:global(:root[data-match-proto='A'][data-match-call='29']) .match {
+  --ch: 46vh;
+  --gap: 140px;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='28']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='29']) .match[data-arrive] .versus {
+  animation: openingArrive 0.3s ease both;
+}
+
+@media (max-width: 480px) {
+  :global(:root[data-match-proto='A'][data-match-call='28']) .match,
+  :global(:root[data-match-proto='A'][data-match-call='29']) .match {
+    --ch: 42vh;
+    --gap: 16px;
+  }
 }

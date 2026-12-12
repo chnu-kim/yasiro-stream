@@ -260,10 +260,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  24 = 트로피에서 바로 컷(검정 없음): 트로피가 밝은 채 다가가다 이음 순간 대결 화면으로 끊는다(handoff 4 '시선 맞추기', 21의 꿀붕이 → 92편 컷과 같은 문법)
  *  25 = 트로피 빛 속에 두 판: 트로피가 완전히 꺼지지 않고 흐린 빛으로 남고, 그 위로 두 판이 겹쳐 떠오른다(handoff 5 '빛 이어 가기')
  *  26 = 무대 위에 대결: 객석·트로피 모두 검정까지 가지 않고 어둡게 켜진 무대가 대결 화면 바탕으로 남는다 */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26;
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29;
+/** 12-13 "24·25·26 셋 다 별로" → 실제 레퍼런스(launch/research6-refs): 넘어가는 순간마다 강한 사건 하나(LCK 금빛 날개 섬광, SF6 흰 섬광, UFC 금색 와이프, 롤드컵 빛기둥).
+ *  지금까지는 모두 조용한 페이드였다. 무대·확대는 21 그대로(트로피는 끝까지 밝게).
+ *  27 = 섬광(SF6·LCK): 트로피 빛이 하얗게 차올라 화면을 덮고, 섬광이 걷히며 대결 화면이 남는다
+ *  28 = 무대 안 대결(LCK 아레나 대형 화면): 트로피 근접에서 무대 와이드로 컷, 어둑한 무대 안 카드 자리에 두 판이 환하게 켜지고 대결 화면이 겹쳐 온다. 무대는 바탕으로 남는다
+ *  29 = 27의 섬광으로 28의 와이드에 들어간다(섬광은 와이드에서 걷힌다) */
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 26 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 29 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 /** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
@@ -276,7 +281,9 @@ const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0
  *  overlap: 25·26 대결 화면이 떠오르기 시작하는 때(트로피가 흐려지는 중간, 검정 없이 겹친다).
  *  glow25: 25 트로피가 남는 밝기, stage26: 26 무대 전체가 남는 밝기, house26: 26 객석이 남는 비율 */
 const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55, recede: 0.3 } as const;
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap };
+/** 27–29(c = CARDS_AT부터 초). flare..cut: 섬광이 차오름(노출 1 → peak). 28·29는 cut에 와이드로 컷, hold초 뒤 DOM 대결 화면 */
+const TAIL27 = { flare: 1.95, cut: 2.3, peak: 7, hold: 0.9 } as const;
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -372,7 +379,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -537,6 +544,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
       if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
       if (proto === 'A' && call === 15) return launch15Pose(kit, 99);
+      if (proto === 'A' && (call === 28 || call === 29)) return wideCamera(kit.portrait, kit.ctx.camera.aspect);
       if (proto === 'A' && call >= 16) return land16Pose(kit, 1);
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
@@ -568,6 +576,18 @@ function pushPath(kit: OpeningKit, k: number, kind: 'pair' | 'near' = 'pair'): F
     return { pos: p.pos, look: p.look, fov: p.fov, focus: p.pos.distanceTo(p.look), aperture: 0 };
   });
   pushRec = { kit, path };
+  return path;
+}
+
+/** 28·29: 와이드 고정 카메라 */
+let wideRec: { kit: OpeningKit; path: FnPath } | null = null;
+function widePath(kit: OpeningKit): FnPath {
+  if (wideRec?.kit === kit) return wideRec.path;
+  const path = new FnPath(() => {
+    const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
+    return { pos: w.pos, look: w.look, fov: w.fov, focus: w.pos.distanceTo(w.look), aperture: 0 };
+  });
+  wideRec = { kit, path };
   return path;
 }
 
@@ -628,6 +648,54 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && call >= 27) {
+    const wide = call >= 28 && c >= TAIL27.cut;
+    if (!wide) {
+      // 21과 같은 다가감·객석 소등, 트로피는 끝까지 밝다
+      const p = land16Progress(call, c);
+      kit.camera.path = land16Path(kit, p);
+      const houseOff = sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c);
+      const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
+      for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
+      kit.backdrop.level *= 1 - houseOff;
+      if (call !== 28) {
+        // 섬광: 노출이 가속하며 차오르고 bloom 문턱이 내려가 트로피 빛이 화면을 덮는다
+        const fl = sm(TAIL27.flare, TAIL27.cut, c);
+        kit.exposure *= lerp(1, TAIL27.peak, fl * fl);
+        kit.bloomThreshold = lerp(1.05, 0.35, fl);
+      }
+      // 27: 섬광이 DOM으로 넘어간 뒤 무대는 검정(대결 화면 바탕)
+      if (call === 27 && b >= 0) darken(kit, 0);
+      return;
+    }
+    // 28·29 와이드: 어둑한 무대, 카드 자리에 두 판이 환하게 켜졌다가 카드 밝기로 가라앉는다
+    const w = c - TAIL27.cut;
+    kit.camera.path = widePath(kit);
+    house(0.12, 0.3, 1);
+    g.lights *= 0.35;
+    kit.envLevel *= 0.35;
+    kit.backdrop.level *= 0.3;
+    kit.floorReflect *= 0.4;
+    if (call === 29) {
+      // 섬광이 와이드에서 걷힌다
+      const fl = 1 - sm(0, 0.6, w);
+      kit.exposure *= lerp(1, TAIL27.peak * 0.6, fl * fl);
+      kit.bloomThreshold = lerp(1.05, 0.35, fl);
+    } else kit.bloomThreshold = lerp(0.6, 1.05, sm(0, 0.6, w));
+    if (!pair || !cards) return;
+    pair.forEach((pi, j) => {
+      if (b >= 0.35) {
+        f.slots[pi].s = 0;
+        return;
+      }
+      atCard(j, lerp(1.45, 0.85, sm(0, 0.7, w)));
+      if (f.aspects[pi] > 1.2) {
+        f.crop[pi * 2] *= 0.75;
+        f.crop[pi * 2 + 1] *= 0.75;
+      }
+    });
+    return;
+  }
   if (proto === 'A' && call >= 18) {
     // 정지 없이 감속하는 동안: 객석이 먼저 꺼지고(가장자리도 함께) 트로피는 마지막에
     const p = land16Progress(call, c);
