@@ -275,7 +275,7 @@ const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0
 /** 24–26 끝(c = CARDS_AT부터 초). cut: 24가 끊는 때(객석이 꺼지고 트로피만 남은 뒤, 아직 다가가는 중).
  *  overlap: 25·26 대결 화면이 떠오르기 시작하는 때(트로피가 흐려지는 중간, 검정 없이 겹친다).
  *  glow25: 25 트로피가 남는 밝기, stage26: 26 무대 전체가 남는 밝기, house26: 26 객석이 남는 비율 */
-const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55 } as const;
+const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55, recede: 0.3 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
@@ -657,6 +657,13 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     else if (call === 25) darken(kit, lerp(1, TAIL24.glow25, fade));
     else if (call === 26) darken(kit, lerp(1, TAIL24.stage26, fade));
     else darken(kit, 1 - fade);
+    if (call === 25 || call === 26) {
+      // 첫 녹화: 두 판 사이 틈·아래로 트로피 기둥이 금빛 띠처럼 비쳤다 → 판이 뜬 뒤 트로피 빛만 더 낮춘다(객석은 그대로)
+      const recede = lerp(1, TAIL24.recede, sm(0, 0.8, b));
+      kit.macroKeyLevel *= recede;
+      kit.macroEnvLevel *= recede;
+      kit.burst.intensity *= recede;
+    }
     return;
   }
   if (proto === 'A' && (call === 16 || call === 17)) {
