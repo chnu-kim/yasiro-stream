@@ -2931,30 +2931,42 @@
 /* 13(컷3 이음): 카드가 앉는 순간 무대를 0.25초에 걷고(phase 'match'는 이음 0.3초 전이라 0.3초 늦춤), 카드·글자는 착지와 함께 한 번에 */
 :global(:root[data-match-proto='A'][data-match-call='13']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='15']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='16']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='17']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14']) .ceremony {
   transition: opacity 0.25s ease 0.3s;
 }
 
 :global(:root[data-match-proto='A'][data-match-call='13'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='15'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='16'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='17'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14'][data-opening-phase='match']) .ceremony {
   opacity: 0;
 }
 
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='16']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='17']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
 }
 
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .protoTitle,
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .round,
 :global(:root[data-match-proto='A'][data-match-call='13']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='15']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='16']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='17']) .match[data-intro]:not([data-entering]) .cardName,
 :global(:root[data-match-proto='A'][data-match-call='14']) .match[data-intro]:not([data-entering]) .cardName {
   animation: openingArrive 0.3s ease both;
 }

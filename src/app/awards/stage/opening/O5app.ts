@@ -219,13 +219,20 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  카메라가 트로피로 다가가며 어두워진다(초기 입장: 0.9초 다가감, 가장 빠른 때 2/3 지점, 마지막에 막이 덮음) */
 /** 12-12 사용자 "장면마다 확대는 촌스럽다. 운영 버전처럼 마지막에 확대" → 15 = 오프닝 장면 전환은 그대로(검정 페이드),
  *  92편 와이드 끝에서 한 번만 운영 입장과 같은 넘어가기: 카메라가 트로피로 1.35초(easeInOutCubic) 다가가고 0.9초부터 0.55초에 어두워진 뒤 첫 판 */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+/** 12-12 15 리뷰(사용자 "시작도 끝도 너무 갑자기", 리뷰어 6 + 나: cut5-motion/review-15.md) →
+ *  16 = 15의 확대를 고침: 와이드 정지 중에 아주 느리게 출발(quintic, 2.2초), 머리 높이로 들어 올리는 호 경로(운영 입장처럼 틸트 업),
+ *  감속해 꿀붕이 머리에 착지(머리 전체가 화면 안) → 0.3초 머문 뒤 어두워짐. 다가가는 동안 객석은 낮추고 배경은 흐린다.
+ *  17 = 16 + 정지 컷에 움직임: 꿀붕이 컷에 느린 다가감, 와이드부터 확대까지 한 번의 긴 카메라 이동(시작이 더 느림), 꿀붕이 잠김 0.45초 */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 15 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 17 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8 };
+/** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
+ *  끝 hold초 머문 뒤 dark..dark+darkLen에 어두워지고 handoff에 대결 */
+const LAND16 = { start: -0.6, start17: -2.6, end: 1.6, hold: 0.3, dark: 1.85, darkLen: 0.55, handoff: 2.5, headY: 6.9, arc: deg(6), lift: 0.4 } as const;
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -244,6 +251,38 @@ function launch15Pose(kit: OpeningKit, c: number): { pos: THREE.Vector3; look: T
   const u = clamp01((c - LAUNCH15.at) / LAUNCH15.len);
   const k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   return { pos: w.pos.clone().lerp(w.look, LAUNCH15.k * k), look: w.look, fov: w.fov };
+}
+/** 16·17: 진행 p(0~1)에서의 카메라. 끝은 꿀붕이 머리 정면 살짝 아래(머리 전체가 화면 안: 데스크톱 거리 3.9, 모바일 4.3) */
+function land16Pose(kit: OpeningKit, p: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number } {
+  const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
+  const yaw = Math.atan2(w.pos.x, w.pos.z) + LAND16.arc;
+  const d = kit.portrait ? 4.3 : 3.9;
+  const head = new THREE.Vector3(0, LAND16.headY, 0);
+  const end = new THREE.Vector3(Math.sin(yaw) * d, LAND16.headY - 0.35, Math.cos(yaw) * d);
+  // 2차 베지어: 가운데 제어점을 들어 올려 호로(위로 크레인 + 옆으로 돌아 들어감)
+  const mid = w.pos.clone().lerp(end, 0.5);
+  mid.y += LAND16.lift;
+  const q = 1 - p;
+  const pos = w.pos.clone().multiplyScalar(q * q).addScaledVector(mid, 2 * q * p).addScaledVector(end, p * p);
+  // 시선은 조금 앞서 머리로(틸트 업)
+  const lk = Math.min(1, p * 1.15);
+  const look = w.look.clone().lerp(head, lk * lk * (3 - 2 * lk));
+  const focus = pos.distanceTo(head);
+  return { pos, look, fov: w.fov, focus, aperture: lerp(0, 0.0012, sm(0.35, 1, p)) };
+}
+const quintic = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
+function land16Progress(call: MatchCall, c: number): number {
+  const s0 = call === 17 ? LAND16.start17 : LAND16.start;
+  const u = clamp01((c - s0) / (LAND16.end - s0));
+  return quintic(call === 17 ? Math.pow(u, 1.4) : u);
+}
+const l16: { kit: OpeningKit | null; p: number; path: FnPath | null } = { kit: null, p: 0, path: null };
+function land16Path(kit: OpeningKit, p: number): FnPath {
+  l16.p = p;
+  if (l16.kit === kit && l16.path) return l16.path;
+  l16.kit = kit;
+  l16.path = new FnPath(() => land16Pose(l16.kit!, l16.p));
+  return l16.path;
 }
 const l15: { kit: OpeningKit | null; c: number; path: FnPath | null } = { kit: null, c: 0, path: null };
 function launch15Path(kit: OpeningKit, c: number): FnPath {
@@ -287,7 +326,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -346,8 +385,11 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       }
       if (t < WIDE_AT) {
         const zoom = proto === 'A' && call === 14;
-        kkulShot(kit, t - KKUL_AT, zoom ? ZOOM_FADE : FADE_OUT);
+        const drift = proto === 'A' && call === 17;
+        kkulShot(kit, t - KKUL_AT, zoom || drift ? ZOOM_FADE : FADE_OUT);
         if (zoom) zoomOut(kit, t - KKUL_AT, SHOT_LEN);
+        // 17: 정지 컷이던 꿀붕이에 느린 다가감(장면 내내 등속, 거리의 9%)
+        if (drift) kit.camera.path = zoomed(kit.camera.path as CamSampler, 0.09 * clamp01((t - KKUL_AT) / SHOT_LEN));
         return;
       }
       const m = t - WOFF;
@@ -357,6 +399,10 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       if (proto === 'A' && (call === 11 || call === 12) && t >= CARDS_AT - PUSH11_LEAD) {
         const u = clamp01((t - (CARDS_AT - PUSH11_LEAD)) / (HANDOFF - (CARDS_AT - PUSH11_LEAD)));
         kit.camera.path = pushPath(kit, u * u * u * (u * (u * 6 - 15) + 10), 'near');
+      }
+      if (proto === 'A' && (call === 16 || call === 17)) {
+        const c = t - CARDS_AT;
+        if (c >= (call === 17 ? LAND16.start17 : LAND16.start)) kit.camera.path = land16Path(kit, land16Progress(call, c));
       }
       if (!f || t < CARDS_AT) return;
       if (proto) {
@@ -442,6 +488,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
       if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
       if (proto === 'A' && call === 15) return launch15Pose(kit, 99);
+      if (proto === 'A' && (call === 16 || call === 17)) return land16Pose(kit, 1);
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
@@ -532,6 +579,15 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && (call === 16 || call === 17)) {
+    // 두 판은 날지 않는다. 다가가는 동안 객석을 낮춰(화면이 밝아지지 않게) 트로피만 남기고, 착지 뒤 hold초 머문 다음 어두워진다
+    const p = land16Progress(call, c);
+    kit.camera.path = land16Path(kit, p);
+    const dim = lerp(1, 0.3, sm(0.25, 1, p));
+    for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
+    darken(kit, 1 - sm(LAND16.dark, LAND16.dark + LAND16.darkLen, c));
+    return;
+  }
   if (proto === 'A' && call === 15) {
     // 두 판은 날지 않는다. 와이드 그대로 트로피로 다가가며 어두워지고, 검정에서 대결 화면이 뜬다
     kit.camera.path = launch15Path(kit, c);
