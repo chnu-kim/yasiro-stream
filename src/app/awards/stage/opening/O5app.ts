@@ -251,10 +251,14 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  조사(research5-broadcast-cuts): 검정을 건너 남는 요소가 있어야 이어져 읽히고, 남는 것 없는 완전 검정은 아주 짧게.
  *  20 = 18 + 장면 끝에 빛을 차례로 끈다(대기·뒤 → 림 → 키). 머리·테의 반짝임 하나가 검정 동안 남고, 다음 장면은 그 반짝임에서 켜진다(완전 검정 없음)
  *  21 = 20 + 꿀붕이 → 92편은 하드 컷(어두워지지 않고 0.15초 더 있다가, 트로피만 켜진 와이드로 바로) */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
+/** 12-12 사용자 "21이 더 낫다" → 21이 기준. 다음 흐름 2번 "대결 화면이 0.2초 만에 한꺼번에 뜨고 그 뒤 정지"(review-15).
+ *  오프닝과 같은 문법(어둠에서 하나씩 켜짐)으로, 무대는 21 그대로이고 대결 화면 등장만 바꾼다(awards.module.css).
+ *  22 = 두 판이 왼쪽부터 0.3초 간격으로 어둠에서 켜지고(0.9초), 글자는 그 뒤
+ *  23 = 22 + 판 자리 빛 먼저(research5-unused-audit 3 '목적지 먼저 켜기'·research5-handoff 5 '무대 빛 남기기'): 빛 웅덩이가 켜진 뒤 그 안에서 판이 켜지고, 빛은 남는다 */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 21 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 23 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 /** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
@@ -263,7 +267,7 @@ const LAND16 = { start: -0.6, start17: -2.6, end: 1.6, hold: 0.3, dark: 1.85, da
 /** 18·19 끝: 진행이 1(착지 자세)에 닿는 때를 end까지 늦춰 꺼지는 동안에도 감속 중. 객석 houseOff..+houseLen, 트로피 dark..+darkLen.
  *  19 빛 훑기: sweep..+sweepLen 동안 머리 둘레 -70° → +70° */
 const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0.6, handoff: 2.55, sweep: 1.0, sweepLen: 1.1 } as const;
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -359,7 +363,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -418,10 +422,10 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
         if (zoom) zoomOut(kit, a, A4_DARK);
         return;
       }
-      if (t < WIDE_AT + (proto === 'A' && call === 21 ? CUT21 : 0)) {
+      if (t < WIDE_AT + (proto === 'A' && call >= 21 ? CUT21 : 0)) {
         const zoom = proto === 'A' && call === 14;
         const drift = proto === 'A' && call >= 17;
-        const mode = proto === 'A' && call === 21 ? 'cut' : proto === 'A' && call === 20 ? 'glint' : 'fade';
+        const mode = proto === 'A' && call >= 21 ? 'cut' : proto === 'A' && call === 20 ? 'glint' : 'fade';
         kkulShot(kit, t - KKUL_AT, zoom || drift ? ZOOM_FADE : FADE_OUT, mode);
         if (zoom) zoomOut(kit, t - KKUL_AT, SHOT_LEN);
         // 17: 정지 컷이던 꿀붕이에 느린 다가감(장면 내내 등속, 거리의 9%)
