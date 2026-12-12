@@ -217,13 +217,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  + 그 뒤 고친 것(명판·사진 크롭·bloom 걷기·카드 자리 직선 경로). 비교 근거: launch/cand5/cut5-motion/why-initial.md */
 /** 12-12 사용자 "넘어갈 때 꿀붕이 트로피가 줌되면서 넘어가던 초기 버전(입장 다가감)처럼" → 14 = 13 + 장면 사이 검정 전환(A4 → 꿀붕이, 꿀붕이 → 92편)마다
  *  카메라가 트로피로 다가가며 어두워진다(초기 입장: 0.9초 다가감, 가장 빠른 때 2/3 지점, 마지막에 막이 덮음) */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+/** 12-12 사용자 "장면마다 확대는 촌스럽다. 운영 버전처럼 마지막에 확대" → 15 = 오프닝 장면 전환은 그대로(검정 페이드),
+ *  92편 와이드 끝에서 한 번만 운영 입장과 같은 넘어가기: 카메라가 트로피로 1.35초(easeInOutCubic) 다가가고 0.9초부터 0.55초에 어두워진 뒤 첫 판 */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 14 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 15 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98 };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8 };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -235,6 +237,25 @@ const PUSH_K = 0.35;
 const FLY8_LIT = 0.7;
 /** 13: 와이드 정지 뒤 두 판이 0.6초에 날아와 앉는다(둘째 판 FLY_GAP13 늦게). 무대는 그동안 밝게 두고, 이음에서 걷는다(CSS) */
 const FLY13 = [0.3, 0.9] as const;
+/** 15: 운영 입장 넘어가기(createStage launch 1.35초, 막 0.9초 뒤 0.55초)를 92편 끝에. 시작은 13의 비행과 같은 때(정지 시간 같음) */
+const LAUNCH15 = { at: 0.3, len: 1.35, darkAt: 0.9, darkLen: 0.55, k: 0.6 } as const;
+function launch15Pose(kit: OpeningKit, c: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+  const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
+  const u = clamp01((c - LAUNCH15.at) / LAUNCH15.len);
+  const k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  return { pos: w.pos.clone().lerp(w.look, LAUNCH15.k * k), look: w.look, fov: w.fov };
+}
+const l15: { kit: OpeningKit | null; c: number; path: FnPath | null } = { kit: null, c: 0, path: null };
+function launch15Path(kit: OpeningKit, c: number): FnPath {
+  l15.c = c;
+  if (l15.kit === kit && l15.path) return l15.path;
+  l15.kit = kit;
+  l15.path = new FnPath(() => {
+    const p = launch15Pose(l15.kit!, l15.c);
+    return { pos: p.pos, look: p.look, fov: p.fov, focus: p.pos.distanceTo(p.look), aperture: 0 };
+  });
+  return l15.path;
+}
 const FLY_GAP13 = 0.08;
 /** 11·12: 카메라 접근(두 판 시작 PUSH11_LEAD초 전부터 이음까지, 트로피 쪽으로 거리의 PUSH11_K) */
 const PUSH11_LEAD = 2.0;
@@ -266,7 +287,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -420,6 +441,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
     handoffCamera(kit) {
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
       if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
+      if (proto === 'A' && call === 15) return launch15Pose(kit, 99);
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
     },
   };
@@ -510,6 +532,12 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && call === 15) {
+    // 두 판은 날지 않는다. 와이드 그대로 트로피로 다가가며 어두워지고, 검정에서 대결 화면이 뜬다
+    kit.camera.path = launch15Path(kit, c);
+    darken(kit, 1 - sm(LAUNCH15.at + LAUNCH15.darkAt, LAUNCH15.at + LAUNCH15.darkAt + LAUNCH15.darkLen, c));
+    return;
+  }
   if (proto === 'A' && (call === 13 || call === 14)) {
     // 컷3 이음: 무대는 밝은 채, 두 판만 객석에서 카드 자리로 날아온다(카메라 와이드 고정). 판 밝기 1.12, bloom은 비행 동안 걷는다
     if (!pair || !cards) return;
