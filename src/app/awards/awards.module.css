@@ -2940,8 +2940,6 @@
 :global(:root[data-match-proto='A'][data-match-call='22']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='24']) .ceremony,
-:global(:root[data-match-proto='A'][data-match-call='25']) .ceremony,
-:global(:root[data-match-proto='A'][data-match-call='26']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14']) .ceremony {
   transition: opacity 0.25s ease 0.3s;
 }
@@ -2957,8 +2955,6 @@
 :global(:root[data-match-proto='A'][data-match-call='22'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='24'][data-opening-phase='match']) .ceremony,
-:global(:root[data-match-proto='A'][data-match-call='25'][data-opening-phase='match']) .ceremony,
-:global(:root[data-match-proto='A'][data-match-call='26'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14'][data-opening-phase='match']) .ceremony {
   opacity: 0;
 }
@@ -3152,7 +3148,7 @@
   animation: none;
 }
 
-/* 25·26: 흐려지는 트로피·무대 위로 두 판이 겹쳐 떠오른다(0.7초), 글자는 기본(0.35초 뒤) */
+/* 25·26: 무대(.ceremony)는 숨기지 않는다(대결 화면 바탕으로 남는다). 흐려지는 트로피·무대 위로 두 판이 겹쳐 떠오른다(0.7초), 글자는 기본(0.35초 뒤) */
 :global(:root[data-match-proto='A'][data-match-call='25']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='26']) .match[data-arrive] .versus {
   animation: openingArrive 0.7s ease-out both;
