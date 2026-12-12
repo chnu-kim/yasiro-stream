@@ -2939,6 +2939,9 @@
 :global(:root[data-match-proto='A'][data-match-call='21']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='22']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='24']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='25']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='26']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14']) .ceremony {
   transition: opacity 0.25s ease 0.3s;
 }
@@ -2953,6 +2956,9 @@
 :global(:root[data-match-proto='A'][data-match-call='21'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='22'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='23'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='24'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='25'][data-opening-phase='match']) .ceremony,
+:global(:root[data-match-proto='A'][data-match-call='26'][data-opening-phase='match']) .ceremony,
 :global(:root[data-match-proto='A'][data-match-call='14'][data-opening-phase='match']) .ceremony {
   opacity: 0;
 }
@@ -3134,4 +3140,20 @@
 
 :global(:root[data-match-proto='A'][data-match-call='23']) .match[data-arrive] .versus > .card {
   isolation: isolate;
+}
+
+/* ─── 24–26: 트로피 → 대결 이음(검정에서 켜짐 대신). 무대 쪽은 O5app TAIL24 ─── */
+/* 24: 바로 컷. 대결 화면이 한 프레임에 다 있다(글자도) */
+:global(:root[data-match-proto='A'][data-match-call='24']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='24']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='24']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='24']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='24']) .match[data-intro]:not([data-entering]) .tools {
+  animation: none;
+}
+
+/* 25·26: 흐려지는 트로피·무대 위로 두 판이 겹쳐 떠오른다(0.7초), 글자는 기본(0.35초 뒤) */
+:global(:root[data-match-proto='A'][data-match-call='25']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='26']) .match[data-arrive] .versus {
+  animation: openingArrive 0.7s ease-out both;
 }

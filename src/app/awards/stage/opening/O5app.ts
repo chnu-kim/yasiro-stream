@@ -255,10 +255,15 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  오프닝과 같은 문법(어둠에서 하나씩 켜짐)으로, 무대는 21 그대로이고 대결 화면 등장만 바꾼다(awards.module.css).
  *  22 = 두 판이 왼쪽부터 0.3초 간격으로 어둠에서 켜지고(0.9초), 글자는 그 뒤
  *  23 = 22 + 판 자리 빛 먼저(research5-unused-audit 3 '목적지 먼저 켜기'·research5-handoff 5 '무대 빛 남기기'): 빛 웅덩이가 켜진 뒤 그 안에서 판이 켜지고, 빛은 남는다 */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
+/** 12-13 사용자 "22·23 다 별로, 켜지는 방식이 문제"(검정에서 켜짐 자체). research5-handoff에서 안 해 본 이음 셋(사용자가 셋 다 고름).
+ *  무대·확대는 21 그대로, 끝(트로피 → 대결)만 다르다.
+ *  24 = 트로피에서 바로 컷(검정 없음): 트로피가 밝은 채 다가가다 이음 순간 대결 화면으로 끊는다(handoff 4 '시선 맞추기', 21의 꿀붕이 → 92편 컷과 같은 문법)
+ *  25 = 트로피 빛 속에 두 판: 트로피가 완전히 꺼지지 않고 흐린 빛으로 남고, 그 위로 두 판이 겹쳐 떠오른다(handoff 5 '빛 이어 가기')
+ *  26 = 무대 위에 대결: 객석·트로피 모두 검정까지 가지 않고 어둡게 켜진 무대가 대결 화면 바탕으로 남는다 */
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26;
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 23 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 26 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 /** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
@@ -267,7 +272,11 @@ const LAND16 = { start: -0.6, start17: -2.6, end: 1.6, hold: 0.3, dark: 1.85, da
 /** 18·19 끝: 진행이 1(착지 자세)에 닿는 때를 end까지 늦춰 꺼지는 동안에도 감속 중. 객석 houseOff..+houseLen, 트로피 dark..+darkLen.
  *  19 빛 훑기: sweep..+sweepLen 동안 머리 둘레 -70° → +70° */
 const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0.6, handoff: 2.55, sweep: 1.0, sweepLen: 1.1 } as const;
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff };
+/** 24–26 끝(c = CARDS_AT부터 초). cut: 24가 끊는 때(객석이 꺼지고 트로피만 남은 뒤, 아직 다가가는 중).
+ *  overlap: 25·26 대결 화면이 떠오르기 시작하는 때(트로피가 흐려지는 중간, 검정 없이 겹친다).
+ *  glow25: 25 트로피가 남는 밝기, stage26: 26 무대 전체가 남는 밝기, house26: 26 객석이 남는 비율 */
+const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55 } as const;
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -363,7 +372,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -623,9 +632,10 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     // 정지 없이 감속하는 동안: 객석이 먼저 꺼지고(가장자리도 함께) 트로피는 마지막에
     const p = land16Progress(call, c);
     kit.camera.path = land16Path(kit, p);
-    const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c));
+    const houseOff = sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c) * (call === 26 ? 1 - TAIL24.house26 : 1);
+    const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
     for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
-    kit.backdrop.level *= 1 - sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c);
+    kit.backdrop.level *= 1 - houseOff;
     if (call === 19) {
       // 머리를 훑는 빛: 카메라 쪽 반구에서 왼쪽 → 오른쪽, 세기는 가운데에서 가장 크다
       const w = (c - TAIL18.sweep) / TAIL18.sweepLen;
@@ -641,7 +651,12 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
         rk.intensity = 280 * Math.sin(Math.PI * w);
       }
     }
-    darken(kit, 1 - sm(TAIL18.dark, TAIL18.dark + TAIL18.darkLen, c));
+    const fade = sm(TAIL18.dark, TAIL18.dark + TAIL18.darkLen, c);
+    // 24: 이음까지 밝게, 이음 순간 검정(대결 화면이 한 프레임에 덮는다)
+    if (call === 24) darken(kit, b >= 0 ? 0 : 1);
+    else if (call === 25) darken(kit, lerp(1, TAIL24.glow25, fade));
+    else if (call === 26) darken(kit, lerp(1, TAIL24.stage26, fade));
+    else darken(kit, 1 - fade);
     return;
   }
   if (proto === 'A' && (call === 16 || call === 17)) {
