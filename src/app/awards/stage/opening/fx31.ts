@@ -18,7 +18,9 @@ uniform vec3 color; uniform float level;
 varying vec3 vN; varying vec3 vV; varying float vY;
 void main() {
   float f = abs(dot(normalize(vN), normalize(vV)));
-  float a = level * pow(f, 1.6) * pow(vY, 0.8) * smoothstep(0.0, 0.3, vY);
+  // pow(음수)는 NaN이고 블룸이 NaN을 화면 전체로 번져 프레임이 통째로 검게 비었다(12-13 A31-d). y를 0..1로 묶는다
+  float y = clamp(vY, 0.0, 1.0);
+  float a = level * pow(f, 1.6) * pow(y, 0.8) * smoothstep(0.0, 0.3, y);
   gl_FragColor = vec4(color * a, a);
 }`;
 
