@@ -8,6 +8,7 @@ import { checkSameOrigin } from "../http.ts";
 import { readJsonBody } from "../json-body.ts";
 import { DIVISIONS, toAwardEntries } from "./entries.ts";
 import { newRun } from "./flow.ts";
+import { stillMedia } from "./media.ts";
 import { deriveAwardKeys } from "./keys.ts";
 import { ipBucket, kstDay, limitKeyHash, secondsUntilNextKstDay, SUBMIT_LIMIT_PER_DAY } from "./limit.ts";
 import { SIZE_LADDER, sizeEnabled } from "./options.ts";
@@ -202,7 +203,13 @@ export function handleDraw(req: Request, deps: AwardsDeps): Promise<Response> {
     if (input === null) return badRequest();
     const ids = await loadDivisionCandidates(deps.db, input.division);
     if (!sizeEnabled(input.size, ids.length)) return fail(422, "size_unavailable", "후보 수가 바뀌어 이 대진을 뽑을 수 없어요.");
-    const run = newRun(ids, input.division, input.size, input.thirdPlace, deps.rng);
+    // 첫 판에는 그림(포스터·현장 사진) 있는 게임을 세운다(오프닝 끝 두 판이 내려오는 장면). 판정은 대결 카드와 같은 stillMedia
+    const pictured = new Set(
+      toAwardEntries(await listGames(deps.db, { includeHidden: false }))
+        .filter((e) => stillMedia(e).kind !== "specimen")
+        .map((e) => e.id),
+    );
+    const run = newRun(ids, input.division, input.size, input.thirdPlace, deps.rng, (id) => pictured.has(id));
     const now = deps.now();
     const claims: DrawClaims = {
       drawId: deps.uuid(),

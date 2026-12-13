@@ -104,6 +104,23 @@ beforeEach(() => {
 afterEach(() => d1.close());
 
 describe("draw → submit", () => {
+  it("첫 판에는 포스터 있는 게임 둘이 선다(오프닝 끝 두 판)", async () => {
+    const poster = "https://nng-phinf.pstatic.net/MjAy/poster.png";
+    d1.sqlite.prepare("UPDATE games SET poster_url = ? WHERE id IN ('o03', 'o11')").run(poster);
+    let both = 0;
+    for (let s = 1; s <= 8; s++) {
+      seed = s;
+      const r = await draw({ division: "alltime", size: 16, thirdPlace: false });
+      expect(r.status).toBe(200);
+      const slots = r.body.run.bracket.slots as string[];
+      // 16강에 20개 중 16개만 들어가므로 포스터 게임이 빠진 대진도 있다. 들어온 포스터 게임은 모두 첫 판에 선다
+      const drawn = slots.filter((id) => id === "o03" || id === "o11").sort();
+      expect(slots.slice(0, 2).filter((id) => id === "o03" || id === "o11").sort()).toEqual(drawn);
+      if (drawn.length === 2) both++;
+    }
+    expect(both).toBeGreaterThan(0);
+  });
+
   it("1–3: 무상태 draw, 완결 제출 200, 같은 대진 재제출 409", async () => {
     const r = await draw({ division: "alltime", size: 16, thirdPlace: false });
     expect(r.status).toBe(200);

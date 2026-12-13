@@ -67,3 +67,40 @@ export function drawBracket(ids: readonly string[], size: number, rng: () => num
   }
   return { size, slots };
 }
+
+/** 첫 판(1라운드에서 처음 나오는 실제 판)에 그림 있는 게임이 서게 한다. 오프닝 끝에서 첫 대결의 두 판이 내려오는데,
+ *  그림 없는 판(표본 라벨)은 어둠 속에서 거의 보이지 않았다(12-13 사용자 요청).
+ *  1) 첫 판이 이미 둘 다 그림이면 그대로
+ *  2) 둘 다 그림인 실제 판이 뒤에 있으면 그 판과 첫 판을 통째로 맞바꾼다(짝은 그대로, 판 순서만 바뀐다)
+ *  3) 그런 판이 없으면 첫 판의 그림 없는 자리를 그 밖의 그림 있는 게임과 하나씩 맞바꾼다(그림 있는 게임이 모자라면 있는 만큼만)
+ *  부전승 자리(null)는 움직이지 않는다. 입력은 건드리지 않고 새 Bracket을 돌려준다 */
+export function leadWithPictures(bracket: Bracket, hasPicture: (id: string) => boolean): Bracket {
+  const slots = [...bracket.slots];
+  const out = () => ({ size: bracket.size, slots });
+  const matches = slots.length / 2;
+  const real = (i: number) => slots[2 * i + 1] !== null;
+  const pictured = (s: number) => slots[s] !== null && hasPicture(slots[s] as string);
+  const both = (i: number) => real(i) && pictured(2 * i) && pictured(2 * i + 1);
+  let first = 0;
+  while (first < matches && !real(first)) first++;
+  if (first === matches || both(first)) return out();
+  const swap = (x: number, y: number) => {
+    const tmp = slots[x];
+    slots[x] = slots[y];
+    slots[y] = tmp;
+  };
+  for (let i = first + 1; i < matches; i++) {
+    if (both(i)) {
+      swap(2 * first, 2 * i);
+      swap(2 * first + 1, 2 * i + 1);
+      return out();
+    }
+  }
+  for (const s of [2 * first, 2 * first + 1]) {
+    if (pictured(s)) continue;
+    const j = slots.findIndex((_, k) => k !== 2 * first && k !== 2 * first + 1 && pictured(k));
+    if (j === -1) break;
+    swap(s, j);
+  }
+  return out();
+}
