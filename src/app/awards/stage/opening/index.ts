@@ -150,7 +150,7 @@ export interface OpeningKit extends StageExtension {
   /** 받침 둘레 '2026 · YASIRO GAME AWARDS' 돋을새김 금 띠(트로피 그룹 안). 매크로 1의 디테일 부위. visible로 켜고 끈다 */
   engraving: THREE.Mesh | null;
   /** 뒤 하늘 안개(큰 구 안쪽, 위아래 그라데이션 + 옅은 색 구름). level 0~1(기본 0), 색 두 개 */
-  backdrop: { mesh: THREE.Mesh; level: number; low: THREE.Color; high: THREE.Color };
+  backdrop: { mesh: THREE.Mesh; level: number; low: THREE.Color; high: THREE.Color; seam: number; seamY: number };
   /** 바닥 반사 정도(0 = 거의 검은 막, 1 = 무대 그대로). 오프닝 기본 0.35(와이드에서 바닥 빛줄기가 시선을 뺏었다) */
   floorReflect: number;
   /** 단 계단 금선 밝기 배율(0~1, 기본 1). 매크로에서는 0 */
@@ -320,6 +320,9 @@ const BACKDROP_FRAG = /* glsl */ `
 uniform vec3 low;
 uniform vec3 high;
 uniform float level;
+uniform float seam;
+uniform float seamY;
+uniform vec3 fogC;
 varying vec3 vDir;
 float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -335,7 +338,11 @@ void main() {
   float a = hz * (0.35 + 0.65 * cloud);
   // 짙은 띠가 계단처럼 보이지 않게 아주 약한 디더
   a += (h(gl_FragCoord.xyy) - 0.5) / 255.0;
-  gl_FragColor = vec4(col * a * level, 1.0);
+  vec3 outc = col * a * level;
+  // 바닥 끝 이음(seam 0~1): 바닥이 끝나는 높이(seamY) 가까이에서는 하늘을 바닥 먼 곳 색(안개)으로 잇는다.
+  // 꿀붕이 근접에서 밝은 하늘 띠가 어두운 바닥 끝과 맞닿아 가로 선이 생겼다(모바일 20px에 밝기 16 → 8)
+  if (seam > 0.0) outc = mix(outc, fogC, seam * (1.0 - smoothstep(seamY, seamY + 0.16, d.y)));
+  gl_FragColor = vec4(outc, 1.0);
 }`;
 
 const GLOW_FRAG = /* glsl */ `
@@ -371,7 +378,14 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { low: { value: new THREE.Color(0x2a1d3d) }, high: { value: new THREE.Color(0x0d1a24) }, level: { value: 0 } },
+    uniforms: {
+      low: { value: new THREE.Color(0x2a1d3d) },
+      high: { value: new THREE.Color(0x0d1a24) },
+      level: { value: 0 },
+      seam: { value: 0 },
+      seamY: { value: -0.09 },
+      fogC: { value: new THREE.Color(0, 0, 0) },
+    },
     vertexShader: 'varying vec3 vDir;\nvoid main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: BACKDROP_FRAG,
   });
@@ -624,7 +638,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
     env,
     macroEnv,
     engraving,
-    backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24) },
+    backdrop: { mesh: backdropMesh, level: 0, low: new THREE.Color(0x2a1d3d), high: new THREE.Color(0x0d1a24), seam: 0, seamY: -0.09 },
     floorReflect: 0.35,
     stairEdge: 1,
     daisEnv: 1,
@@ -686,6 +700,10 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
       backdropMat.uniforms.level.value = bd;
       backdropMat.uniforms.low.value.copy(kit.backdrop.low);
       backdropMat.uniforms.high.value.copy(kit.backdrop.high);
+      backdropMat.uniforms.seam.value = kit.backdrop.seam;
+      backdropMat.uniforms.seamY.value = kit.backdrop.seamY;
+      const sceneFog = ctx.scene.fog as THREE.FogExp2 | null;
+      if (sceneFog) backdropMat.uniforms.fogC.value.copy(sceneFog.color);
       backdropMesh.visible = bd > 0.001;
       backdropMesh.position.copy(ctx.camera.position);
       if (stairEdgeMat) stairEdgeMat.color.multiplyScalar(Math.max(0, kit.stairEdge));

@@ -3190,7 +3190,9 @@
 :global(:root[data-match-proto='A'][data-match-call='32']) .match,
 :global(:root[data-match-proto='A'][data-match-call='33']) .match,
 :global(:root[data-match-proto='A'][data-match-call='34']) .match,
-:global(:root[data-match-proto='A'][data-match-call='35']) .match {
+:global(:root[data-match-proto='A'][data-match-call='35']) .match,
+:global(:root[data-match-proto='A'][data-match-call='36']) .match,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match {
   --ch: 46vh;
   --gap: 140px;
 }
@@ -3202,8 +3204,28 @@
 :global(:root[data-match-proto='A'][data-match-call='32']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='33']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='34']) .match[data-arrive] .versus,
-:global(:root[data-match-proto='A'][data-match-call='35']) .match[data-arrive] .versus {
+:global(:root[data-match-proto='A'][data-match-call='35']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='36']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
+}
+
+/* 36·37: 판이 선 뒤 글자가 1.1초 늦게 떴다(35 녹화: 판 섬 15.7초, 제목 16.8–17.1초). 판이 서는 박자에 이어 제목 → 이름 → 도구 순서로 */
+:global(:root[data-match-proto='A'][data-match-call='36']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='36']) .match[data-intro]:not([data-entering]) .round,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match[data-intro]:not([data-entering]) .protoTitle,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match[data-intro]:not([data-entering]) .round {
+  animation: openingArrive 0.5s ease-out 0.05s both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='36']) .match[data-intro]:not([data-entering]) .cardName,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match[data-intro]:not([data-entering]) .cardName {
+  animation: openingArrive 0.5s ease-out 0.2s both;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='36']) .match[data-intro]:not([data-entering]) .tools,
+:global(:root[data-match-proto='A'][data-match-call='37']) .match[data-intro]:not([data-entering]) .tools {
+  animation: openingArrive 0.5s ease-out 0.4s both;
 }
 
 @media (max-width: 480px) {
@@ -3214,8 +3236,15 @@
   :global(:root[data-match-proto='A'][data-match-call='32']) .match,
   :global(:root[data-match-proto='A'][data-match-call='33']) .match,
   :global(:root[data-match-proto='A'][data-match-call='34']) .match,
-  :global(:root[data-match-proto='A'][data-match-call='35']) .match {
+  :global(:root[data-match-proto='A'][data-match-call='35']) .match,
+  :global(:root[data-match-proto='A'][data-match-call='36']) .match {
     --ch: 42vh;
+    --gap: 16px;
+  }
+
+  /* 37: 모바일 카드를 포스터 비율(3:4)로. 42vh면 폭:높이 0.46이라 포스터 양옆이 크게 잘렸다(HER TREES → ER TREE). 카드 폭 163px × 4/3 */
+  :global(:root[data-match-proto='A'][data-match-call='37']) .match {
+    --ch: 217px;
     --gap: 16px;
   }
 }

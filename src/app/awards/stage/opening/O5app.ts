@@ -261,7 +261,7 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  24 = 트로피에서 바로 컷(검정 없음): 트로피가 밝은 채 다가가다 이음 순간 대결 화면으로 끊는다(handoff 4 '시선 맞추기', 21의 꿀붕이 → 92편 컷과 같은 문법)
  *  25 = 트로피 빛 속에 두 판: 트로피가 완전히 꺼지지 않고 흐린 빛으로 남고, 그 위로 두 판이 겹쳐 떠오른다(handoff 5 '빛 이어 가기')
  *  26 = 무대 위에 대결: 객석·트로피 모두 검정까지 가지 않고 어둡게 켜진 무대가 대결 화면 바탕으로 남는다 */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35;
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37;
 /** 12-13 "24·25·26 셋 다 별로" → 실제 레퍼런스(launch/research6-refs): 넘어가는 순간마다 강한 사건 하나(LCK 금빛 날개 섬광, SF6 흰 섬광, UFC 금색 와이프, 롤드컵 빛기둥).
  *  지금까지는 모두 조용한 페이드였다. 무대·확대는 21 그대로(트로피는 끝까지 밝게).
  *  27 = 섬광(SF6·LCK): 트로피 빛이 하얗게 차올라 화면을 덮고, 섬광이 걷히며 대결 화면이 남는다
@@ -273,7 +273,7 @@ export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 1
  *  판이 그 빛을 따라 내려옴(빛에 들어서며 밝아짐), 금빛 반짝이 비(fx31.ts), 검정 줄이기(제목이 트로피 암전과 겹치고 판이 30보다 일찍) */
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 35 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 37 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 /** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
@@ -314,6 +314,12 @@ const TAIL34 = { rise: 2.2, riseLen: 0.55, drop: 2.6, dropLen: 0.6, peak: 0.4, c
 /** 35 = 34 + 트로피 제자리 암전(12-13 사용자 "꿀붕이 트로피가 아래로 내려가는 모습이 안 보였으면"): 34는 앵글 들림(2.2–2.75)이 트로피가 꺼지는 동안이라
  *  트로피가 가라앉아 보였다. 들림을 트로피가 다 꺼진 뒤(2.45) 판이 화면에 들어오기 전(2.65)의 검정 0.2초 안으로 */
 const TAIL35 = { rise: 2.45, riseLen: 0.2 } as const;
+/** 36 = 35 마무리(12-13 사용자 "세세한 부분, 더하지 말고 완성도"). 0.1초 리뷰(scratchpad f35 시트)에서 찾은 결함만 고친다:
+ *  A4 띠 왼쪽 탐(스치는 빛을 A4_RAKE_LOW배로), 꿀붕이 뒤 하늘·바닥 가로 선(SEAM_Y = 바닥 끝 방향 y, 녹화 행에서 계산),
+ *  내려오는 판 위 회색 테(돌 판 윗면, posters commit), 판이 선 뒤 글자가 1.1초 늦게 뜸(awards.module.css).
+ *  37 = 36 + 모바일 대결 카드를 3:4로(36은 폭:높이 0.46이라 포스터가 많이 잘림) */
+const A4_RAKE_LOW = 0.7;
+const SEAM_Y = -0.09;
 /** 0→1, u < a: 가속(c1·u²), 그 뒤 감속(1 − c2·(1−u)³). 값·기울기가 a에서 이어진다 */
 function dropEase(u: number, a: number): number {
   const c1 = 1 / (a * a + (2 * a * (1 - a)) / 3);
@@ -321,7 +327,7 @@ function dropEase(u: number, a: number): number {
   const c2 = (2 * c1 * a) / (3 * (1 - a) * (1 - a));
   return 1 - c2 * Math.pow(1 - u, 3);
 }
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff, 31: TAIL31.handoff, 32: TAIL32.handoff, 33: TAIL33.handoff, 34: TAIL34.handoff, 35: TAIL34.handoff };
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff, 31: TAIL31.handoff, 32: TAIL32.handoff, 33: TAIL33.handoff, 34: TAIL34.handoff, 35: TAIL34.handoff, 36: TAIL34.handoff, 37: TAIL34.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -482,6 +488,8 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
         fp.shape.fill(1);
         fp.crop.fill(1);
       }
+      kit.backdrop.seam = 0;
+      const polish = proto === 'A' && call >= 36;
       if (t < A4_AT) {
         // 검은 막 뒤: 입장 무대 그대로
         O5.idle(kit);
@@ -492,6 +500,8 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
         // A4(막이 걷히며 떠오른다). 회전이 끝나기 전(A4 시계 3.7)부터 잠겨 4.4에 검정
         const a = t - A4_AT;
         moveClip('T2b', Math.min(a, A4_DARK), kit, run);
+        // 36: 빛 경계가 문구 가운데를 지나는 동안(A4 시계 2.6–3.4) 띠 왼쪽이 하얗게 탔다(화면 1% 포화) → 스치는 빛을 그때만 낮춘다
+        if (polish) kit.burst.intensity *= lerp(1, A4_RAKE_LOW, sm(1.9, 2.7, a));
         const zoom = proto === 'A' && call === 14;
         // 20·21도 A4 끝은 18과 같다: 띠는 고르게 빛을 받아 반짝임 하나만 남길 수 없었다(0.15 = 흐린 띠가 멈춘 화면, 0.05 = 0.1초 만에 꺼짐).
         // 검정(대결 화면 마운트 멈춤)은 남기고, 꿀붕이가 검정에서가 아니라 반짝임에서 켜진다
@@ -504,6 +514,11 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
         const drift = proto === 'A' && call >= 17;
         const mode = proto === 'A' && call >= 21 ? 'cut' : proto === 'A' && call === 20 ? 'glint' : 'fade';
         kkulShot(kit, t - KKUL_AT, zoom || drift ? ZOOM_FADE : FADE_OUT, mode);
+        // 36: 꿀붕이 뒤 호박빛 하늘이 바닥 끝과 가로 선으로 맞닿았다 → 바닥 끝 가까이를 바닥 먼 곳 색으로 잇는다
+        if (polish) {
+          kit.backdrop.seam = 1;
+          kit.backdrop.seamY = SEAM_Y;
+        }
         if (zoom) zoomOut(kit, t - KKUL_AT, SHOT_LEN);
         // 17: 정지 컷이던 꿀붕이에 느린 다가감(장면 내내 등속, 거리의 9%)
         if (drift) kit.camera.path = zoomed(kit.camera.path as CamSampler, 0.09 * clamp01((t - KKUL_AT) / SHOT_LEN));
@@ -605,7 +620,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
       if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
       if (proto === 'A' && call === 15) return launch15Pose(kit, 99);
-      if (proto === 'A' && (call >= 30 && call <= 35)) return up30Pose(kit, 1, 1);
+      if (proto === 'A' && (call >= 30 && call <= 37)) return up30Pose(kit, 1, 1);
       if (proto === 'A' && (call === 28 || call === 29)) return wideCamera(kit.portrait, kit.ctx.camera.aspect);
       if (proto === 'A' && call >= 16) return land16Pose(kit, 1);
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
@@ -710,7 +725,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
-  if (proto === 'A' && (call >= 30 && call <= 35)) {
+  if (proto === 'A' && (call >= 30 && call <= 37)) {
     const drop0 =
       call === 31 ? TAIL31.drop
       : call === 32 ? (kit.portrait ? TAIL32.drop : TAIL32.dropWide)
@@ -722,7 +737,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     if (call >= 33) f.grade.fill(0);
     // 21과 같은 다가감·객석 소등(트로피는 끝까지 밝다) → 카메라가 위로 올라가며 앵글이 들리고, 위에서 포스터 두 장이 내려온다
     const p = land16Progress(call, c);
-    const rise = call === 35 ? TAIL35 : call === 34 ? TAIL34 : TAIL30;
+    const rise = call >= 35 ? TAIL35 : call === 34 ? TAIL34 : TAIL30;
     kit.camera.path = up30Path(kit, p, clamp01((c - rise.rise) / rise.riseLen));
     const houseOff = sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c);
     const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
