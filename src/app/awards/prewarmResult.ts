@@ -7,8 +7,12 @@ import type { AwardEntry } from '@/lib/awards/types';
 // 렌더러·셰이더는 만들지 않는다(우승작이 정해지기 전엔 장면이 없다).
 export function prewarmResultStage(finalists: readonly AwardEntry[]): () => void {
   // 실측 전후 비교용, 머지 전 제거: localStorage 'yasiro-awards-proto-nowarm' = '1'이면 미리 준비하지 않는다
-  if (window.localStorage.getItem('yasiro-awards-proto-nowarm') === '1') return () => {};
-  void import('./stage/createStage');
+  try {
+    if (window.localStorage.getItem('yasiro-awards-proto-nowarm') === '1') return () => {};
+  } catch {
+    // 저장소 접근이 막혀도 미리 준비는 계속한다
+  }
+  import('./stage/createStage').catch(() => {});
   const imgs = finalists.flatMap((e) => {
     const it = orbitItems([e], 1)[0];
     if (it === undefined) return [];

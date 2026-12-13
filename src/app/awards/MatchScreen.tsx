@@ -73,7 +73,10 @@ export default function MatchScreen({
   const activeEntry = active === null ? null : active === a.id ? a : b;
   const activeClip = activeEntry === null ? null : cardMedia(activeEntry);
 
-  const togglePlay = (id: string) => setPlaying(active === id ? null : { pickIndex: match.pickIndex, id });
+  const togglePlay = (id: string) => {
+    if (chosen !== null || beatOn) return;
+    setPlaying(active === id ? null : { pickIndex: match.pickIndex, id });
+  };
   const closePlayer = () => {
     const id = active;
     setPlaying(null);
@@ -105,18 +108,21 @@ export default function MatchScreen({
     return () => window.clearTimeout(t);
   }, [beatOn]);
   const pick = (id: string) => {
-    if (chosen !== null || beatOn) return;
+    if (chosen !== null || beatOn || chosenTimer.current !== null) return;
     setPlaying(null);
     const pickIndex = match.pickIndex;
     const next = advance(run, id, pickIndex);
     const nextMatch = currentMatch(next);
     const nextLabel = nextMatch === null ? null : progress(next).label;
-    const beatNext = nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel, over: false } : null;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const beatNext = !reduced && nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel, over: false } : null;
     setChosenAt({ pickIndex, id });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
       if (beatNext !== null) setBeat(beatNext);
       onPick(id, pickIndex);
+      // 다음 판으로 넘어갔으니 이 선택은 끝났다(되돌려 같은 판으로 돌아와도 선택이 되살아나 잠기지 않게)
+      setChosenAt(null);
     }, chosenMs(nextMatch === null));
   };
   // 마지막 판(결승 또는 마지막 판 하나만 남은 대진)이 떠 있는 동안 결과 무대 준비를 미리 시작한다(결과까지의 검은 시간)
@@ -191,6 +197,7 @@ export default function MatchScreen({
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     setPlaying(null);
+    setBeat(null);
     onUndo();
   };
   // 처음으로: 고른 게 있으면 페이지 안 확인 대화상자(위촉장과 같은 모양)를 연다. 브라우저 기본 confirm은 무대와 어긋난다
