@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { FastForward, Pause, Play } from 'lucide-react';
 import Link from 'next/link';
-import Button from '@/components/Button';
 import { DIVISIONS, DIVISION_LABEL, divisionAvailable, rankingsHref } from '@/lib/awards/entries';
 import { DRAW_LOADING_TEXT } from '@/lib/awards/client';
 import {
@@ -19,7 +18,7 @@ import {
 } from '@/lib/awards/labels';
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
-import AwardsStage from './AwardsStage';
+import AwardsStage, { type OpeningApi } from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
 import styles from './awards.module.css';
 
@@ -28,7 +27,8 @@ import styles from './awards.module.css';
 // "심사 시작하기"를 누르면 심사위원 위촉장 모달(<dialog>)에서 부문·대진·3·4위전을 고르고 "시작하기"로 출발한다(2026-11-27 사용자 요청).
 // 두 번째 방문부터는 짧은 연출(SEEN_KEY), 동작 줄이기면 완성된 장면. 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
 // 2026-11-27 사용자 결정), 재방문은 아무 곳이나 누르거나 아무 키나 눌러도 건너뛴다.
-// 시작하면 카메라가 고리 안으로 날아들고(launching) 화면이 암전된 뒤 대결 화면이 열린다(대진 요청은 AwardsApp이 함께 보낸다).
+// 시작하면 오프닝(stage/opening/O5app)이 돌고 첫 판 카드로 이어진다. 오프닝을 못 쓰면(준비 늦음·동작 줄이기) 카메라가 고리 안으로 날아들고(launching)
+// 화면이 암전된 뒤 대결 화면이 열린다(대진 요청·고르기는 AwardsApp).
 const SEEN_KEY = 'yasiro-awards-intro-seen';
 
 /** 연출 방식별 자막·버튼 시각(초, 무대 시계 출발 기준). 무대 시간표(stage/createStage STAGE_TIMELINES)와 맞물린다:
@@ -52,6 +52,9 @@ export default function SetupScreen({
   drawing,
   drawError,
   onStart,
+  opening,
+  openingVeil = null,
+  onOpening,
 }: {
   division: Division;
   counts: Record<Division, number>;
@@ -68,6 +71,12 @@ export default function SetupScreen({
   /** 뽑기 실패 문구. 없으면 null */
   drawError: string | null;
   onStart: () => void;
+  /** 오프닝 단계: running = 무대만 남기고 UI를 거둔다(대결 화면이 위에 얹힌다), backdrop = 첫 판 뒤 무대가 대결 화면의 배경으로 남는다. 없으면 입장 화면 */
+  opening?: 'running' | 'backdrop' | null;
+  /** 오프닝 들어가기 검은 막(초): 다 덮이면 위촉장을 닫고, 다 걷히면 막을 닫는다. 불투명도는 무대가 정한다 */
+  openingVeil?: { black: number; end: number } | null;
+  /** 오프닝 키트 손잡이(준비되면) */
+  onOpening?: (api: OpeningApi | null) => void;
 }) {
   const n = counts[division];
   const options = sizeOptions(n);
@@ -75,6 +84,9 @@ export default function SetupScreen({
   const note = selected === undefined ? null : thirdPlaceNote(selected.size, n);
   const canThird = selected !== undefined && thirdPlaceAvailable(selected.size, n);
   const canStart = divisionAvailable(n) && selected !== undefined && !drawing;
+  const inOpening = opening === 'running' || opening === 'backdrop';
+  // 오프닝이 돌면 출발 암전(curtain·카메라 돌진)은 쓰지 않는다
+  const launching = drawing && !inOpening;
   const lines = ceremonyLines(nominees.length);
 
   // 연출 방식은 처음 한 번 정한다
@@ -149,24 +161,36 @@ export default function SetupScreen({
   const captionIndex = cues.captions.reduce((acc, at, i) => (at >= 0 && elapsed >= at ? i : acc), -1);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const veilRef = useRef<HTMLDialogElement>(null);
   const openSettings = () => {
     dialogRef.current?.showModal();
     // 처음 초점은 주 행동(시작하기)에. 기본값이면 첫 라디오에 초점 테두리가 생겨 선택된 것처럼 보였다
     dialogRef.current?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
   };
   const closeSettings = () => dialogRef.current?.close();
+  // 시작하기: 위촉장을 0.3초 페이드로 닫는다(출발 1차 진단 A: 한 프레임에 사라졌다)
+  const [leaving, setLeaving] = useState(false);
+  const closeSoftly = () => {
+    setLeaving(true);
+    window.setTimeout(() => {
+      dialogRef.current?.close();
+      setLeaving(false);
+    }, 300);
+  };
 
   return (
     <section
       className={styles.ceremony}
-      data-launch={drawing || undefined}
+      data-launch={launching || undefined}
+      data-opening={inOpening || undefined}
+      data-hide-footer={inOpening ? '' : undefined}
       data-ceremony=""
       data-playing={(!finished && !drawing) || undefined}
       data-finished={finished || undefined}
       data-first={intro === 'full' || undefined}
       onPointerDown={finished || intro === 'full' ? undefined : skip}
     >
-      <AwardsStage entries={nominees} intro={intro} launching={drawing} skipKey={skipKey} paused={paused} onReady={onReady} />
+      <AwardsStage entries={nominees} intro={intro} launching={launching} skipKey={skipKey} paused={paused && !inOpening} onReady={onReady} {...(onOpening ? { onOpening } : {})} />
 
       {/* 준비 박자: 포스터를 읽고 셰이더를 예열하는 동안(무대 시계 출발 전) 검은 화면 대신 "곧 시작된다"를 보인다 */}
       <div className={styles.preparing} data-hide={elapsed >= 0 || undefined} aria-hidden="true">
@@ -188,7 +212,7 @@ export default function SetupScreen({
 
       <header className={styles.ceremonyTop} data-show={elapsed >= cues.title || undefined}>
         <p className={styles.kicker}>{CEREMONY_EYEBROW}</p>
-        {/* 금박 제목: 그림자는 따로 깐 복제 글자(배경을 글자로 자른 금박에 그림자를 직접 걸면 탁해진다) */}
+        {/* 상아 단색 제목(결과·순위와 같은 말투, 금은 트로피·링·선에만). 그림자는 따로 깐 복제 글자 */}
         <h1 ref={headingRef} tabIndex={-1} className={styles.ceremonyTitle}>
           <span className={styles.titleShade} aria-hidden="true">
             {PAGE_TITLE}
@@ -211,9 +235,9 @@ export default function SetupScreen({
 
         <div className={styles.cta} data-show={finished || undefined} inert={!finished}>
           <div className={styles.ctaRow}>
-            <Button variant="primary" size="lg" className={styles.ctaButton} disabled={drawing || !DIVISIONS.some((d) => divisionAvailable(counts[d]))} onClick={openSettings}>
+            <button type="button" className={styles.ctaButton} disabled={drawing || !DIVISIONS.some((d) => divisionAvailable(counts[d]))} onClick={openSettings}>
               {drawing ? DRAW_LOADING_TEXT : START_LABEL}
-            </Button>
+            </button>
             <Link href={rankingsHref(division)} className={styles.ctaSecondary}>
               {RESULTS_LINK_LABEL}
             </Link>
@@ -233,9 +257,13 @@ export default function SetupScreen({
       {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
       <div className={styles.curtain} aria-hidden="true" />
 
+      {/* 오프닝 들어가기 검은 막(위촉장 위 top layer). 장식이라 내용 없음 */}
+      <dialog ref={veilRef} className={styles.openingVeil} data-opening-veil="" aria-hidden="true" />
+
       <dialog
         ref={dialogRef}
         className={styles.judgeDialog}
+        data-leaving={leaving || undefined}
         aria-labelledby="judge-title"
         onClick={(e) => {
           if (e.target === e.currentTarget) closeSettings();
@@ -325,19 +353,29 @@ export default function SetupScreen({
             <button type="button" className={styles.judgeCancel} onClick={closeSettings}>
               취소
             </button>
-            <Button
-              variant="primary"
-              size="lg"
+            <button
+              type="button"
               className={styles.ctaButton}
               disabled={!canStart}
               data-autofocus=""
               onClick={() => {
-                closeSettings();
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (onOpening && openingVeil && !reduced) {
+                  // 검은 막이 위촉장째 화면을 덮는다(위촉장 투명도 페이드는 GPU 멈춤을 냈다). 덮인 뒤 위촉장을, 걷힌 뒤 막을 닫는다
+                  const v = veilRef.current;
+                  if (v) {
+                    v.style.opacity = '0';
+                    v.showModal();
+                  }
+                  window.setTimeout(closeSettings, openingVeil.black * 1000);
+                  window.setTimeout(() => veilRef.current?.close(), openingVeil.end * 1000 + 100);
+                } else if (onOpening) closeSoftly();
+                else closeSettings();
                 onStart();
               }}
             >
               {CONFIRM_START_LABEL}
-            </Button>
+            </button>
           </div>
         </div>
       </dialog>

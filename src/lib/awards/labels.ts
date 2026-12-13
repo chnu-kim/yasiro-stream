@@ -4,7 +4,9 @@ import type { Division, Placement, Progress, SizeOption } from "./types.ts";
 
 export const PAGE_TITLE = "2026 야시로 게임 어워즈";
 /** /awards/rankings 제목(새 문구, 사용자 확인 전) */
-export const RANKINGS_PAGE_TITLE = "게임 어워즈 집계 순위";
+/** 순위 페이지 제목. 입장 화면 링크(RESULTS_LINK_LABEL)와 같은 말이다. "지금까지의 심사 결과"는 내 결과인지 모두의 결과인지
+ *  헷갈려 바꿨다(2026-11-27, 처음 온 사람이 바로 알아듣는 문구) */
+export const RANKINGS_PAGE_TITLE = "모두의 심사 결과";
 
 /** 시상식 패러디 부문 상 이름(영문 의전 라벨, Cinzel). 한글 부문 이름은 entries.ts DIVISION_LABEL */
 export const DIVISION_AWARD: Record<Division, string> = { alltime: "Best Game of All Time", "2026": "Best Game of 2026" };
@@ -13,7 +15,32 @@ export const DIVISION_AWARD: Record<Division, string> = { alltime: "Best Game of
 export const START_LABEL = "심사 시작하기";
 /** 위촉장(설정 모달) 안의 출발 버튼. "심사 시작하기"를 누르면 위촉장이 열리고 여기서 시작한다(2026-11-27 사용자 요청) */
 export const CONFIRM_START_LABEL = "시작하기";
-export const RESULTS_LINK_LABEL = "지금까지의 심사 결과";
+export const RESULTS_LINK_LABEL = RANKINGS_PAGE_TITLE;
+/** 결과 화면 제목. 주인공은 내가 고른 결과다(모두의 결과는 RANKINGS_PAGE_TITLE) */
+export const RESULT_TITLE = "내가 고른 우승작";
+/** "처음으로" 확인 대화상자. 내부 용어("대진") 대신 무엇을 잃는지 말한다. 기본 포커스는 계속 고르기(안전한 쪽) */
+export const RESTART_CONFIRM = {
+  text: "지금까지 고른 게 모두 사라져요. 처음으로 돌아갈까요?",
+  confirm: "처음으로",
+  cancel: "계속 고르기",
+} as const;
+
+/** 대결 화면 누적 진행: "15판 중 3판". "전체 3/15"는 무엇의 수인지 알기 어려웠다 */
+export function overallLabel(done: number, total: number): string {
+  return `${total}판 중 ${done}판`;
+}
+
+/** 대결 화면 아래 진행 줄(막대 + "7/15"). 숫자와 막대는 같은 기준(지금 판)이다: 7번째 판이면 "7/15"이고 막대도 7/15만큼 찬다.
+ *  3차에서 숫자는 지금 판, 막대는 끝낸 판이라 한 칸 어긋났다. 끝난 상태(done = total)는 total에 멈춘다 */
+export function matchMeter(done: number, total: number): { text: string; fraction: number } {
+  const n = Math.min(done + 1, total);
+  return { text: `${n}/${total}`, fraction: total > 0 ? n / total : 0 };
+}
+
+/** 대결 카드 이름 아래 날짜: "첫 플레이 2026.06.16"(/games와 같은 말). 날짜가 없으면 "날짜 기록 없음" */
+export function firstPlayedLabel(iso: string | null): string {
+  return iso === null ? "날짜 기록 없음" : `첫 플레이 ${iso.replaceAll("-", ".")}`;
+}
 export const JUDGE_TITLE = "2026 야시로 게임 어워즈 심사위원";
 /** 제목 위 영문 의전 라벨(Cinzel) */
 export const CEREMONY_EYEBROW = "The 2026 Yasiro Game Awards";

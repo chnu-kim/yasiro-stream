@@ -8,10 +8,11 @@ import { checkSameOrigin } from "../http.ts";
 import { readJsonBody } from "../json-body.ts";
 import { DIVISIONS, toAwardEntries } from "./entries.ts";
 import { newRun } from "./flow.ts";
+import { stillMedia } from "./media.ts";
 import { deriveAwardKeys } from "./keys.ts";
 import { ipBucket, kstDay, limitKeyHash, secondsUntilNextKstDay, SUBMIT_LIMIT_PER_DAY } from "./limit.ts";
 import { SIZE_LADDER, sizeEnabled } from "./options.ts";
-import { rankTally, type Rankings } from "./rankings.ts";
+import { boardIds, championBoard, rankTally, type ChampionBoard, type Rankings } from "./rankings.ts";
 import { loadDivisionCandidates, loadPlayedDates, loadRankingRows, readLimitCount, recordRun } from "./repo.ts";
 import { DRAW_TTL_SECONDS, signDraw, verifyDraw, type DrawClaims } from "./token.ts";
 import { MAX_PICKS, verifyRun } from "./verify.ts";
@@ -202,7 +203,13 @@ export function handleDraw(req: Request, deps: AwardsDeps): Promise<Response> {
     if (input === null) return badRequest();
     const ids = await loadDivisionCandidates(deps.db, input.division);
     if (!sizeEnabled(input.size, ids.length)) return fail(422, "size_unavailable", "후보 수가 바뀌어 이 대진을 뽑을 수 없어요.");
-    const run = newRun(ids, input.division, input.size, input.thirdPlace, deps.rng);
+    // 첫 판에는 그림(포스터·현장 사진) 있는 게임을 세운다(오프닝 끝 두 판이 내려오는 장면). 판정은 대결 카드와 같은 stillMedia
+    const pictured = new Set(
+      toAwardEntries(await listGames(deps.db, { includeHidden: false }))
+        .filter((e) => stillMedia(e).kind !== "specimen")
+        .map((e) => e.id),
+    );
+    const run = newRun(ids, input.division, input.size, input.thirdPlace, deps.rng, (id) => pictured.has(id));
     const now = deps.now();
     const claims: DrawClaims = {
       drawId: deps.uuid(),
@@ -301,9 +308,10 @@ export async function loadAwardsPage(deps: AwardsDeps, cookieHeader: string | nu
 }
 
 /** /awards/rankings 서버 컴포넌트용. rankings null = 순위를 읽지 못함(0013 미적용 등, 페이지는 열고 실패 문구를 보인다).
- *  entries = 순위(우승·승률 목록)에 든 게임만(번호는 전체 목록 기준) */
+ *  board = 화면용 우승 횟수 표(championBoard: 공동 순위, 우승 1회 게임까지). rankings(승률 목록 포함)는 API와 같은 값으로 남긴다.
+ *  entries = board에 든 게임만(번호는 전체 목록 기준). rankings와 board는 함께 null이다 */
 export type AwardsRankingsPageResult =
-  | { kind: "ok"; division: Division; rankings: Rankings | null; entries: AwardEntry[] }
+  | { kind: "ok"; division: Division; rankings: Rankings | null; board: ChampionBoard | null; entries: AwardEntry[] }
   | { kind: "denied" }
   | { kind: "error" };
 
@@ -317,17 +325,21 @@ export async function loadAwardsRankingsPage(deps: AwardsDeps, cookieHeader: str
     return { kind: "error" };
   }
   let rankings: Rankings | null;
+  let board: ChampionBoard | null;
   try {
     const { runs, rows } = await loadRankingRows(deps.db, division, visible);
     rankings = rankTally(runs, rows);
+    const names = new Map(visible.map((g) => [g.id, g.name]));
+    board = championBoard(rows, (id) => names.get(id));
   } catch (error) {
     unexpected(deps, error);
     rankings = null;
+    board = null;
   }
-  const ranked = new Set(rankings === null ? [] : [...rankings.byChampionships, ...rankings.byWinRate].map((r) => r.id));
+  const ranked = new Set(board === null ? [] : boardIds(board));
   // 번호(no)는 전체 목록 기준이라 거르기 전에 만든다
   const entries = toAwardEntries(visible).filter((e) => ranked.has(e.id));
-  return { kind: "ok", division, rankings, entries };
+  return { kind: "ok", division, rankings, board, entries };
 }
 
 // ---------- 포스터 중계 ----------

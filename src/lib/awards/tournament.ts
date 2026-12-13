@@ -188,6 +188,17 @@ export function placements(state: TournamentState): Placement[] | null {
   return out;
 }
 
+/** 끝났을 때만. 우승작이 이겨 온 길: 실제로 치른 판(부전승 제외)을 첫 라운드부터 결승까지.
+ *  결과 화면이 "내가 고른 길"로 그린다. 끝나지 않았으면 null */
+export function championPath(state: TournamentState): { label: string; opponent: string }[] | null {
+  const { played, current } = mustReplay(state);
+  if (current !== null) return null;
+  const champion = played[played.length - 1].winner;
+  return played
+    .filter((m) => m.kind === "main" && m.winner === champion)
+    .map((m) => ({ label: roundLabel(state.bracket.size / 2 ** m.round), opponent: m.loser }));
+}
+
 /** 실제로 치른 판만(부전승 제외, 3·4위전 포함) 게임별 승·패. 진행 중이어도 지금까지 기준. 한 판도 안 한 게임은 키가 없다 */
 export function tally(state: TournamentState): Record<string, GameRecordTally> {
   const out: Record<string, GameRecordTally> = {};

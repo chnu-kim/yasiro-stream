@@ -137,6 +137,29 @@ export function emptyRankingText(runs: number, list: "championships" | "winRate"
   return list === "winRate" ? `대결 ${MIN_DECIDED_MATCHES}판을 채운 게임이 아직 없어요.` : "아직 집계된 대진이 없어요.";
 }
 
+// 순위 화면(3차 시안) 문구. TEMP(임시 문구, 사용자 확인 전): "공동", "우승 N", "한 번씩 우승한 게임" — 2차 시안 문구를 옮겨 왔다
+
+/** "1위" / "공동 2위". 낭독기도 "공동"을 읽도록 글자로 둔다 */
+export function rankText(rank: number, shared: boolean): string {
+  return `${shared ? "공동 " : ""}${rank}위`;
+}
+
+/** "우승 3" */
+export function championshipsText(championships: number): string {
+  return `우승 ${championships}`;
+}
+
+/** 우승 1회 게임 묶음의 머리 */
+export const ONCE_LABEL = "한 번씩 우승한 게임";
+
+/** 우승 1회 목록 펼치기 버튼. TEMP(임시 문구, 사용자 확인 전) */
+export function onceMoreText(hidden: number): string {
+  return `그 밖에 ${hidden}편 보기`;
+}
+
+/** 우승 1회 목록 접기 버튼. TEMP(임시 문구, 사용자 확인 전) */
+export const ONCE_LESS_LABEL = "접기";
+
 export function winRateNote(minMatches: number): string {
   return `대결 ${minMatches}판 이상인 게임만 보여요.`;
 }

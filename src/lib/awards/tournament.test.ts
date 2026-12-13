@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { drawBracket } from "./draw.ts";
 import { nextPow2, sizeEnabled, sizeOptions, thirdPlaceAvailable } from "./options.ts";
 import {
+  championPath,
   currentMatch,
   entrantCount,
   isComplete,
@@ -97,6 +98,7 @@ describe("4강 꽉 참", () => {
     expect(shape(cur(s))).toEqual(["main", 1, 0, "a", "d"]);
     expect(isComplete(s)).toBe(false);
     expect(placements(s)).toBeNull();
+    expect(championPath(s)).toBeNull();
     s = go(s, "d");
     expect(seen).toEqual(["4강 1/2", "4강 2/2", "3·4위전 1/1", "결승 1/1"]);
     expect(isComplete(s)).toBe(true);
@@ -108,6 +110,11 @@ describe("4강 꽉 참", () => {
       { rank: "fourth", id: "b" },
     ]);
     expect(progress(s)).toEqual({ label: "결승", matchNo: 1, matchCount: 1, done: 4, total: 4 });
+    // 우승작 d의 길: 4강에서 c, 결승에서 a(3·4위전은 우승작의 판이 아니다)
+    expect(championPath(s)).toEqual([
+      { label: "4강", opponent: "c" },
+      { label: "결승", opponent: "a" },
+    ]);
     expect(tally(s)).toEqual({
       a: { wins: 1, losses: 1 },
       b: { wins: 0, losses: 2 },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byeMatches, drawBracket, shuffle } from "./draw.ts";
+import { byeMatches, drawBracket, leadWithPictures, shuffle } from "./draw.ts";
 import { nextPow2, sizeEnabled, sizeOptions } from "./options.ts";
 
 /** 테스트용 시드 PRNG(mulberry32). 커버리지 대상 밖에 두려고 테스트 파일 안에 둔다 */
@@ -176,4 +176,41 @@ describe("drawBracket", () => {
       }
     }
   }, 30_000); // 전수 검사라 커버리지 계측(pnpm test:coverage) 아래에서 기본 5초를 넘길 수 있다
+});
+
+describe("leadWithPictures", () => {
+  const pic = (ids: string) => (id: string) => ids.includes(id);
+  const b = (...slots: (string | null)[]) => ({ size: slots.length, slots });
+
+  it("첫 판이 이미 둘 다 그림이면 그대로(새 객체, 입력은 건드리지 않음)", () => {
+    const input = b("a", "b", "c", "d");
+    const out = leadWithPictures(input, pic("ab"));
+    expect(out).toEqual(input);
+    expect(out.slots).not.toBe(input.slots);
+  });
+
+  it("둘 다 그림인 뒤 판과 첫 판을 통째로 맞바꾼다(짝은 그대로)", () => {
+    const input = b("a", "b", "c", "d", "e", "f", "g", "h");
+    expect(leadWithPictures(input, pic("aefh")).slots).toEqual(["e", "f", "c", "d", "a", "b", "g", "h"]);
+    expect(input.slots).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  });
+
+  it("첫 실제 판은 부전승 판 다음이다. 부전승 자리(null)는 움직이지 않는다", () => {
+    expect(leadWithPictures(b("a", null, "b", "c", "d", "e", "f", null), pic("de")).slots).toEqual(["a", null, "d", "e", "b", "c", "f", null]);
+  });
+
+  it("둘 다 그림인 판이 없으면 그림 없는 자리를 그림 있는 게임과 하나씩 맞바꾼다(부전승 게임 포함)", () => {
+    expect(leadWithPictures(b("a", null, "b", "c", "d", "e", "f", "g"), pic("adf")).slots).toEqual(["b", null, "a", "d", "c", "e", "f", "g"]);
+    // 이미 그림인 자리는 그대로 두고 나머지 한 자리만
+    expect(leadWithPictures(b("a", "b", "c", "d"), pic("bc")).slots).toEqual(["c", "b", "a", "d"]);
+  });
+
+  it("그림 있는 게임이 모자라면 있는 만큼만, 하나도 없으면 그대로", () => {
+    expect(leadWithPictures(b("a", "b", "c", "d"), pic("d")).slots).toEqual(["d", "b", "c", "a"]);
+    expect(leadWithPictures(b("a", "b", "c", "d"), pic("")).slots).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("실제 판이 없으면(부전승뿐) 그대로", () => {
+    expect(leadWithPictures(b("a", null), pic("a")).slots).toEqual(["a", null]);
+  });
 });

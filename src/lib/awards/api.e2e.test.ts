@@ -104,6 +104,23 @@ beforeEach(() => {
 afterEach(() => d1.close());
 
 describe("draw → submit", () => {
+  it("첫 판에는 포스터 있는 게임 둘이 선다(오프닝 끝 두 판)", async () => {
+    const poster = "https://nng-phinf.pstatic.net/MjAy/poster.png";
+    d1.sqlite.prepare("UPDATE games SET poster_url = ? WHERE id IN ('o03', 'o11')").run(poster);
+    let both = 0;
+    for (let s = 1; s <= 8; s++) {
+      seed = s;
+      const r = await draw({ division: "alltime", size: 16, thirdPlace: false });
+      expect(r.status).toBe(200);
+      const slots = r.body.run.bracket.slots as string[];
+      // 16강에 20개 중 16개만 들어가므로 포스터 게임이 빠진 대진도 있다. 들어온 포스터 게임은 모두 첫 판에 선다
+      const drawn = slots.filter((id) => id === "o03" || id === "o11").sort();
+      expect(slots.slice(0, 2).filter((id) => id === "o03" || id === "o11").sort()).toEqual(drawn);
+      if (drawn.length === 2) both++;
+    }
+    expect(both).toBeGreaterThan(0);
+  });
+
   it("1–3: 무상태 draw, 완결 제출 200, 같은 대진 재제출 409", async () => {
     const r = await draw({ division: "alltime", size: 16, thirdPlace: false });
     expect(r.status).toBe(200);
@@ -482,9 +499,10 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     if (page.kind !== "ok" || page.rankings === null) throw new Error("page");
     expect(page.division).toBe("2026");
     expect(page.rankings.runs).toBe(1);
-    const ranked = new Set([...page.rankings.byChampionships, ...page.rankings.byWinRate].map((r) => r.id));
-    expect(new Set(page.entries.map((e) => e.id))).toEqual(ranked);
-    expect([...ranked]).toEqual(["b"]);
+    expect(page.rankings.byChampionships.map((r) => r.id)).toEqual(["b"]);
+    // 화면용 표: 한 판뿐이라 b는 우승 1회 묶음(이름만)
+    expect(page.board).toEqual({ groups: [], once: ["b"] });
+    expect(page.entries.map((e) => e.id)).toEqual(["b"]);
     // 번호는 전체 목록 기준(보이는 7개: a 007, h 006, b 005, …)
     expect(page.entries.map((e) => [e.id, e.no])).toEqual([["b", "005"]]);
     const text = JSON.stringify(page);
@@ -493,7 +511,7 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     expect(text).not.toContain(FAKE_ADMIN_ID);
 
     const empty = await loadAwardsRankingsPage(deps(), `__Host-session=${ADMIN}`, "alltime");
-    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, entries: [] });
+    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, board: { groups: [], once: [] }, entries: [] });
 
     for (const cookie of [null, `__Host-session=${USER}`, `__Host-session=${EXPIRED}`]) {
       expect(await loadAwardsRankingsPage(deps(), cookie, "2026")).toEqual({ kind: "denied" });
@@ -502,7 +520,7 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     for (const t of AWARD_TABLES) d1.sqlite.exec(`DROP TABLE ${t}`);
     logs = [];
     const missing = await loadAwardsRankingsPage(deps(), `__Host-session=${ADMIN}`, "2026");
-    expect(missing).toEqual({ kind: "ok", division: "2026", rankings: null, entries: [] });
+    expect(missing).toEqual({ kind: "ok", division: "2026", rankings: null, board: null, entries: [] });
     expect(logs).toEqual(["awards-api unavailable Error"]);
 
     const broken = vi.fn(() => {

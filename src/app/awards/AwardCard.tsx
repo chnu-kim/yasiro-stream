@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
 import { Play } from 'lucide-react';
-import Poster from '../games/Poster';
-import { formatDate } from '@/lib/games/query';
 import { armed, HOLD_MS, isHoldKey } from '@/lib/awards/hold';
+import { firstPlayedLabel } from '@/lib/awards/labels';
 import { cardMedia } from '@/lib/awards/media';
 import type { AwardEntry } from '@/lib/awards/types';
+import AwardArt from './AwardArt';
 import styles from './awards.module.css';
 
 // 대결 카드 하나. 고르기 버튼(.pick)과 하이라이트 재생 버튼(.play)은 형제 버튼이라 재생 클릭이 고르기로 번지지 않는다.
-// 그림은 /games와 같은 Poster(포스터 → 현장 사진 → 표본 라벨, 정복 도장 없음). 그림 자리는 aria-hidden이다
-// (표본 라벨 문구가 버튼 이름에 섞이지 않게). 고르기 버튼 이름은 "{이름} 고르기".
+// 그림은 어워즈 전용 무대판 AwardArt(포스터 → 현장 사진 → 그림 없음, 정복 도장 없음). 그림 자리는 aria-hidden이다
+// (사진 꼬리말이 버튼 이름에 섞이지 않게). 고르기 버튼 이름은 "{이름} 고르기". 이름은 카드 아래 한 번만 쓴다.
 // 안쪽 래퍼를 판마다 key로 바꿔 진입 애니메이션을 주고, 버튼은 유지해 포커스가 같은 자리에 남는다.
 // 고르기는 꾹 누르기(HOLD_MS)다. 누르는 동안 그림 아래 막대가 차오르고 손을 떼거나 밖으로 벗어나면 취소된다. 새 판이 뜬 직후
 // ARM_MS 동안은 누르기를 받지 않는다(규칙은 lib/awards/hold). 키보드는 Enter·Space를 누르고 있는 동안이다. 보조기기의 활성화(포인터·키
 // 없이 오는 click, detail 0)는 바로 고른다.
-// 재생 버튼은 시작 시각이 적힌 다시보기(cardMedia의 clip)가 있을 때만 나온다. 영상은 MatchScreen의 HighlightPlayer가 연다.
+// 재생 버튼(그림 왼쪽 위의 어두운 반투명 둥근 사각, 원은 VS 링 하나만)은 시작 시각이 적힌 다시보기(cardMedia의 clip)가 있을 때만 나온다. 영상은 MatchScreen의 HighlightPlayer가 연다.
 export default function AwardCard({
   entry,
   matchKey,
+  state,
   playing,
   playRef,
   onPick,
@@ -25,6 +26,8 @@ export default function AwardCard({
 }: {
   entry: AwardEntry;
   matchKey: number;
+  /** 고른 순간(MatchScreen CHOSEN_MS 동안): 고른 카드 'chosen', 다른 카드 'passed' */
+  state?: 'chosen' | 'passed';
   playing: boolean;
   playRef: Ref<HTMLButtonElement>;
   onPick: () => void;
@@ -91,7 +94,7 @@ export default function AwardCard({
   };
 
   return (
-    <div className={styles.card}>
+    <div className={styles.card} data-state={state}>
       <button
         type="button"
         className={styles.pick}
@@ -108,15 +111,15 @@ export default function AwardCard({
         onContextMenu={(e) => e.preventDefault()}
       >
         <span key={matchKey} className={styles.cardInner}>
-          <span className={styles.cardCover} aria-hidden="true">
-            <Poster game={entry} eager showNo={false} stamp={false} stampTopWhenEmpty nameWideOnly />
+          <span className={styles.cardCover} aria-hidden="true" data-card-art="">
+            <AwardArt entry={entry} />
             <span className={styles.holdBar} />
           </span>
           <span className={styles.cardName}>
             {entry.name}
             <span className={styles.srOnly}> 고르기</span>
           </span>
-          <span className={styles.cardDate}>{formatDate(entry.firstPlayed)}</span>
+          <span className={styles.cardDate}>{firstPlayedLabel(entry.firstPlayed)}</span>
         </span>
       </button>
       {media.kind === 'clip' && (
@@ -129,8 +132,7 @@ export default function AwardCard({
           aria-label={`${entry.name} 하이라이트 재생`}
           onClick={onPlay}
         >
-          <Play size={16} strokeWidth={2} aria-hidden="true" />
-          <span className={styles.playText}>하이라이트</span>
+          <Play size={16} strokeWidth={1.8} aria-hidden="true" />
         </button>
       )}
     </div>

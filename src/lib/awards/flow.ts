@@ -1,5 +1,5 @@
 // 화면 흐름(설정 → 대결 → 결과. 순위는 /awards/rankings 페이지)의 순수 리듀서. 컴포넌트는 이 함수만 부른다. DOM·Math.random 없음(rng 주입).
-import { drawBracket } from "./draw.ts";
+import { drawBracket, leadWithPictures } from "./draw.ts";
 import { isComplete, pick, startTournament, undo } from "./tournament.ts";
 import type { Division, SizeChoice, TournamentState } from "./types.ts";
 
@@ -20,8 +20,17 @@ export const INITIAL_SCREEN: Screen = { kind: "setup" };
 
 /** 후보 id → 시작 상태. 서버(draw API)가 crypto rng를 넘겨 부른다.
  *  !sizeEnabled(후보 부족 등)이면 drawBracket이 RangeError를 던진다 */
-export function newRun(ids: readonly string[], division: Division, choice: SizeChoice, thirdPlaceRequested: boolean, rng: () => number): TournamentState {
-  const bracket = drawBracket(ids, choice, rng);
+export function newRun(
+  ids: readonly string[],
+  division: Division,
+  choice: SizeChoice,
+  thirdPlaceRequested: boolean,
+  rng: () => number,
+  /** 그림 있는 게임인지. 주면 첫 판에 그림 있는 게임을 세운다(leadWithPictures) */
+  hasPicture?: (id: string) => boolean,
+): TournamentState {
+  const drawn = drawBracket(ids, choice, rng);
+  const bracket = hasPicture === undefined ? drawn : leadWithPictures(drawn, hasPicture);
   return startTournament(division, bracket, thirdPlaceRequested);
 }
 

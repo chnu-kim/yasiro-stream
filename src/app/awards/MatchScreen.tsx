@@ -1,16 +1,28 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
-import Button from '@/components/Button';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
-import { CATEGORY_CARD, DIVISION_AWARD, matchAnnouncement, PAGE_TITLE, progressLabel } from '@/lib/awards/labels';
-import { cardMedia } from '@/lib/awards/media';
+import {
+  CATEGORY_CARD,
+  DIVISION_AWARD,
+  matchAnnouncement,
+  matchMeter,
+  overallLabel,
+  PAGE_TITLE,
+  progressLabel,
+  RESTART_CONFIRM,
+} from '@/lib/awards/labels';
+import { CHOSEN_MS } from '@/lib/awards/hold';
+import { cardMedia, preloadUrl } from '@/lib/awards/media';
+import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, progress } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
+import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
 
-// 대결 화면: 진행 표시 + 두 카드(항상 가로 2열) + 되돌리기·처음으로.
+// 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
+// + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 사이트 푸터를 숨긴다(data-hide-footer). nav 흐림은 awards/layout.tsx가 맡는다.
 export default function MatchScreen({
   run,
   byId,
@@ -18,6 +30,8 @@ export default function MatchScreen({
   onPick,
   onUndo,
   onRestart,
+  entering = false,
+  onCards,
 }: {
   run: TournamentState;
   byId: ReadonlyMap<string, AwardEntry>;
@@ -25,15 +39,24 @@ export default function MatchScreen({
   onPick: (winnerId: string, expectedIndex: number) => void;
   onUndo: () => void;
   onRestart: () => void;
+  /** 오프닝 무대 위에 숨은 채 먼저 얹혀 있다(false가 되면 첫 판이 나타난다). 부문 카드·암전 열림은 쓰지 않는다 */
+  entering?: boolean;
+  /** 숨어 있는 동안 카드 그림 자리(px)를 무대에 알린다(무대의 두 판이 그 자리로 날아온다) */
+  onCards?: (rects: { x: number; y: number; w: number; h: number }[]) => void;
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
   const a = byId.get(match.a)!;
   const b = byId.get(match.b)!;
   const label = progressLabel(p);
+  const meter = matchMeter(p.done, p.total);
 
   // 부문 카드: 대결 화면에 처음 들어올 때(첫 판) 약 1.6초 보이고 사라진다. 누르면 바로 닫힌다. 장식이라 aria-hidden(부문은 머리말에 있다)
-  const [card, setCard] = useState(() => run.picks.length === 0);
+  // 오프닝으로 들어온 대결 화면(무대가 첫 판을 넘겨준다): 부문 카드·암전 열림·후보 등장 애니메이션 없음
+  const [viaOpening] = useState(entering);
+  // 오프닝으로 들어온 첫 판의 차례 등장(data-intro): 숨어 있을 때부터 켜 두고 나타난 뒤 끈다(다음 판부터는 바로 보인다)
+  const [intro, setIntro] = useState(entering);
+  const [card, setCard] = useState(() => run.picks.length === 0 && !entering);
   useEffect(() => {
     if (!card) return;
     const t = window.setTimeout(() => setCard(false), 1600);
@@ -55,25 +78,118 @@ export default function MatchScreen({
     setPlaying(null);
     if (id !== null) playRefs.current[id]?.focus();
   };
+  // 고른 순간: 고른 카드에 빛이 남고 다른 카드는 어두워진 채 CHOSEN_MS 머문 뒤 다음 판으로 넘어간다.
+  // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 머무는 동안 다른 입력은 받지 않는다
+  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string } | null>(null);
+  const chosen = chosenAt !== null && chosenAt.pickIndex === match.pickIndex ? chosenAt.id : null;
+  const chosenTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (chosenTimer.current !== null) window.clearTimeout(chosenTimer.current);
+    },
+    [],
+  );
   const pick = (id: string) => {
+    if (chosen !== null) return;
     setPlaying(null);
-    onPick(id, match.pickIndex);
+    const pickIndex = match.pickIndex;
+    setChosenAt({ pickIndex, id });
+    chosenTimer.current = window.setTimeout(() => {
+      chosenTimer.current = null;
+      onPick(id, pickIndex);
+    }, CHOSEN_MS);
   };
+  // 다음 판 그림 미리 풀기: 지금 판의 두 결과 각각에서 다음에 뜰 후보의 정지 그림을 decode해 둔다(새 판이 뜰 때 그림이 늦게 차지 않게).
+  // 같은 주소·referrerPolicy라 카드의 <img>가 메모리 캐시를 쓴다. 다음 판까지 참조를 들고 있는다
+  const preloaded = useRef<HTMLImageElement[]>([]);
+  useEffect(() => {
+    const imgs: HTMLImageElement[] = [];
+    for (const id of upcomingIds(run)) {
+      const entry = byId.get(id);
+      const url = entry === undefined ? null : preloadUrl(entry);
+      if (url === null) continue;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.src = url;
+      img.decode().catch(() => {});
+      imgs.push(img);
+      void measureBrightness(url);
+    }
+    preloaded.current = imgs;
+  }, [run, byId]);
+  // 숨어 있는 동안 카드 그림 자리를 잰다(카드 안 등장 애니메이션이 끝난 뒤)
+  const versusRef = useRef<HTMLDivElement>(null);
+  const cardsRef = useRef(onCards);
+  useEffect(() => {
+    cardsRef.current = onCards;
+  });
+  useEffect(() => {
+    if (!entering) return;
+    const measure = () => {
+      const els = versusRef.current?.querySelectorAll<HTMLElement>('[data-card-art]') ?? [];
+      cardsRef.current?.(
+        [...els].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.left, y: r.top, w: r.width, h: r.height };
+        }),
+      );
+    };
+    const t = window.setTimeout(measure, 650);
+    // 숨어 있는 몇 초 사이에 글꼴이 늦게 들어오면 머리말 높이가 바뀌어 카드가 1px 안팎 움직였다(무대 판이 옛 자리에 앉음) → 다시 잰다
+    const again = window.setInterval(measure, 500);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(again);
+      window.removeEventListener('resize', measure);
+    };
+  }, [entering]);
+  // 나타난 뒤 0.5초는 고르지 못한다(카드가 겹쳐 나타나는 동안 잘못 누르지 않게)
+  const [arriving, setArriving] = useState(false);
+  const wasEntering = useRef(entering);
+  useEffect(() => {
+    const was = wasEntering.current;
+    wasEntering.current = entering;
+    if (!was || entering) return;
+    setArriving(true);
+    // 오프닝으로 들어온 첫 판: 글자가 차례로 나타나는 동안(약 1.2초, awards.module.css data-arriving) 고르지 못한다
+    const t = window.setTimeout(() => {
+      setArriving(false);
+      setIntro(false);
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [entering]);
+  const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     setPlaying(null);
     onUndo();
   };
+  // 처음으로: 고른 게 있으면 페이지 안 확인 대화상자(위촉장과 같은 모양)를 연다. 브라우저 기본 confirm은 무대와 어긋난다
+  const confirmRef = useRef<HTMLDialogElement>(null);
+  const doRestart = () => {
+    confirmRef.current?.close();
+    setPlaying(null);
+    onRestart();
+  };
   const restart = () => {
-    if (run.picks.length === 0 || window.confirm('진행 중인 대진을 그만두고 처음으로 돌아갈까요?')) {
-      setPlaying(null);
-      onRestart();
-    }
+    if (run.picks.length === 0) return doRestart();
+    setPlaying(null);
+    confirmRef.current?.showModal();
   };
 
   return (
-    <div className={styles.wrap}>
+    <div
+      className={styles.match}
+      data-screen="match"
+      data-hide-footer=""
+      data-entering={entering || undefined}
+      data-arrive={(viaOpening && !entering) || undefined}
+      data-arriving={arriving || undefined}
+      data-intro={intro || undefined}
+    >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
-      <div className={styles.fromBlack} aria-hidden="true" />
+      {!viaOpening && <div className={styles.fromBlack} aria-hidden="true" />}
       {card && (
         <div className={styles.categoryCard} aria-hidden="true" onPointerDown={() => setCard(false)}>
           <svg className={styles.categoryRing} viewBox="0 0 200 200" aria-hidden="true">
@@ -85,39 +201,30 @@ export default function MatchScreen({
         </div>
       )}
       <header className={styles.matchHeader}>
-        <div className={styles.matchTop}>
-          <p className={styles.kicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
-          <p className={styles.overall}>
-            {DIVISION_LABEL[run.division]} · 전체 <span className={styles.num}>{p.done}/{p.total}</span>
-          </p>
-        </div>
+        <p className={styles.matchTitle}>{cardTitle}</p>
+        <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
           {label}
         </h2>
-        <div className={styles.bar} aria-hidden="true">
-          <div className={styles.barFill} style={{ width: `${(p.done / p.total) * 100}%` }} />
-        </div>
+        <p className={styles.srOnly}>
+          {DIVISION_LABEL[run.division]} · {overallLabel(p.done, p.total)}
+        </p>
         <p className={styles.hint}>더 마음에 드는 게임을 꾹 눌러 고르세요.</p>
       </header>
       <p className={styles.srOnly} aria-live="polite">
         {matchAnnouncement(p, a.name, b.name)}
       </p>
 
-      {activeEntry !== null && activeClip?.kind === 'clip' && (
-        <HighlightPlayer
-          key={activeEntry.id}
-          name={activeEntry.name}
-          videoId={activeClip.videoId}
-          startSec={activeClip.startSec}
-          onClose={closePlayer}
-        />
-      )}
-
-      <div className={`${styles.versus} ${styles.versusIn}`}>
-        <span className={styles.spot} aria-hidden="true" />
+      <div
+        ref={versusRef}
+        className={viaOpening ? styles.versus : `${styles.versus} ${styles.versusIn}`}
+        data-chosen={chosen !== null || undefined}
+        data-playing={activeEntry !== null || undefined}
+      >
         <AwardCard
           entry={a}
           matchKey={match.pickIndex}
+          state={cardState(a.id)}
           playing={active === a.id}
           playRef={(el) => {
             playRefs.current[a.id] = el;
@@ -125,12 +232,10 @@ export default function MatchScreen({
           onPick={() => pick(a.id)}
           onPlay={() => togglePlay(a.id)}
         />
-        <span className={styles.vs} aria-hidden="true">
-          VS
-        </span>
         <AwardCard
           entry={b}
           matchKey={match.pickIndex}
+          state={cardState(b.id)}
           playing={active === b.id}
           playRef={(el) => {
             playRefs.current[b.id] = el;
@@ -138,16 +243,52 @@ export default function MatchScreen({
           onPick={() => pick(b.id)}
           onPlay={() => togglePlay(b.id)}
         />
+        {/* 판마다 새로 붙여 가운데에서 시작한다(고른 쪽으로 기운 채 다음 판이 뜨지 않게) */}
+        <span key={match.pickIndex} className={styles.glow} aria-hidden="true" />
+        <span className={styles.vs} aria-hidden="true" />
+        {activeEntry !== null && activeClip?.kind === 'clip' && (
+          <HighlightPlayer
+            key={activeEntry.id}
+            name={activeEntry.name}
+            videoId={activeClip.videoId}
+            startSec={activeClip.startSec}
+            onClose={closePlayer}
+          />
+        )}
       </div>
 
       <div className={styles.tools}>
-        <Button variant="ghost" icon={<Undo2 size={16} strokeWidth={1.8} />} disabled={run.picks.length === 0} onClick={undo}>
+        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} onClick={undo}>
+          <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기
-        </Button>
-        <Button variant="ghost" onClick={restart}>
+        </button>
+        {/* 진행 표시는 하나: 아래 가운데 가는 막대 + 지금 판 번호 "9/15"(둘 다 지금 판 기준, labels.ts matchMeter). 글자 설명은 머리말의 화면 낭독기용 줄 */}
+        <div className={styles.progress} aria-hidden="true">
+          <div className={styles.bar}>
+            <div className={styles.barFill} style={{ width: `${meter.fraction * 100}%` }} />
+          </div>
+          <span>{meter.text}</span>
+        </div>
+        <button type="button" className={styles.toolBtn} disabled={chosen !== null} onClick={restart}>
           처음으로
-        </Button>
+        </button>
       </div>
+
+      <dialog ref={confirmRef} className={`${styles.judgeDialog} ${styles.confirmDialog}`} aria-labelledby="restart-title">
+        <div className={styles.judgeCard}>
+          <p id="restart-title" className={styles.confirmText}>
+            {RESTART_CONFIRM.text}
+          </p>
+          <div className={styles.judgeActions}>
+            <button type="button" className={styles.judgeCancel} autoFocus onClick={() => confirmRef.current?.close()}>
+              {RESTART_CONFIRM.cancel}
+            </button>
+            <button type="button" className={styles.confirmGo} onClick={doRestart}>
+              {RESTART_CONFIRM.confirm}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

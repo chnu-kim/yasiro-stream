@@ -21,6 +21,11 @@ describe("newRun", () => {
     expect(newRun(["a", "b", "c"], "2026", 4, true, () => 0).thirdPlace).toBe(false);
     expect(() => newRun(["a", "b"], "alltime", 4, true, () => 0)).toThrow(RangeError);
   });
+  it("hasPicture를 주면 첫 판에 그림 있는 게임을 세운다", () => {
+    const plain = newRun(ids, "alltime", 4, false, () => 0).bracket.slots;
+    const lead = newRun(ids, "alltime", 4, false, () => 0, (id) => id === plain[2] || id === plain[3]).bracket.slots;
+    expect(lead).toEqual([plain[2], plain[3], plain[0], plain[1]]);
+  });
 });
 
 describe("reduce", () => {
