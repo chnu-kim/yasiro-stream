@@ -6,14 +6,14 @@
 // 4.8–6.8  물러나며 올라선다. 초점이 띠에서 벽으로 넘어가고, 트로피 뒤 92편이 트로피 머리에서 바깥으로 물결처럼 밝아진다.
 //          트로피는 무대 역광을 받은 실루엣·반사로만 보인다(근접하지 않는다)
 // 6.9–8.0  원통의 두 판이 카드 자리로 날아와 8.0에 첫 판으로 이어진다.
-// 가드: 석상 없음(statues: []), 2D 오버레이·섬광 없음, 화면 안 광원 없음, bloom 임계 1.05.
+// 가드: 2D 오버레이·섬광 없음, 화면 안 광원 없음, bloom 임계 1.05.
 import * as THREE from 'three';
 import { HermitePath, type HKey } from './hermite';
 import { layoutCylinder, type OpeningKit, type Slot } from './index';
 import { createReliefBand, type ReliefBand } from './band';
-import type { Opening } from './O4-08';
+import type { Opening } from './run';
 
-export { cardSlot, type OpeningRun } from './O4-08';
+export { cardSlot, type OpeningRun } from './run';
 
 type V = [number, number, number];
 
@@ -52,7 +52,7 @@ const rad = THREE.MathUtils.degToRad;
 /** 방위각 a(도), 반지름 r, 높이 y의 월드 점 */
 export const around = (a: number, r: number, y: number): V => [Math.sin(rad(a)) * r, y, Math.cos(rad(a)) * r];
 
-// ── 92편(O4-08 원통 그대로: 검사값이 있다) ──
+// ── 92편(4차 O4-08 원통 그대로: 검사값이 있다) ──
 const CYL = { radius: 19, rows: 4, arc: 50 / 19, size: 2.3, y0: 9.5, eye: 8, lean: 0.12, depth: 0.4, tilt: 0.05 };
 const CYL_DIP = 4;
 const CYL_CENTER: V = [0, 0, -3];
@@ -156,7 +156,6 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
   holdAt: CARDS_AT - 0.1,
   warmTimes: [1.0, 2.6, 4.4, 5.6, 6.5, 7.4],
   allPostersWindow: [6.4, CARDS_AT],
-  placement: () => ({}),
   /** 부조 띠 만들기(글꼴을 기다린다). kit.ready 뒤 setup 전에 한 번 */
   async prepare(kit) {
     if (band?.kit === kit) return;
@@ -190,12 +189,9 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
     kit.daisEnv = 1;
     kit.backdrop.level = 0;
     kit.burst.intensity = 0;
-    kit.fill.intensity = 0;
     kit.camera.path = null;
     if (kit.engraving) kit.engraving.visible = false;
     if (band?.kit === kit) band.band.mesh.visible = false;
-    if (kit.debris) kit.debris.mesh.visible = false;
-    if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
     if (kit.posters) kit.posters.group.visible = false;
     fogTone(kit, 0);
   },
@@ -231,8 +227,6 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
     if (kit.engraving) kit.engraving.visible = false;
     const bd = band?.kit === kit ? band.band : null;
     if (bd) bd.mesh.visible = t < 7.0;
-    if (kit.debris) kit.debris.mesh.visible = false;
-    if (kit.debrisNear) kit.debrisNear.mesh.visible = false;
 
     // 지평선 이음매(Codex 진단 1): 먼 바닥·단이 검은 안개로 꺼져 대기 색과 수평으로 끊겼다 → 띠 동안 안개를 대기 색으로
     fogTone(kit, macro);
@@ -270,7 +264,6 @@ export const O5: Opening & { prepare(kit: OpeningKit): Promise<void> } = {
     kit.macroKeyLevel = 0.08 * sm(1.3, 1.9, t) + 0.12 * sm(2.0, 4.7, t);
     // 반사 환경도 처음엔 낮게(경계 너머 글자가 어둠 속에서 기다리는 상태) → 깨어난 만큼 오른다
     kit.macroEnvLevel = 0.1 + 0.36 * sm(1.8, 4.7, t);
-    kit.fill.intensity = 0;
 
     // 92편: 물러나기 시작하면 원통이 어둡게 보이고(0.12) 트로피 머리에서 바깥으로 1.0까지 밝아진다. 두 판은 카드 자리로
     const f = kit.posters;

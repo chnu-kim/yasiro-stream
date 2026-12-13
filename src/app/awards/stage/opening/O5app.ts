@@ -9,10 +9,10 @@
 import * as THREE from 'three';
 import type { OpeningKit } from './index';
 import { O5, around, beginO5 } from './O5';
-import type { Opening, OpeningRun } from './O4-08';
+import type { Opening, OpeningRun } from './run';
 import { FnPath, MOVE_LEN, audRotated, darken, hideWide, moveClip, wideCamera } from './O5wide';
 
-export { cardSlot, type OpeningRun } from './O4-08';
+export { cardSlot, type OpeningRun } from './run';
 
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 const sm = (a: number, b: number, x: number) => {
@@ -297,7 +297,6 @@ export function makeO5App(): O5AppOpening {
     warmTimes: [0.2, A4_AT + 1.0, A4_AT + 3.9, KKUL_AT + 1.5, WIDE_AT + 0.6, WIDE_AT + 2.6, CARDS_AT + 0.4, CARDS_AT + 1.2, HANDOFF - 0.5, HANDOFF, HANDOFF + 1.0],
     // 92편 물결이 끝나는 때(세로가 늦다, 약 T2b 8.6) ~ 두 판이 떠나기 전
     allPostersWindow: [WOFF + 8.6, CARDS_AT],
-    placement: () => ({}),
     prepare: (kit) => O5.prepare(kit),
     setup: (kit) => O5.setup(kit),
     idle(kit) {

@@ -1,149 +1,33 @@
-// 오프닝 공용 키트(4차): 지금 입장 무대(createStage) 위에 얹는 석상 6개·92편 포스터 판·떠 있는 파편·카메라 경로·피사계 심도.
+// 오프닝 공용 키트: 입장 무대(createStage) 위에 얹는 92편 포스터 판·받침 각인 띠·하늘 안개·매크로 반사·카메라 경로·피사계 심도.
 // 쓰는 법:
 //   createStage(canvas, { ..., extend: (ctx) => { const kit = createOpeningKit(ctx, { posters }); kit.choreograph = (t, k) => {...}; return kit; } })
-//   kit.start(stageT) 뒤로 kit.time = 오프닝 시계(초). choreograph(t)가 매 프레임 석상 림·포스터 자리·카메라 경로를 정한다.
+//   kit.start(stageT) 뒤로 kit.time = 오프닝 시계(초). choreograph(t)가 매 프레임 포스터 자리·조명·카메라 경로를 정한다.
 //   카메라는 kit.camera.path(CameraPath)가 있으면 그 값을, 없으면 무대 카메라를 그대로 둔다.
-// 근거: work/research_notes/…/launch/research4/worlds22/notes.md(포켓몬 WCS 2022 석상 구간), retro-launch.md 회고 4, cand4/kit/r1-judge.md.
-// r2 원칙(심사 r1): 빛은 절제한다. 림은 등 뒤 좁은 원뿔로 윤곽만, 빛줄기·위 조명은 끄고, 금은 어두운 방의 작은 창이 비친 줄무늬로 읽힌다.
+// 원칙(4차 심사 r1): 빛은 절제한다. 빛줄기·위 조명은 끄고, 금은 어두운 방의 작은 창이 비친 줄무늬로 읽힌다.
+// 4차의 석상·떠 있는 파편은 11-30 사용자 결정으로 뺐다(태그 awards-before-opening5-cleanup에 남아 있다).
 import * as THREE from 'three';
 import type { StageContext, StageExtension } from '../createStage';
 import { CameraPath, createDof, type CamSample } from './camera';
-import { createDebris, type Debris } from './debris';
-import { pedestal, rockBase } from './geom';
-import {
-  createPosterField,
-  layoutAmphitheater,
-  layoutArcWall,
-  layoutCylinder,
-  layoutFloating,
-  layoutHelix,
-  layoutRing,
-  type PosterField,
-  type PosterItem,
-  type Slot,
-} from './posters';
-import { disposeStatueWorkers, STATUE_ORDER, STATUES, type StatueDef, type StatueId } from './statues';
-import { stoneGoldMaterial } from './stoneGold';
+import { createPosterField, layoutCylinder, type PosterField, type PosterItem } from './posters';
 
-export { CameraPath, EASE, dolly, macroOrbit, type CamKey } from './camera';
-export { layoutAmphitheater, layoutArcWall, layoutCylinder, layoutFloating, layoutHelix, layoutRing, posterWave, type PosterItem, type Slot } from './posters';
-export { STATUES, STATUE_ORDER, type StatueId } from './statues';
-
-type V = [number, number, number];
-
-export interface StatuePlacement {
-  pos: V;
-  /** 바라볼 점(기본: 객석 쪽 (0, 0, 14)) */
-  face?: V;
-  /** 받침 높이(m) */
-  plinth?: number;
-  scale?: number;
-  /** 'rock' = 떠 있는 바위(기본), 'pedestal' = 금 띠 북 받침, 'none' */
-  base?: 'rock' | 'pedestal' | 'none';
-}
-
-/** 기본 배치(r2): 높이·깊이를 엇갈린 두 겹. 앞 둘(일라오이·해병)은 크고 가깝게, 뒤 넷은 서로 다른 높이의 바위 위에 떠 있다.
- *  같은 받침 일렬(r1 STATUE_ARC)은 '박물관 진열'로 읽혔다(r1 심사 5) */
-export const STATUE_STAGGER: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-9.6, -0.6, 3.6], scale: 1.75, plinth: 2.0 },
-  marine: { pos: [10.2, -0.4, 3.0], scale: 1.75, plinth: 2.2 },
-  steve: { pos: [-16.5, 3.4, -7.5], scale: 1.6, plinth: 2.4 },
-  magnus: { pos: [-8.2, 6.4, -17.5], scale: 1.75, plinth: 2.6 },
-  eve: { pos: [7.4, 7.6, -18.5], scale: 1.8, plinth: 2.4 },
-  spelunky: { pos: [16.8, 2.4, -8.5], scale: 1.75, plinth: 2.2 },
-};
-
-/** 기본 배치(r3): 트로피를 둘러싼 반원. 왼쪽 앞 일라오이를 크게(전경, 화면 가장자리), 뒤로 갈수록 높이 떠서
- *  와이드 한 화면에 여섯이 겹쳐 깊이를 만든다. r2 STATUE_STAGGER는 흩어져 어둠에 묻혔다(r2 심사 8) */
-export const STATUE_RING: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-8.6, -0.4, 6.6], scale: 2.0, plinth: 1.6 },
-  marine: { pos: [9.6, 0.4, 4.4], scale: 1.95, plinth: 1.9 },
-  steve: { pos: [-12.6, 1.4, -2.6], scale: 1.75, plinth: 2.3 },
-  spelunky: { pos: [12.9, 2.0, -3.8], scale: 1.85, plinth: 2.2 },
-  magnus: { pos: [-7.4, 4.2, -10.2], scale: 1.9, plinth: 2.4 },
-  eve: { pos: [6.9, 5.0, -10.8], scale: 2.05, plinth: 2.4 },
-};
-
-/** 세로 화면 기본 배치(r3): 좁은 기둥처럼 위로 쌓는다. 앞 둘은 화면 아래 양옆(전경), 뒤로 갈수록 높이 떠서
- *  세로 화면 한 장에 여섯이 다 든다. r2는 가로 배치를 그대로 써서 세로 와이드에서 석상이 잘려 나갔다(r2 심사 10) */
-export const STATUE_TOWER: Record<StatueId, StatuePlacement> = {
-  illaoi: { pos: [-3.9, -0.6, 8.6], scale: 1.55, plinth: 1.4 },
-  marine: { pos: [4.1, 0.2, 6.8], scale: 1.5, plinth: 1.6 },
-  steve: { pos: [-4.4, 5.6, -3.6], scale: 1.4, plinth: 2.0 },
-  spelunky: { pos: [4.6, 6.4, -4.6], scale: 1.45, plinth: 2.0 },
-  magnus: { pos: [-3.4, 11.8, -9.8], scale: 1.45, plinth: 2.2 },
-  eve: { pos: [3.6, 12.8, -10.6], scale: 1.6, plinth: 2.2 },
-};
-
-/** r1 배치(같은 받침 위 호). 후보가 원하면 placement로 넘긴다 */
-export const STATUE_ARC: Record<StatueId, StatuePlacement> = {
-  steve: { pos: [-13.6, 0, 0.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-  magnus: { pos: [-11.4, 0, -8.6], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-  illaoi: { pos: [-6.4, 0, -13.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-  eve: { pos: [6.4, 0, -13.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-  marine: { pos: [11.4, 0, -8.6], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-  spelunky: { pos: [13.6, 0, 0.2], base: 'pedestal', plinth: 1.25, scale: 1.9 },
-};
-
-const PEDESTAL_R: Record<StatueId, number> = { illaoi: 1.25, spelunky: 1.55, magnus: 2.15, steve: 1.05, eve: 0.95, marine: 1.35 };
-/** 받침 위 석상 방향 보정(rad): 매그너스는 오토바이 옆모습이 3/4로 보이게 */
-const YAW: Partial<Record<StatueId, number>> = { magnus: 0.55, eve: -0.35, illaoi: 0.15, marine: -0.2 };
-
-export interface StatueInstance {
-  def: StatueDef;
-  /** 받침 + 석상(배치·회전은 이 그룹에) */
-  group: THREE.Group;
-  /** 석상 메시(받침 위). 교체 뒤에도 이 자리에 */
-  mesh: THREE.Mesh | null;
-  /** 석상마다 다른 색 림 라이트(실제 광원, 등 뒤 좁은 원뿔. 윤곽만 색이 묻는다) */
-  rim: THREE.SpotLight;
-  /** 둘째 림(반대쪽 뒤 아래, def.rim2 색). rimLevel을 같이 따른다 */
-  rim2: THREE.SpotLight;
-  /** 림 기본 세기(rimLevel 1일 때) */
-  rimBase: number;
-  /** 0~1(이상 가능) 림 세기 배율 */
-  rimLevel: number;
-  /** 석상 정면 중성 키(좁은 원뿔, 옆 위에서). 돌 색을 읽히게 한다. keyLevel로 세기 */
-  key: THREE.SpotLight;
-  keyLevel: number;
-  plinthTop: number;
-  /** 석상 뒤 색 안개(림 색, 잡음 섞인 낮은 밀도). glowLevel로 세기 */
-  glow: THREE.Mesh;
-  glowLevel: number;
-  /** 근접 구도(월드): 'part'(부분) / 'face'(얼굴·정체) */
-  shot(kind: 'part' | 'face'): { pos: THREE.Vector3; look: THREE.Vector3 };
-  /** 석상 로컬 초점 → 월드 */
-  focus(name: keyof StatueDef['focus'] | V, out?: THREE.Vector3): THREE.Vector3;
-}
+export { layoutCylinder, type PosterItem, type Slot } from './posters';
 
 export interface OpeningKitOptions {
   /** 올해 작품 전부(포스터 판) */
   posters: readonly PosterItem[];
-  statues?: readonly StatueId[];
-  placement?: Partial<Record<StatueId, StatuePlacement>>;
-  /** 떠 있는 파편 수(모바일은 절반 이하로) */
-  debris?: number;
 }
 
 export interface OpeningKit extends StageExtension {
   ready: Promise<void>;
-  statues: Partial<Record<StatueId, StatueInstance>>;
   /** ready 뒤에 생긴다 */
   posters: PosterField | null;
-  /** 이 포스터 수에 맞춘 배치들(ready 뒤). reveal = 92편 공개용 오목 원통(가로 화면), revealTall = 세로 화면용 높은 띠 */
-  layouts: { amphitheater: Slot[]; arcWall: Slot[]; floating: Slot[]; ring: Slot[]; helix: Slot[]; reveal: Slot[]; revealTall: Slot[] };
-  debris: Debris | null;
-  /** 화면 앞 큰 파편(초점 밖으로 흐려지는 전경, 와이드용). mesh.visible로 켜고 끈다 */
-  debrisNear: Debris | null;
-  /** 석상 공용 보조광(위 왼쪽에서 아주 약하게) */
-  fill: THREE.DirectionalLight;
   /** 역광 한 방(WCS 드래펄트 역광): 대상 뒤에 두고 세기를 올린다 */
   burst: THREE.SpotLight;
   /** 트로피 매크로용 좁은 키(옆 뒤 위). macro가 세기를 정한다 */
   macroKey: THREE.SpotLight;
   /** 매크로 정도(0~1): 금 거칠기를 낮추고 어두운 방 + 작은 창 반사로 바꾸고 옆 뒤 키를 켠다. 무대 조명은 choreograph가 gains.lights로 낮춘다 */
   macro: number;
-  /** 어두운 반사 환경(작은 창 넷). 석상 재질이 쓴다 */
+  /** 어두운 반사 환경(작은 창 넷) */
   env: THREE.Texture;
   /** 매크로용 반사 환경(긴 라이트 카드 띠). 비틀린 기둥·각인 띠에 긴 반사띠가 흐른다(r2 심사 6: 점 반사가 하얗게 날아감) */
   macroEnv: THREE.Texture;
@@ -178,16 +62,16 @@ export interface OpeningKit extends StageExtension {
   time: number;
   manual: boolean;
   start(stageT: number): void;
-  /** 매 프레임(오프닝 시계 t). 석상 림·포스터·카메라 경로를 여기서 정한다 */
+  /** 매 프레임(오프닝 시계 t). 포스터·조명·카메라 경로를 여기서 정한다 */
   choreograph: ((t: number, kit: OpeningKit, dt: number) => void) | null;
   /** 모바일 품질에서도 심도를 켠다(기본 끔. 카메라 비교 클립 B용) */
   dofOnCompact?: boolean;
-  /** 노출 배율(1 = 입장 값). 석상 비트는 0.72(−0.5EV, 날아간 하이라이트 방지) */
+  /** 노출 배율(1 = 입장 값) */
   exposure: number;
   /** bloom 임계값(데스크톱). 오프닝 동안 올려 금 하이라이트만 번지게(기본 0.94). null이면 무대 값 */
   bloomThreshold: number | null;
   ctx: StageContext;
-  /** 준비 시간(ms): 석상별 생성, 포스터 아틀라스 */
+  /** 준비 시간(ms): 포스터 아틀라스 */
   timings: Record<string, number>;
 }
 
@@ -345,24 +229,6 @@ void main() {
   gl_FragColor = vec4(outc, 1.0);
 }`;
 
-const GLOW_FRAG = /* glsl */ `
-uniform vec3 color;
-uniform float level;
-uniform float seed;
-varying vec2 vUv;
-float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
-void main() {
-  vec2 p = (vUv - vec2(0.5, 0.45)) * vec2(1.0, 1.25);
-  float r = length(p) * 2.0;
-  // 둥근 원판이 아니라 흐르는 안개(잡음으로 밀도가 끊긴다)
-  vec2 q = vUv * 3.0 + seed;
-  float f = 0.55 * n(q) + 0.3 * n(q * 2.1 + 3.7) + 0.15 * n(q * 4.3 + 1.3);
-  float a = pow(max(0.0, 1.0 - r), 1.6) * smoothstep(0.25, 0.85, f);
-  gl_FragColor = vec4(color * a * level, 1.0);
-}`;
-
 export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): OpeningKit {
   const { scene, compact } = ctx;
   const root = new THREE.Group();
@@ -458,11 +324,6 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   const tintMat = floorTint?.material as THREE.MeshStandardMaterial | undefined;
   const tint0 = tintMat ? { opacity: tintMat.opacity, transparent: tintMat.transparent } : null;
 
-  // 석상 공용 보조광: 위 왼쪽에서 약하게(형태만). 정면 돌 색은 석상마다 좁은 키가 맡는다
-  const fill = new THREE.DirectionalLight(0xe6e8f2, 1.4);
-  fill.position.set(-5, 24, 10);
-  fill.target.position.set(0, 2, -6);
-  root.add(fill, fill.target);
   const burst = new THREE.SpotLight(0xffd9a8, 0, 40, 0.5, 0.8, 1.4);
   burst.position.set(0, 9, -12);
   root.add(burst, burst.target);
@@ -471,103 +332,6 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   macroKey.position.set(-6.5, 12.5, -5.5);
   macroKey.target.position.set(0, 6.8, 0);
   root.add(macroKey, macroKey.target);
-
-  const statueIds = opts.statues ?? STATUE_ORDER;
-  const statues: Partial<Record<StatueId, StatueInstance>> = {};
-  const loads: Promise<unknown>[] = [];
-  statueIds.forEach((id, si) => {
-    const def = STATUES[id];
-    const place: StatuePlacement = { ...(ctx.camera.aspect < 1.1 ? STATUE_TOWER : STATUE_RING)[id], ...opts.placement?.[id] };
-    const group = new THREE.Group();
-    group.name = `statue-${id}`;
-    group.position.set(...place.pos);
-    const face = place.face ?? [0, 0, 14];
-    group.rotation.y = Math.atan2(face[0] - place.pos[0], face[2] - place.pos[2]) + (YAW[id] ?? 0);
-    const scale = place.scale ?? 1.8;
-    const baseKind = place.base ?? 'rock';
-    const plinthH = baseKind === 'none' ? 0 : (place.plinth ?? 2.2);
-    if (baseKind !== 'none') {
-      const geo = baseKind === 'rock' ? rockBase(PEDESTAL_R[id] * scale * 1.05, plinthH, si + 3) : pedestal(PEDESTAL_R[id] * scale * 0.9, plinthH);
-      const mat = stoneGoldMaterial({ grain: 1.1, cracks: 0.8, stone: 0x4e463e, envMap: env, envMapIntensity: 0.8 });
-      const ped = new THREE.Mesh(geo, mat);
-      disposables.push(geo, mat);
-      group.add(ped);
-    }
-    // 림: 등 뒤 위에서 좁은 원뿔. 앞을 향한 면은 비추지 않고 윤곽만(r1: 넓은 림이 돌 색을 덮어 네온판이 됐다)
-    const rim = new THREE.SpotLight(new THREE.Color(def.rim).lerp(new THREE.Color(0xffffff), 0.18), 0, 22, 0.3, 0.95, 1.3);
-    rim.position.set(def.rimSide * 2.6 * scale, plinthH + def.height * 0.95 * scale, -4.2 * scale);
-    rim.target.position.set(-def.rimSide * 0.4 * scale, plinthH + def.height * 0.55 * scale, 0.4 * scale);
-    group.add(rim, rim.target);
-    // 둘째 림: 반대쪽 뒤 조금 낮게, 색을 비튼다(r2: 림이 한 색·한쪽이라 조명이 균일해 보였다, 심사 7)
-    const rim2 = new THREE.SpotLight(new THREE.Color(def.rim2).lerp(new THREE.Color(0xffffff), 0.25), 0, 22, 0.32, 0.95, 1.3);
-    rim2.position.set(-def.rimSide * 3.0 * scale, plinthH + def.height * 0.55 * scale, -3.8 * scale);
-    rim2.target.position.set(def.rimSide * 0.3 * scale, plinthH + def.height * 0.5 * scale, 0.3 * scale);
-    group.add(rim2, rim2.target);
-    // 정면 키: 반대쪽 앞 위에서 중성 흰빛, 좁고 옆으로 비껴(돌 결이 그레이징으로 서게)
-    const key = new THREE.SpotLight(0xfff4e6, 0, 30, 0.34, 0.9, 1.3);
-    const kp = def.keyAt ?? [-def.rimSide * 4.4, def.height * 1.15, 3.2];
-    key.position.set(kp[0] * scale, plinthH + kp[1] * scale, kp[2] * scale);
-    key.target.position.set(0, plinthH + def.height * 0.6 * scale, 0);
-    group.add(key, key.target);
-    // 뒤 색 안개: 림 색, 잡음 섞인 낮은 밀도(r1의 둥근 빛 판은 빛 원반으로 읽혔다)
-    const glowMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: { color: { value: new THREE.Color(def.rim) }, level: { value: 0 }, seed: { value: si * 3.7 } },
-      vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: GLOW_FRAG,
-    });
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat);
-    glow.scale.set(def.height * scale * 3.2, def.height * scale * 2.6, 1);
-    glow.position.set(0, plinthH + def.height * scale * 0.5, -3.5 * scale);
-    glow.renderOrder = -1;
-    group.add(glow);
-    disposables.push(glow.geometry, glowMat);
-    const inst: StatueInstance = {
-      def,
-      group,
-      mesh: null,
-      rim,
-      rim2,
-      rimBase: 230 * (def.rimGain ?? 1),
-      rimLevel: 1,
-      key,
-      keyLevel: 1,
-      glow,
-      glowLevel: 0.07 * (def.glowGain ?? 1),
-      plinthTop: plinthH,
-      shot(kind) {
-        const sh = def.shots[kind];
-        group.updateMatrixWorld();
-        const toWorld = (v: V) => new THREE.Vector3(v[0] * scale, v[1] * scale + plinthH, v[2] * scale).applyMatrix4(group.matrixWorld);
-        return { pos: toWorld(sh.cam), look: toWorld(sh.look) };
-      },
-      focus(name, out = new THREE.Vector3()) {
-        const v = Array.isArray(name) ? name : def.focus[name as keyof StatueDef['focus']];
-        out.set(v[0] * scale, v[1] * scale + plinthH, v[2] * scale);
-        group.updateMatrixWorld();
-        return out.applyMatrix4(group.matrixWorld);
-      },
-    };
-    statues[id] = inst;
-    root.add(group);
-    const tl = performance.now();
-    loads.push(
-      def.load(compact).then((geo) => {
-        kit.timings[id] = Math.round(performance.now() - tl);
-        geo.computeBoundingSphere();
-        const mat = stoneGoldMaterial({ ...def.material, ao: geo.attributes.ao !== undefined, envMap: env, envMapIntensity: 0.9 });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.y = plinthH;
-        mesh.scale.setScalar(scale);
-        mesh.name = `statue-mesh-${id}`;
-        group.add(mesh);
-        inst.mesh = mesh;
-        disposables.push(geo, mat);
-      }),
-    );
-  });
 
   // 트로피 금: 매크로 때 거칠기·반사를 바꾸려고 원래 값을 적어 둔다(트로피는 무대가 늦게 읽으므로 처음 쓸 때 찾는다)
   type GoldRec = { m: THREE.MeshStandardMaterial; rough: number; envI: number; obc: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] };
@@ -626,12 +390,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
 
   const kit: OpeningKit = {
     ready: Promise.resolve(),
-    statues,
     posters: null,
-    layouts: { amphitheater: [], arcWall: [], floating: [], ring: [], helix: [], reveal: [], revealTall: [] },
-    debris: null,
-    debrisNear: null,
-    fill,
     burst,
     macroKey,
     macro: 0,
@@ -664,18 +423,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
     update(t, dt) {
       if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
       const ot = kit.time;
-      kit.debris?.update(ot);
-      kit.debrisNear?.update(ot);
       kit.choreograph?.(ot, kit, dt);
-      for (const s of Object.values(statues)) {
-        if (!s) continue;
-        s.rim.intensity = s.rimBase * s.rimLevel;
-        s.rim2.intensity = s.rimBase * 0.5 * (s.def.rim2Gain ?? 1) * s.rimLevel;
-        s.key.intensity = 55 * s.keyLevel * (s.def.keyGain ?? 1);
-        (s.glow.material as THREE.ShaderMaterial).uniforms.level.value = s.glowLevel * s.rimLevel;
-        s.glow.visible = s.glowLevel * s.rimLevel > 0.001;
-        s.glow.quaternion.copy(s.group.quaternion).invert().multiply(ctx.camera.quaternion);
-      }
       // 매크로: 트로피 금을 어두운 방 반사로, 노출은 하이라이트 기준(조금 낮게)
       const mk = Math.min(Math.max(kit.macro, 0), 1);
       if (mk > 0 && !trophyGold) trophyGold = findTrophyGold();
@@ -751,10 +499,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
       for (const [m, base] of marbleCoat) m.clearcoat = base;
       if (tintMat && tint0) Object.assign(tintMat, tint0);
       kit.posters?.dispose();
-      kit.debris?.dispose();
-      kit.debrisNear?.dispose();
       kit.dof.pass.dispose();
-      disposeStatueWorkers();
       for (const d of disposables) d.dispose();
     },
   };
@@ -766,33 +511,14 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
     kit.timings.posters = Math.round(performance.now() - tp);
     kit.posters = field;
     root.add(field.group);
-    const n = field.count;
-    kit.layouts = {
-      amphitheater: layoutAmphitheater(n),
-      arcWall: layoutArcWall(n),
-      floating: layoutFloating(n),
-      ring: layoutRing(n),
-      helix: layoutHelix(n),
-      reveal: layoutCylinder(n, { depth: 0.45, tilt: 0.05 }),
-      revealTall: layoutCylinder(n, { rows: 12, radius: 6.2, size: 0.92, y0: 0.5, eye: 8, depth: 0.35, tilt: 0.05 }),
-    };
-    field.blend(kit.layouts.reveal, kit.layouts.reveal, 1);
+    // 처음 자리(안무가 setup에서 제 자리로 옮긴다)
+    const reveal = layoutCylinder(field.count, { depth: 0.45, tilt: 0.05 });
+    field.blend(reveal, reveal, 1);
     field.commit();
   });
 
-  const nDebris = opts.debris ?? (compact ? 24 : 60);
-  if (nDebris > 0) {
-    const d = createDebris(nDebris, { min: new THREE.Vector3(-20, 1.0, -20), max: new THREE.Vector3(20, 15, 4) }, { envMap: env });
-    kit.debris = d;
-    root.add(d.mesh);
-    // 전경 큰 파편: 카메라 가까이(와이드 객석 쪽), 초점 밖으로 흐려진다
-    const near = createDebris(compact ? 3 : 5, { min: new THREE.Vector3(-8, 2.5, 9), max: new THREE.Vector3(8, 9, 14) }, { size: 0.75, seed: 21, envMap: env, sizeSpread: 0.6 });
-    kit.debrisNear = near;
-    root.add(near.mesh);
-  }
-
-  // 먼저 만든 셰이더 예열이 석상·포스터 전에 끝났을 수 있어 준비가 끝나면 한 번 더(첫 등장 끊김 방지)
-  kit.ready = Promise.all([...loads, posterReady])
+  // 먼저 만든 셰이더 예열이 포스터 전에 끝났을 수 있어 준비가 끝나면 한 번 더(첫 등장 끊김 방지)
+  kit.ready = posterReady
     .then(() => {
       // 트로피 금 주조 결 셰이더를 미리 끼워 예열에 넣는다(매크로 첫 프레임 끊김 방지)
       if (!trophyGold) trophyGold = findTrophyGold();

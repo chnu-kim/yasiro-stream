@@ -14,7 +14,7 @@ import styles from './awards.module.css';
 // 입장 화면 배경의 3D 무대(Three.js). 장면 모듈은 여기서만 동적 import한다(three는 /awards 번들에만).
 // WebGL을 못 쓰거나 불러오기에 실패하면 CSS 궤도(NomineeOrbit)로 대신하고, 그때도 onReady를 불러 자막이 진행되게 한다.
 // skipKey가 바뀌면 입장 연출을 건너뛰고, paused면 대기 움직임을 멈춘다(WCAG 2.2.2). 진행 중에 동작 줄이기가 켜지면 완성 장면으로 멈춘다.
-// onOpening을 주면 오프닝 키트(석상 6·올해 92편, stage/opening)를 같은 무대에 얹는다. 키트 준비(12~15초)는 입장 연출 동안 지나가고,
+// onOpening을 주면 오프닝 키트(트로피 근접·올해 92편, stage/opening)를 같은 무대에 얹는다. 키트 준비(12~15초)는 입장 연출 동안 지나가고,
 // 준비되면 셰이더를 미리 만든 뒤 손잡이(OpeningApi)를 건넨다. 입장 동안 키트는 숨어 있다(입장 장면은 그대로).
 // 장식이라 aria-hidden이고 버튼·모달은 그대로 HTML이다.
 const MAX = 200; // 벽 띠가 흐르며 올해 한 게임(그림 있는 후보 전부)을 차례로 보인다. 96이면 운영 133편 중 37편이 빠졌다(11-27). 모바일은 createStage가 24개로 줄인다
@@ -116,11 +116,9 @@ export default function AwardsStage({
           ? (ctx: StageContext) => {
               const [kitMod, mod] = op;
               const o4 = { mod, O: mod.makeO5App() };
-              const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
-              // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
-              const k = kitMod.createOpeningKit(ctx, { posters: list, placement: o4.O.placement(portrait), statues: [], debris: 0 });
-              // 입장 동안: 입장 장면 그대로(석상·판은 늦게 읽혀도 매 프레임 숨긴다)
+              const k = kitMod.createOpeningKit(ctx, { posters: list });
+              // 입장 동안: 입장 장면 그대로(판은 늦게 읽혀도 매 프레임 숨긴다)
               k.choreograph = (_t, kk) => o4.O.idle(kk);
               void k.ready.then(() => o4.O.prepare(k)).then(() => {
                 if (disposed) return;
@@ -195,7 +193,7 @@ export default function AwardsStage({
 
 type O4 = { mod: typeof import('./stage/opening/O5app'); O: import('./stage/opening/O5app').O5AppOpening };
 
-/** 오프닝 셰이더 미리 만들기: 매크로(심도)·석상·92편·카드 이음 장면을 한 번씩 그린 뒤 같은 프레임 안에서 원래 장면을 다시 그린다
+/** 오프닝 셰이더 미리 만들기: 매크로(심도)·92편·카드 이음 장면을 한 번씩 그린 뒤 같은 프레임 안에서 원래 장면을 다시 그린다
  *  (마지막 그림만 화면에 나가므로 보이지 않는다). 첫 매크로 프레임에서 심도 패스 셰이더를 만들며 멈추던 것을 막는다 */
 function warm(k: OpeningKit, o4: O4, done: () => void) {
   requestAnimationFrame(() => {

@@ -17,14 +17,6 @@
 }
 
 /* ─── 헤더 ─── */
-.header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  padding-bottom: var(--space-6);
-  text-align: center;
-}
 
 .title {
   font-family: var(--font-display);
@@ -45,19 +37,7 @@
   outline: none;
 }
 
-.lead {
-  font-size: 17px;
-  line-height: var(--lh-body);
-  color: var(--text-dim);
-  word-break: keep-all;
-}
-
 /* ─── 설정: 현장 기록지(굵은 선 1개 + 행 사이 가는 선) ─── */
-.sheet {
-  max-width: 640px;
-  margin: var(--space-6) auto 0;
-  border-top: 2px solid var(--gala-gold);
-}
 
 .row {
   display: flex;
@@ -68,68 +48,6 @@
   padding: var(--space-5) 0;
   border: 0;
   border-bottom: 1px solid var(--border);
-}
-
-.legend {
-  padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-}
-
-.choice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--tap);
-  cursor: pointer;
-}
-
-.choice input {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  accent-color: var(--accent-d);
-}
-
-:global([data-theme='dark']) .choice input {
-  accent-color: var(--accent);
-}
-
-.choice:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.choice:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-.choiceText {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--fs-xl);
-  line-height: 1.2;
-  text-decoration: underline 2px transparent;
-  text-underline-offset: 6px;
-  transition: text-decoration-color var(--dur-fast);
-}
-
-.choice:has(input:checked) .choiceText {
-  text-decoration-color: var(--brass);
-}
-
-.count {
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
 }
 
 .num {
@@ -143,13 +61,6 @@
   line-height: var(--lh-body);
   color: var(--text-dim);
   word-break: keep-all;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
 }
 
 /* ─── 대결(3차 시안 v1, 2026-11-28) ───
@@ -820,66 +731,10 @@
 
 /* ─── 결과 ─── */
 /* 우승: 무대 가운데에 세운다 */
-.champion {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-  text-align: center;
-}
 
 /* 우승 그림: 금 액자(안쪽 가는 금선) + 뒤에서 퍼지는 조명 */
-.championCover {
-  position: relative;
-  flex: none;
-  width: 280px;
-  padding: 10px;
-  border: 2px solid var(--gala-gold);
-  border-radius: var(--radius-md);
-  background: var(--gala-panel);
-  box-shadow:
-    inset 0 0 0 4px var(--gala-panel),
-    inset 0 0 0 5px var(--gala-line-strong),
-    0 0 60px rgba(237, 207, 131, 0.22);
-  --stamp-inset: 8px;
-}
-
-.championText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.championName {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--fs-page);
-  line-height: 1.15;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
 
 /* ─── 모바일 ─── */
-@media (max-width: 640px) {
-  .champion {
-    flex-direction: column;
-    text-align: center;
-  }
-
-  .championCover {
-    width: 200px;
-  }
-
-  .choices {
-    gap: var(--space-1) var(--space-5);
-  }
-
-  .choiceText {
-    font-size: var(--fs-lg);
-  }
-}
 
 /* ─── 시상식(골든글로브 패러디) 장식 ─── */
 /* 영문 의전 라벨. Cinzel은 대문자 세리프라 한글을 넣지 않는다 */
@@ -902,18 +757,6 @@
 }
 
 /* 결과: "AND THE WINNER IS" → 조금 뒤 우승작이 떠오른다(봉투를 여는 박자) */
-.reveal {
-  animation: fadeUp var(--dur-slow) var(--ease-out) both;
-  animation-delay: calc(var(--dur-slow) * 0.8);
-}
-
-.winnerIs {
-  font-size: var(--fs-lg);
-}
-
-.winnerIs:focus {
-  outline: none;
-}
 
 /* ─── 설정: 후보들의 궤도(NomineeOrbit) ─── */
 /* --spin을 등록해야 keyframes가 각도를 부드럽게 돌린다. 등록을 모르는 브라우저는 멈춘 고리로 보인다 */
@@ -1032,149 +875,10 @@
 }
 
 /* ─── 결과: 봉투 ─── */
-.envelopeWrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-6);
-  perspective: 900px;
-}
-
-.envelope {
-  all: unset;
-  box-sizing: border-box;
-  position: relative;
-  display: block;
-  width: min(380px, 100%);
-  aspect-ratio: 16 / 10;
-  cursor: pointer;
-  border-radius: var(--radius-md);
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    transform var(--dur-slow) var(--ease-out),
-    opacity var(--dur-slow) var(--ease-out);
-}
-
-.envelope:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 6px;
-}
-
-.envelope:hover {
-  transform: translateY(-3px);
-}
-
-.envBody {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-md);
-  background: linear-gradient(160deg, #f6e2a6 0%, var(--gala-gold) 55%, var(--gala-gold-deep) 100%);
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.6),
-    0 0 60px rgba(237, 207, 131, 0.2);
-  overflow: hidden;
-}
 
 /* 봉투 앞면의 접힌 선(아래 V) */
-.envBody::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(to top right, transparent 49.6%, rgba(90, 64, 18, 0.35) 50%, transparent 50.6%) left bottom / 50% 62% no-repeat,
-    linear-gradient(to top left, transparent 49.6%, rgba(90, 64, 18, 0.35) 50%, transparent 50.6%) right bottom / 50% 62% no-repeat;
-}
 
 /* 뚜껑: 위에서 내려오는 삼각형. 열면 뒤로 젖혀진다 */
-.envFlap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 58%;
-  z-index: 1;
-  background: linear-gradient(180deg, #fbe9b4, #e3c06a);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  transform-origin: top center;
-  filter: drop-shadow(0 2px 2px rgba(60, 40, 10, 0.4));
-  transition: transform var(--dur-slow) var(--ease-out);
-}
-
-.envSeal {
-  position: absolute;
-  left: 50%;
-  top: 58%;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  margin: -27px 0 0 -27px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #d9563e, #8f2414 75%);
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.45),
-    inset 0 0 0 3px rgba(255, 255, 255, 0.12);
-  transition: opacity var(--dur-base);
-}
-
-.envAward {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 10%;
-  z-index: 2;
-  font-family: 'Cinzel', serif;
-  font-weight: 700;
-  font-size: var(--fs-sm);
-  letter-spacing: 0.18em;
-  text-align: center;
-  text-transform: uppercase;
-  color: #3b2a0c;
-}
-
-.envelope[data-opening] .envFlap {
-  transform: rotateX(180deg);
-}
-
-.envelope[data-opening] .envSeal {
-  opacity: 0;
-}
-
-.envelope[data-opening] {
-  transform: translateY(16px);
-  opacity: 0;
-  transition-delay: calc(var(--dur-slow) * 0.6);
-}
-
-.envHint {
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-
-.championAward {
-  font-family: 'Cinzel', serif;
-  font-weight: 600;
-  font-size: var(--fs-xs);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--gala-gold-hi);
-}
-
-.revealLate {
-  animation: fadeUp var(--dur-slow) var(--ease-out) both;
-  animation-delay: calc(var(--dur-slow) * 1.6);
-}
-
-.confetti {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: var(--z-overlay);
-  pointer-events: none;
-}
 
 @media (max-width: 640px) {
   .orbit {
