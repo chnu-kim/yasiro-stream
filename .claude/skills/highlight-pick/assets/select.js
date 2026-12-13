@@ -4,7 +4,7 @@
   const say = (t) => { note.textContent = t; };
   const total = Object.keys(GAMES).length;
   let db = null;
-  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (_) { db = null; }
+  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch { db = null; }
   if (!db) { say('여기서는 고를 수 없어요. claude.ai에서 이 페이지를 열면 버튼이 보여요.'); return; }
 
   const byDoc = {};
