@@ -303,7 +303,8 @@ const TAIL32 = { drop: 2.55, dropWide: 2.45, dropGap: 0, handoff: 3.7 } as const
  *  '섰다 → 다시 움직임 → 섬' 두 번 감속이었다(프레임 측정). 하강을 앵글 들림 끝(end = rise + riseLen)에 함께 끝나는 easeOutCubic 한 번으로.
  *  하강이 길어져 처음 속도가 느려지므로 화면 밖에서 일찍 출발해 검정 0.2초를 지킨다(drop: 세로, dropWide: 가로, 32 녹화의 화면 진입 높이로 계산).
  *  판은 내려올 때부터 대결 카드 명암(posters grade)을 지녀 이음에서 명암이 툭 생기지 않는다. 다 선 뒤 0.1초 쉬고 이음 */
-const TAIL33 = { drop: 2.44, dropWide: 2.1, end: TAIL30.rise + TAIL30.riseLen, handoff: TAIL30.rise + TAIL30.riseLen + 0.1 } as const;
+// 1차 녹화(2.44/2.1)는 화면 진입이 늦어 검정 0.3초 → 진입 높이로 다시 계산. lit: 3D 판이 DOM 카드보다 1.26배 밝아(이음 전후 판 안 밝기 0.79배) 맞춤
+const TAIL33 = { drop: 2.2, dropWide: 1.96, lit: 0.9 * 0.79, end: TAIL30.rise + TAIL30.riseLen, handoff: TAIL30.rise + TAIL30.riseLen + 0.1 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff, 31: TAIL31.handoff, 32: TAIL32.handoff, 33: TAIL33.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
@@ -737,7 +738,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
         return;
       }
       // 31: 어둑하게 내려오다 빛 원뿔 안으로 들어서며 밝아진다
-      atCard(j, call === 31 ? lerp(0.4, 0.92, sm(0.2, 0.85, u)) : 0.9);
+      atCard(j, call === 31 ? lerp(0.4, 0.92, sm(0.2, 0.85, u)) : call === 33 ? TAIL33.lit : 0.9);
       if (f.aspects[pi] > 1.2) {
         f.crop[pi * 2] *= 0.75;
         f.crop[pi * 2 + 1] *= 0.75;
