@@ -1,6 +1,11 @@
 """후보 파일(picks.json) 하나에서 결과 페이지(HTML)와 games:edit용 ops를 함께 만든다.
 
-사용: python build_page.py <picks.json> --prod <prod.json> --page <out.html> [--ops <ops.json>]
+사용: python build_page.py <picks.json> --prod <prod.json> --page <out.html> [--ops <ops.json>] [--select]
+
+--select: 아직 확정하지 않은 게임에 '이걸로'·'이 게임 빼기' 버튼과 메모 칸을 붙인다. 고른 값은 아티팩트 db
+  (`choices` 모음, 문서 id `g` + sha1(gameId) 앞 12자, {gameId, videoId, pick: 후보 번호 | 0(빼기), start, note})에 저장되고
+  Claude가 ArtifactData list로 읽어 decision을 채운다. 처음 올릴 때 capabilities
+  {"db": {"rules": [{"path": "", "read": "view", "write": "owner"}]}}를 준다(주인만 고를 수 있다).
 
 - 유튜브 링크의 t=초, 화면의 h:mm:ss, ops의 start를 모두 같은 초 값에서 계산한다(손으로 쓰지 않는다)
 - '핵심까지 N초'도 시작 시각과 첫 핵심 대사(key) 시각에서 계산한다
@@ -13,6 +18,7 @@
 
 picks.json 형식은 reference/picks-format.md.
 """
+import hashlib
 import html
 import json
 import os
@@ -25,6 +31,9 @@ for _o in (sys.stdout, sys.stderr):
     _o.reconfigure(encoding='utf-8')
 argv = sys.argv[1:]
 opt = {}
+select = '--select' in argv
+if select:
+    argv.remove('--select')
 for k in ('--prod', '--page', '--ops'):
     if k in argv:
         i = argv.index(k)
@@ -138,8 +147,10 @@ def cand_html(g, i, c):
         meta.append(f'<span class="chip warn">{e(f)}</span>')
     rows = ''.join(f'<div class="row{" key" if ln["key"] else ""}"><div class="tm">{hms(ln["t"])}</div>'
                    f'<div>{e(ln["text"])}</div></div>' for ln in c['lines'])
-    return ('<article class="cand">'
-            f'<div class="cand-head">{head}{btn}</div>'
+    pick = (f'<button type="button" class="pick" data-g="{g["n"]}" data-c="{i}" hidden>이걸로</button>'
+            if select and not g['decided'] else '')
+    return (f'<article class="cand" data-g="{g["n"]}" data-c="{i}">'
+            f'<div class="cand-head">{head}<div class="acts">{pick}{btn}</div></div>'
             + (f'<div class="meta">{"".join(meta)}</div>' if meta else '')
             + (f'<div class="log">{rows}</div>' if rows else '')
             + f'<p class="why">{e(c["why"])}</p></article>')
@@ -160,8 +171,13 @@ parts = [f'<title>{e(title)}</title>', '<meta name="claude:viewport-fit-sides" c
 for g in games:
     chip = (f'<span class="chip good">확정 {hms(g["decided"]["start"])}</span>' if g['decided']
             else '<span class="chip warn">고르는 중</span>')
+    if select and not g['decided']:
+        chip = f'<span class="chip warn" data-st="{g["n"]}">고르는 중</span>'
     parts.append(f'<div class="st"><a href="#g{g["n"]}">{e(g["name"])}</a>{chip}</div>')
-parts.append('</div></section>')
+parts.append('</div>')
+if select:
+    parts.append('<p class="note" id="selnote">고른 값을 불러오는 중이에요…</p>')
+parts.append('</section>')
 for g in games:
     parts.append(f'<section aria-labelledby="g{g["n"]}"><h2 id="g{g["n"]}">{e(g["name"])}'
                  f'{" · " + e(g["genre"]) if g.get("genre") else ""}</h2>')
@@ -170,10 +186,23 @@ for g in games:
     if g.get('ask') and not g['decided']:
         parts.append(f'<div class="ask"><strong>골라 주세요</strong><span>{e(g["ask"])}</span></div>')
     parts.append('<div class="cands">' + ''.join(cand_html(g, i, c) for i, c in enumerate(g['cands'], 1)) + '</div>')
+    if select and not g['decided']:
+        parts.append(f'<div class="selbar" data-g="{g["n"]}" hidden>'
+                     f'<button type="button" class="redo" data-g="{g["n"]}">마음에 드는 게 없어요 · 다시 골라 줘</button>'
+                     f'<button type="button" class="skip" data-g="{g["n"]}">이 게임 빼기</button>'
+                     f'<label class="memo reason" data-g="{g["n"]}" hidden>다시 고를 이유(무엇이 아쉬운지, 어떤 장면을 원하는지)'
+                     f'<textarea data-g="{g["n"]}" maxlength="500" rows="2"></textarea></label>'
+                     f'<label class="memo">메모(다른 시각 등)<input type="text" data-g="{g["n"]}" maxlength="300"></label></div>')
     if g.get('footnote'):
         parts.append(f'<p class="note">{e(g["footnote"])}</p>')
     parts.append('</section>')
 parts.append('</main>\n')
+if select:
+    meta = {str(g['n']): {'doc': 'g' + hashlib.sha1(g['gameId'].encode()).hexdigest()[:12], 'gameId': g['gameId'], 'videoId': g['videoId'], 'name': g['name'],
+                          'starts': [hms(c['start']) for c in g['cands']]} for g in games if not g['decided']}
+    js = open(os.path.join(SKILL_DIR, 'assets', 'select.js'), encoding='utf-8').read()
+    data = json.dumps(meta, ensure_ascii=False).replace('<', '\\u003c')
+    parts.append(f'<script>const GAMES = {data};\n{js}</script>\n')
 
 ops, same = [], []
 for g in games:

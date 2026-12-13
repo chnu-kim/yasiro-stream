@@ -109,6 +109,8 @@ bash $S/run_batch.sh work/trial/batchN.tsv > work/trial/batchN.log 2>&1     # �
 
 ### 5. 판정
 
+**먼저 `reference/lessons.md`(사용자가 후보를 물린 이유에서 뽑은 교훈)를 읽는다.** 판정 에이전트에게 맡길 때도 지시문에 이 파일을 읽으라고 넣는다.
+
 게임마다 `work/trial/packets/<key>.v2.txt`를 읽는다. 후보 묶음마다 점수, 신호, 겹치는 클립(제목·조회수), 앞 40초 대사가 있다.
 
 1. 장르를 정한다.
@@ -130,10 +132,20 @@ $PY $S/check_links.py work/pages/highlight-batchN.html
 - `주의` 줄(핵심까지 60초 초과, 게임 구간 밖, 운영에 다른 영상의 하이라이트가 있음)은 고치거나, 그대로 둘 이유를 페이지 `why`·`footnote`에 적는다.
 - 검사를 통과하면 Artifact 도구로 `work/pages/highlight-batchN.html`을 게시하고 링크를 준다. 고칠 때는 `picks`를 고쳐 다시 만들고 **같은 파일 경로로** 다시 게시한다(같은 주소). HTML을 손으로 고치지 않는다. 모양은 `assets/page.css`가 정한다.
 - 대화에는 게임마다 1위 후보를 한 줄씩(시각, 무슨 장면인지) 적고, 무엇을 정해 주면 되는지 묻는다.
+- **페이지에서 고르기(`--select`, 2026-11-25 사용자 요청):** 만들 때 `--select`를 붙이면 후보마다 '이걸로', 게임마다 '이 게임 빼기'·메모 칸이 생긴다. 처음 게시할 때 `capabilities: {"db": {"rules": [{"path": "", "read": "view", "write": "owner"}]}}`(주인만 고름)를 주고, 다시 게시할 때는 생략한다. 사용자가 "골랐어"라고 하면 `ArtifactData list`(collection `choices`, 문서 id는 gameId 해시 = {gameId, pick: 후보 번호 | 0(빼기) | -1(다시 골라 줘), start, note, reason})로 읽어 7번으로 간다. 메모에 다른 시각이 있으면 '직접 정함' 후보로 넣는다. pick -1은 아래 '다시 고르기'로 간다.
+
+### 6-1. 다시 고르기와 회고 (2026-11-25 사용자 제안)
+
+사용자가 '다시 골라 줘'(pick -1)를 누르면 `reason`에 무엇이 아쉬운지 적는다.
+
+1. **기록:** 게임마다 한 줄을 `work/picks/redo-log.jsonl`에 덧붙인다: `{date, batch, gameId, name, genre, reason, rejected: [{start, title}]}`(물린 후보 전부).
+2. **다시 판정:** 그 게임을 에이전트에게 다시 맡긴다. 지시문에 사용자의 이유 원문과 물린 후보(시각·장면)를 넣고, 그 후보와 같은 장면(±60초)은 다시 내지 말라고 한다. 이유가 '더 웃긴 장면'처럼 넓으면 패킷 상위 40개 밖(`asr` 전체, 자막 태그)까지 훑게 한다. 결과 조각은 새 후보를 앞에 두고, 물린 후보는 `footnote`에 "1차 후보(다시 고르기: 이유 요약)"로 남긴다.
+3. **페이지:** 합쳐서 같은 경로로 다시 게시한다. 그 게임의 db 문서는 `ArtifactData delete`로 지워 새로 고를 수 있게 한다(사용자의 이유는 1번 로그에 남아 있다).
+4. **회고:** 다시 고르기가 3건 쌓일 때마다(또는 사용자가 회고하자고 할 때) `redo-log.jsonl`을 읽어 공통 원인을 찾고 `reference/lessons.md`에 교훈을 한 줄씩 넣는다(무엇을 피하고 무엇을 찾을지, 근거 게임). 장르 기준 자체가 바뀌는 교훈이면 사용자에게 보여 주고 '고르는 기준'도 고친다. 교훈은 다음 판정부터 쓰인다(5번).
 
 ### 7. 확정 → ops → games-edit
 
-사용자가 고르면 `picks`의 `decision`(후보 번호)을 채운다. "다 1위로"면 전부 1이다. 사용자가 목록에 없는 시각을 직접 말하면 그 시각의 후보를 새로 넣고(`label`: "직접 정함") `protected.json`에도 추가한다.
+사용자가 고르면(대화 또는 페이지 db) `picks`의 `decision`(후보 번호)을 채운다. 뺀 게임(pick 0)은 decision을 비워 두고 ops에 넣지 않는다. "다 1위로"면 전부 1이다. 사용자가 목록에 없는 시각을 직접 말하면 그 시각의 후보를 새로 넣고(`label`: "직접 정함") `protected.json`에도 추가한다.
 
 ```bash
 $PY $S/build_page.py work/picks/batchN.json --prod work/ops/<운영 조회>.json --page work/pages/highlight-batchN.html --ops work/ops/ops-batchN.json
@@ -179,5 +191,6 @@ pnpm -s games:edit work\ops\ops-batchN.json --apply    # 운영 반영 — 사�
 | `scripts/fetch_clips.py` | 치지직 클립 목록 새로 받기 |
 | `protected.json` | 사용자가 직접 정한 시각 |
 | `reference/picks-format.md` · `reference/setup.md` | 후보 파일 형식 · 환경 준비 |
+| `reference/lessons.md` · `work/picks/redo-log.jsonl` | 회고 교훈(판정 전 읽기) · 다시 고르기 원본 기록 |
 | `work/hl/final.json` · `work/data/` · `work/subs/` | 게임 구간 · 클립 목록·영상 목록 · 유튜브 자막(git 무시) |
 | `work/trial/` · `work/picks/` · `work/pages/` · `work/ops/` | 중간 결과 · 후보 파일 · 결과 페이지 · 운영 조회와 ops |
