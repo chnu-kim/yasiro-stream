@@ -2486,3 +2486,77 @@
 .match[data-intro]:not([data-entering]) .tools {
   animation: openingArrive 0.5s ease-out 0.4s both;
 }
+
+/* ─── 대결 시안 나(시간): 눌림 · 진 쪽 꺼짐 · 승자 혼자 서 있기 · 라운드 박자. 크기·배치는 그대로 ─── */
+
+/* 누르기 시작 100ms 안에 눌림(0.985), 떼면 150ms로 돌아온다. 고른 카드는 눌린 채 서 있는다(되튀지 않게) */
+.cardCover {
+  transition:
+    box-shadow var(--dur-fast) ease,
+    transform var(--dur-fast) ease;
+}
+
+.pick[data-holding] .cardCover,
+.card[data-state='chosen'] .cardCover {
+  transform: scale(0.985);
+  transition:
+    box-shadow var(--dur-fast) ease,
+    transform 100ms ease-out;
+}
+
+/* 진 쪽: 흑백으로 남지 않고 그림·이름·날짜·재생 버튼째 0.2초에 꺼진다(LOSER_FADE_MS) */
+.card {
+  transition: opacity 0.2s ease;
+}
+
+.card[data-state='passed'] {
+  opacity: 0;
+}
+
+.card[data-state='passed'] .art {
+  filter: none;
+}
+
+.card[data-state='passed'] .cardName,
+.card[data-state='passed'] .cardDate,
+.card[data-state='passed'] .play {
+  opacity: 1;
+}
+
+/* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨만 화면 가운데에 보인 뒤 카드가 뜬다(ROUND_BEAT_MS) */
+.match[data-beat] .matchHeader,
+.match[data-beat] .versus,
+.match[data-beat] .tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.roundBeat {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: clamp(40px, 7vw, 72px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--gala-text);
+  pointer-events: none;
+  animation: roundBeatInOut 0.6s ease both;
+}
+
+@keyframes roundBeatInOut {
+  0% {
+    opacity: 0;
+  }
+  25%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

@@ -11,10 +11,10 @@ import {
   progressLabel,
   RESTART_CONFIRM,
 } from '@/lib/awards/labels';
-import { CHOSEN_MS } from '@/lib/awards/hold';
+import { chosenMs, ROUND_BEAT_MS, startsRound } from '@/lib/awards/hold';
 import { cardMedia, preloadUrl } from '@/lib/awards/media';
 import { upcomingIds } from '@/lib/awards/preload';
-import { currentMatch, progress } from '@/lib/awards/tournament';
+import { currentMatch, pick as advance, progress } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
@@ -89,15 +89,29 @@ export default function MatchScreen({
     },
     [],
   );
+  // 라운드 박자(시안 나): 라운드가 바뀌는 첫 판은 카드보다 먼저 기존 라운드 라벨만 ROUND_BEAT_MS 동안 보인다.
+  // 고르는 순간 다음 판을 미리 계산해 정하고(순수), 판이 넘어가는 같은 틱에 켠다
+  const [beat, setBeat] = useState<{ pickIndex: number; label: string } | null>(null);
+  const beatOn = beat !== null && beat.pickIndex === match.pickIndex;
+  useEffect(() => {
+    if (!beatOn) return;
+    const t = window.setTimeout(() => setBeat(null), ROUND_BEAT_MS);
+    return () => window.clearTimeout(t);
+  }, [beatOn]);
   const pick = (id: string) => {
-    if (chosen !== null) return;
+    if (chosen !== null || beatOn) return;
     setPlaying(null);
     const pickIndex = match.pickIndex;
+    const next = advance(run, id, pickIndex);
+    const nextMatch = currentMatch(next);
+    const nextLabel = nextMatch === null ? null : progress(next).label;
+    const beatNext = nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel } : null;
     setChosenAt({ pickIndex, id });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
+      if (beatNext !== null) setBeat(beatNext);
       onPick(id, pickIndex);
-    }, CHOSEN_MS);
+    }, chosenMs(nextMatch === null));
   };
   // 다음 판 그림 미리 풀기: 지금 판의 두 결과 각각에서 다음에 뜰 후보의 정지 그림을 decode해 둔다(새 판이 뜰 때 그림이 늦게 차지 않게).
   // 같은 주소·referrerPolicy라 카드의 <img>가 메모리 캐시를 쓴다. 다음 판까지 참조를 들고 있는다
@@ -160,6 +174,8 @@ export default function MatchScreen({
     }, 1200);
     return () => window.clearTimeout(t);
   }, [entering]);
+  // 카드 key: 라운드 박자가 끝나는 순간에도 바뀌어 카드가 그때 떠오르고 입력 잠금 시계도 다시 시작한다
+  const cardKey = match.pickIndex + (beatOn ? 0.5 : 0);
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     setPlaying(null);
@@ -187,6 +203,7 @@ export default function MatchScreen({
       data-arrive={(viaOpening && !entering) || undefined}
       data-arriving={arriving || undefined}
       data-intro={intro || undefined}
+      data-beat={beatOn || undefined}
     >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       {!viaOpening && <div className={styles.fromBlack} aria-hidden="true" />}
@@ -199,6 +216,11 @@ export default function MatchScreen({
           <p className={styles.kicker}>{cardEyebrow}</p>
           <p className={styles.categoryTitle}>{cardTitle}</p>
         </div>
+      )}
+      {beatOn && (
+        <p className={styles.roundBeat} aria-hidden="true">
+          {beat?.label}
+        </p>
       )}
       <header className={styles.matchHeader}>
         <p className={styles.matchTitle}>{cardTitle}</p>
@@ -223,7 +245,7 @@ export default function MatchScreen({
       >
         <AwardCard
           entry={a}
-          matchKey={match.pickIndex}
+          matchKey={cardKey}
           state={cardState(a.id)}
           playing={active === a.id}
           playRef={(el) => {
@@ -234,7 +256,7 @@ export default function MatchScreen({
         />
         <AwardCard
           entry={b}
-          matchKey={match.pickIndex}
+          matchKey={cardKey}
           state={cardState(b.id)}
           playing={active === b.id}
           playRef={(el) => {
