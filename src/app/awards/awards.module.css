@@ -3185,22 +3185,49 @@
 /* 28·29: 무대 안 두 판 자리에 카드가 0.3초에 덮인다. 트로피가 두 판 사이에 서도록 B 배치(카드 46vh, 사이 140px). 무대는 숨기지 않는다 */
 :global(:root[data-match-proto='A'][data-match-call='28']) .match,
 :global(:root[data-match-proto='A'][data-match-call='29']) .match,
-:global(:root[data-match-proto='A'][data-match-call='30']) .match {
+:global(:root[data-match-proto='A'][data-match-call='30']) .match,
+:global(:root[data-match-proto='A'][data-match-call='31']) .match {
   --ch: 46vh;
   --gap: 140px;
 }
 
 :global(:root[data-match-proto='A'][data-match-call='28']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='29']) .match[data-arrive] .versus,
-:global(:root[data-match-proto='A'][data-match-call='30']) .match[data-arrive] .versus {
+:global(:root[data-match-proto='A'][data-match-call='30']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='31']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
 }
 
 @media (max-width: 480px) {
   :global(:root[data-match-proto='A'][data-match-call='28']) .match,
   :global(:root[data-match-proto='A'][data-match-call='29']) .match,
-  :global(:root[data-match-proto='A'][data-match-call='30']) .match {
+  :global(:root[data-match-proto='A'][data-match-call='30']) .match,
+  :global(:root[data-match-proto='A'][data-match-call='31']) .match {
     --ch: 42vh;
     --gap: 16px;
   }
+}
+
+/* 31: 부문 제목 한 번(TGA 2026 201초 GAME OF THE YEAR 글자). 기존 문구(Best Game of 2026 / 올해의 게임 부문)를 화면 가운데에 크게, 트로피 암전과 겹쳐 떴다가 빛 원뿔이 켜질 때 걷힌다 */
+:global(:root[data-match-proto='A'][data-match-call='31']) .protoSub {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='31'][data-opening-phase='title']) .protoSub {
+  opacity: 1;
+}
+
+:global(:root[data-match-proto='A'][data-match-call='31']) .protoSubTitle {
+  font-weight: 800;
+  font-size: clamp(34px, 6vw, 64px);
 }

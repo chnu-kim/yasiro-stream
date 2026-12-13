@@ -213,7 +213,7 @@ export default function MatchScreen({
           </p>
         </div>
       )}
-      {proto === 'C' && (
+      {(proto === 'C' || (proto === 'A' && call === '31')) && (
         <div className={styles.protoSub} aria-hidden="true">
           <p className={styles.protoSubEyebrow}>{cardEyebrow}</p>
           <p className={styles.protoSubTitle}>{cardTitle}</p>
