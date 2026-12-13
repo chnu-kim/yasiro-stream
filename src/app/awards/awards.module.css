@@ -3187,7 +3187,8 @@
 :global(:root[data-match-proto='A'][data-match-call='29']) .match,
 :global(:root[data-match-proto='A'][data-match-call='30']) .match,
 :global(:root[data-match-proto='A'][data-match-call='31']) .match,
-:global(:root[data-match-proto='A'][data-match-call='32']) .match {
+:global(:root[data-match-proto='A'][data-match-call='32']) .match,
+:global(:root[data-match-proto='A'][data-match-call='33']) .match {
   --ch: 46vh;
   --gap: 140px;
 }
@@ -3196,7 +3197,8 @@
 :global(:root[data-match-proto='A'][data-match-call='29']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='30']) .match[data-arrive] .versus,
 :global(:root[data-match-proto='A'][data-match-call='31']) .match[data-arrive] .versus,
-:global(:root[data-match-proto='A'][data-match-call='32']) .match[data-arrive] .versus {
+:global(:root[data-match-proto='A'][data-match-call='32']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='33']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
 }
 
@@ -3205,7 +3207,8 @@
   :global(:root[data-match-proto='A'][data-match-call='29']) .match,
   :global(:root[data-match-proto='A'][data-match-call='30']) .match,
   :global(:root[data-match-proto='A'][data-match-call='31']) .match,
-  :global(:root[data-match-proto='A'][data-match-call='32']) .match {
+  :global(:root[data-match-proto='A'][data-match-call='32']) .match,
+  :global(:root[data-match-proto='A'][data-match-call='33']) .match {
     --ch: 42vh;
     --gap: 16px;
   }

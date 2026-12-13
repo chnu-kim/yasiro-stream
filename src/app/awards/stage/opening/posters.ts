@@ -158,6 +158,9 @@ export interface PosterField {
   flat: Float32Array;
   /** 판마다 채도 더하기(0~1). 1이면 uSat과 상관없이 원색 */
   pop: Float32Array;
+  /** 판마다 대결 카드 그레이드(0~1). 1이면 DOM 대결 카드(.match .art)와 같은 명암: 아래 45% 검정 0.75, 위 6% 밝음,
+   *  채도 0.85·대비 1.06. 내려오는 판이 처음부터 카드 명암을 지녀 이음에서 명암이 툭 생기지 않게(33). 쓰는 쪽이 매 프레임 채운다 */
+  grade: Float32Array;
   /** 판마다 그림 면 [가로, 세로] 배율(기본 1). 카드 상자 비율에 맞출 때(판 자체도 같이 줄고 늘어난다) */
   shape: Float32Array;
   /** 판마다 칸 안에서 보일 [가로, 세로] 비율(기본 1, 가운데 기준). 카드의 cover 잘림에 맞출 때 */
@@ -214,6 +217,10 @@ export async function createPosterField(
   const popAttr = new THREE.InstancedBufferAttribute(pop, 1);
   popAttr.setUsage(THREE.DynamicDrawUsage);
   face.setAttribute('aPop', popAttr);
+  const grade = new Float32Array(n);
+  const gradeAttr = new THREE.InstancedBufferAttribute(grade, 1);
+  gradeAttr.setUsage(THREE.DynamicDrawUsage);
+  face.setAttribute('aGrade', gradeAttr);
   const shape = new Float32Array(n * 2).fill(1);
   const crop = new Float32Array(n * 2).fill(1);
   const cropAttr = new THREE.InstancedBufferAttribute(crop, 2);
@@ -236,7 +243,7 @@ export async function createPosterField(
     sh.uniforms.uKeyMix = uniforms.keyMix;
     sh.uniforms.uKeyRange = uniforms.keyRange;
     sh.vertexShader =
-      'attribute vec2 aCell;\nattribute vec2 aCrop;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'attribute vec2 aCell;\nattribute vec2 aCrop;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nattribute float aGrade;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying float vGrade;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.vertexShader.replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
@@ -244,12 +251,13 @@ export async function createPosterField(
   vLit = aLit;
   vFlat = aFlat;
   vPop = aPop;
+  vGrade = aGrade;
   vFaceUv = uv;
   vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
   vPN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));`,
       );
     sh.fragmentShader =
-      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying float vGrade;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -264,7 +272,18 @@ export async function createPosterField(
   float kLam = max(dot(vPN, kl / kd), 0.0);
   float kFall = 1.0 / (1.0 + pow(kd / uKeyRange, 2.0) * 2.0);
   float kLight = mix(1.0, (0.12 + 1.35 * kLam * kFall) * (0.85 + 0.15 * vFaceUv.y), uKeyMix * (1.0 - vFlat));
-  diffuseColor.rgb *= uLevel * vLit * kLight * mix(0.78 + 0.22 * vig, 1.0, vFlat);`,
+  diffuseColor.rgb *= uLevel * vLit * kLight * mix(0.78 + 0.22 * vig, 1.0, vFlat);
+  // 대결 카드 그레이드(DOM .match .artImg filter + .art::after와 같은 순서: 그림 필터 → 위에 덮는 그라데이션)
+  if (vGrade > 0.0) {
+    vec3 g = diffuseColor.rgb;
+    float gl = dot(g, vec3(0.2126, 0.7152, 0.0722));
+    g = mix(vec3(gl), g, 0.85);
+    g = clamp((g - 0.5) * 1.06 + 0.5, 0.0, 1.0);
+    g = mix(g, vec3(1.0, 0.957, 0.878), 0.08 * clamp(1.0 - (1.0 - vFaceUv.y) / 0.06, 0.0, 1.0));
+    // CSS는 sRGB에서 곱하고 여기는 선형 빛이라 2.2제곱으로 맞춘다
+    g *= pow(1.0 - 0.75 * clamp(1.0 - vFaceUv.y / 0.45, 0.0, 1.0), 2.2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, g, vGrade);
+  }`,
       );
   };
   faceMat.customProgramCacheKey = () => 'kit-poster-face';
@@ -292,6 +311,7 @@ export async function createPosterField(
     lit,
     flat,
     pop,
+    grade,
     shape,
     crop,
     aspects: atlas.aspects,
@@ -329,6 +349,7 @@ export async function createPosterField(
       litAttr.needsUpdate = true;
       flatAttr.needsUpdate = true;
       popAttr.needsUpdate = true;
+      gradeAttr.needsUpdate = true;
       cropAttr.needsUpdate = true;
     },
     dispose() {
