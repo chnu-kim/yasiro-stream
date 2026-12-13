@@ -187,6 +187,7 @@ export default function MatchScreen({
       data-arrive={(viaOpening && !entering) || undefined}
       data-arriving={arriving || undefined}
       data-intro={intro || undefined}
+      data-first={run.picks.length === 0 || undefined}
     >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       {!viaOpening && <div className={styles.fromBlack} aria-hidden="true" />}

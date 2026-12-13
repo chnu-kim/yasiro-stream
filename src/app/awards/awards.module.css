@@ -2337,9 +2337,16 @@
   pointer-events: none;
 }
 
+/* 시안 가(공간): 카드 46vh → 60vh, 사이 140 → 56px. 스크롤이 생기지 않게 화면 높이에서 나머지 블록(머리말 90 + 틈 32 + 이름 자리 90 + 위아래 padding 80 = 292) 만큼 뺀 값이 상한.
+   무대 명판 줄 바꿈 폭(stage/opening/posters.ts plateText)이 같은 식을 따른다 */
 .match {
-  --ch: 46vh;
-  --gap: 140px;
+  --ch: min(60vh, max(260px, calc(100dvh - var(--nav-h) - 292px)));
+  --gap: 56px;
+}
+
+/* 부문명 줄은 첫 판에만 보인다. 자리는 남겨 판마다 카드가 위아래로 움직이지 않게 한다 */
+.match:not([data-first]) .matchTitle {
+  visibility: hidden;
 }
 
 .match .hint,
@@ -2430,13 +2437,15 @@
 /* 이름이 카드 폭에서 두 줄로 꺾이지 않게(데스크톱. 모바일은 아래 20px) */
 @media (min-width: 641px) {
   .match .cardName {
-    font-size: 24px;
+    font-size: 27px;
   }
 }
 
 @media (max-width: 640px) {
   .match {
     --cw: calc((100vw - 48px - var(--gap)) / 2);
+    /* 포스터 3:4 */
+    --ch: calc(var(--cw) * 4 / 3);
   }
 
   .matchTitle {
@@ -2456,8 +2465,12 @@
 /* 모바일 카드는 포스터 비율(3:4). 42vh면 폭:높이 0.46이라 포스터 양옆이 크게 잘렸다(HER TREES → ER TREE). 카드 폭 163px × 4/3 */
 @media (max-width: 480px) {
   .match {
-    --ch: 217px;
-    --gap: 16px;
+    /* 시안 가: 좌우 여백 24 → 8, 사이 16 → 8. 카드가 폭을 거의 채우고 블록은 화면 세로 가운데 */
+    --gap: 8px;
+    --cw: calc((100vw - 16px - var(--gap)) / 2);
+    --ch: min(calc(var(--cw) * 4 / 3), calc(100dvh - 300px));
+    justify-content: center;
+    padding-top: 0;
   }
 }
 

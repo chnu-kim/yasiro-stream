@@ -22,10 +22,10 @@ export interface Slot {
 export const POSTER_ASPECT = 3 / 4;
 
 /** 대결 카드 명판(awards.module.css .match .artTitle, .art[data-kind='none'])의 카드 폭·글자 크기·줄 폭(px).
- *  카드 폭: 데스크톱 46vh × 3/4, 모바일 (100vw − 48 − 사이)/2(사이 480px 이하 16, 그 위 140). 글자 30px·좌우 20px(모바일 20px·14px) */
+ *  카드 폭: 데스크톱 min(60vh, 100vh − 64 − 292) × 3/4(시안 가), 모바일 (100vw − 여백 − 사이)/2(480px 이하 여백 16·사이 8, 그 위 48·56). 글자 30px·좌우 20px(모바일 20px·14px) */
 export function plateText(vw: number, vh: number): { cardW: number; font: number; width: number } {
   const narrow = vw <= 640;
-  const cardW = Math.max(1, narrow ? (vw - 48 - (vw <= 480 ? 16 : 140)) / 2 : vh * 0.46 * 0.75);
+  const cardW = Math.max(1, narrow ? (vw <= 480 ? (vw - 16 - 8) / 2 : (vw - 48 - 56) / 2) : Math.min(vh * 0.6, Math.max(260, vh - 64 - 292)) * 0.75);
   const font = narrow ? 20 : 30;
   const pad = narrow ? 14 : 20;
   return { cardW, font, width: Math.max(10, cardW - 2 * pad) };
