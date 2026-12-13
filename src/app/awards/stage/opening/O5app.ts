@@ -266,8 +266,8 @@ export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 1
  *  27 = 섬광(SF6·LCK): 트로피 빛이 하얗게 차올라 화면을 덮고, 섬광이 걷히며 대결 화면이 남는다
  *  28 = 무대 안 대결(LCK 아레나 대형 화면): 트로피 근접에서 무대 와이드로 컷, 어둑한 무대 안 카드 자리에 두 판이 환하게 켜지고 대결 화면이 겹쳐 온다. 무대는 바탕으로 남는다
  *  29 = 27의 섬광으로 28의 와이드에 들어간다(섬광은 와이드에서 걷힌다) */
-/** 12-13 "27·28·29 다 별로" 뒤 사용자 제안: 30 = 꿀붕이 트로피 근접(21과 같음)에서 카메라가 위로 올라가며 앵글이 들리고,
- *  위에서 포스터 두 장이 내려와 트로피 양옆(머리 위쪽)에 선다. 그 자리에 대결 화면 카드가 덮인다. 무대는 숨기지 않는다 */
+/** 12-13 "27·28·29 다 별로" 뒤 사용자 제안: 30 = 꿀붕이 트로피 근접(21과 같음)에서 트로피가 암전된 뒤, 카메라가 위로 올라가며 앵글이 들리고
+ *  어둠 속 위에서 포스터 두 장이 내려와 트로피 자리 양옆에 선다. 그 자리에 대결 화면 카드가 덮인다. 무대는 숨기지 않는다 */
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
   return v >= 1 && v <= 30 && Number.isInteger(v) ? (v as MatchCall) : 0;
@@ -288,7 +288,7 @@ const TAIL27 = { flare: 1.85, cut: 2.3, peak: 12, widePeak: 4.2, hold: 0.9 } as 
 /** 30(c = CARDS_AT부터 초). rise..rise+riseLen: 카메라가 머리 정면에서 lift만큼 올라가며 시선은 look만큼 들린다(틸트 업, 머리는 화면 아래쪽으로).
  *  drop: 포스터 두 장이 내려오기 시작(둘째는 dropGap 늦게), dropLen 동안 높이 dropH에서 카드 자리로(끝에 살짝 넘었다 섬).
  *  handoff에 대결 화면 카드가 그 자리에 덮인다 */
-const TAIL30 = { rise: 2.2, riseLen: 1.3, lift: 0.8, look: 1.0, drop: 2.75, dropGap: 0.18, dropLen: 0.85, dropH: 2.6, handoff: 3.95 } as const;
+const TAIL30 = { rise: 2.4, riseLen: 1.3, lift: 0.8, look: 1.0, drop: 2.75, dropGap: 0.18, dropLen: 0.85, dropH: 2.6, handoff: 3.95 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
@@ -685,6 +685,16 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
     for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
     kit.backdrop.level *= 1 - houseOff;
+    // 12-13 사용자 정정: 트로피가 먼저 암전되고, 그 어둠 속으로 포스터가 내려온다.
+    // darken()은 노출까지 0으로 내려 포스터도 안 보이므로, 트로피를 비추는 빛만 끈다(노출은 그대로)
+    const lightK = 1 - sm(TAIL18.dark, TAIL18.dark + TAIL18.darkLen, c);
+    kit.burst.intensity *= lightK;
+    kit.macroKeyLevel *= lightK;
+    kit.macroEnvLevel *= lightK;
+    kit.backdrop.level *= lightK;
+    g.lights *= lightK;
+    kit.envLevel *= Math.max(lightK, 0.02);
+    kit.floorReflect *= lightK;
     if (!pair || !cards) return;
     pair.forEach((pi, j) => {
       if (b >= 0.35) {
