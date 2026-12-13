@@ -3184,19 +3184,22 @@
 
 /* 28·29: 무대 안 두 판 자리에 카드가 0.3초에 덮인다. 트로피가 두 판 사이에 서도록 B 배치(카드 46vh, 사이 140px). 무대는 숨기지 않는다 */
 :global(:root[data-match-proto='A'][data-match-call='28']) .match,
-:global(:root[data-match-proto='A'][data-match-call='29']) .match {
+:global(:root[data-match-proto='A'][data-match-call='29']) .match,
+:global(:root[data-match-proto='A'][data-match-call='30']) .match {
   --ch: 46vh;
   --gap: 140px;
 }
 
 :global(:root[data-match-proto='A'][data-match-call='28']) .match[data-arrive] .versus,
-:global(:root[data-match-proto='A'][data-match-call='29']) .match[data-arrive] .versus {
+:global(:root[data-match-proto='A'][data-match-call='29']) .match[data-arrive] .versus,
+:global(:root[data-match-proto='A'][data-match-call='30']) .match[data-arrive] .versus {
   animation: openingArrive 0.3s ease both;
 }
 
 @media (max-width: 480px) {
   :global(:root[data-match-proto='A'][data-match-call='28']) .match,
-  :global(:root[data-match-proto='A'][data-match-call='29']) .match {
+  :global(:root[data-match-proto='A'][data-match-call='29']) .match,
+  :global(:root[data-match-proto='A'][data-match-call='30']) .match {
     --ch: 42vh;
     --gap: 16px;
   }

@@ -260,15 +260,17 @@ export function matchProtoFromSearch(search: string): MatchProto | null {
  *  24 = 트로피에서 바로 컷(검정 없음): 트로피가 밝은 채 다가가다 이음 순간 대결 화면으로 끊는다(handoff 4 '시선 맞추기', 21의 꿀붕이 → 92편 컷과 같은 문법)
  *  25 = 트로피 빛 속에 두 판: 트로피가 완전히 꺼지지 않고 흐린 빛으로 남고, 그 위로 두 판이 겹쳐 떠오른다(handoff 5 '빛 이어 가기')
  *  26 = 무대 위에 대결: 객석·트로피 모두 검정까지 가지 않고 어둡게 켜진 무대가 대결 화면 바탕으로 남는다 */
-export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29;
+export type MatchCall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30;
 /** 12-13 "24·25·26 셋 다 별로" → 실제 레퍼런스(launch/research6-refs): 넘어가는 순간마다 강한 사건 하나(LCK 금빛 날개 섬광, SF6 흰 섬광, UFC 금색 와이프, 롤드컵 빛기둥).
  *  지금까지는 모두 조용한 페이드였다. 무대·확대는 21 그대로(트로피는 끝까지 밝게).
  *  27 = 섬광(SF6·LCK): 트로피 빛이 하얗게 차올라 화면을 덮고, 섬광이 걷히며 대결 화면이 남는다
  *  28 = 무대 안 대결(LCK 아레나 대형 화면): 트로피 근접에서 무대 와이드로 컷, 어둑한 무대 안 카드 자리에 두 판이 환하게 켜지고 대결 화면이 겹쳐 온다. 무대는 바탕으로 남는다
  *  29 = 27의 섬광으로 28의 와이드에 들어간다(섬광은 와이드에서 걷힌다) */
+/** 12-13 "27·28·29 다 별로" 뒤 사용자 제안: 30 = 꿀붕이 트로피 근접(21과 같음)에서 카메라가 위로 올라가며 앵글이 들리고,
+ *  위에서 포스터 두 장이 내려와 트로피 양옆(머리 위쪽)에 선다. 그 자리에 대결 화면 카드가 덮인다. 무대는 숨기지 않는다 */
 export function matchCallFromSearch(search: string): MatchCall {
   const v = Number(new URLSearchParams(search).get('call'));
-  return v >= 1 && v <= 29 && Number.isInteger(v) ? (v as MatchCall) : 0;
+  return v >= 1 && v <= 30 && Number.isInteger(v) ? (v as MatchCall) : 0;
 }
 /** 호명 없는 A의 이음 시각(두 판 시작부터 초) */
 /** 16·17 확대(c = CARDS_AT부터 초). 16: start..end 동안 quintic. 17: 와이드부터(start17) 시작, 앞이 더 느린 곡선(u^1.4).
@@ -283,7 +285,11 @@ const TAIL18 = { end: 2.7, houseOff: 1.35, houseLen: 0.6, dark: 1.85, darkLen: 0
 const TAIL24 = { cut: 2.3, overlap: 2.05, glow25: 0.45, stage26: 0.5, house26: 0.55, recede: 0.3 } as const;
 /** 27–29(c = CARDS_AT부터 초). flare..cut: 섬광이 차오름(노출 1 → peak). 28·29는 cut에 와이드로 컷, hold초 뒤 DOM 대결 화면 */
 const TAIL27 = { flare: 1.85, cut: 2.3, peak: 12, widePeak: 4.2, hold: 0.9 } as const;
-const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold };
+/** 30(c = CARDS_AT부터 초). rise..rise+riseLen: 카메라가 머리 정면에서 lift만큼 올라가며 시선은 look만큼 들린다(틸트 업, 머리는 화면 아래쪽으로).
+ *  drop: 포스터 두 장이 내려오기 시작(둘째는 dropGap 늦게), dropLen 동안 높이 dropH에서 카드 자리로(끝에 살짝 넘었다 섬).
+ *  handoff에 대결 화면 카드가 그 자리에 덮인다 */
+const TAIL30 = { rise: 2.2, riseLen: 1.3, lift: 0.8, look: 1.0, drop: 2.75, dropGap: 0.18, dropLen: 0.85, dropH: 2.6, handoff: 3.95 } as const;
+const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
 const FLY_GAP8 = 0.12;
@@ -320,6 +326,28 @@ function land16Pose(kit: OpeningKit, p: number): { pos: THREE.Vector3; look: THR
   const look = w.look.clone().lerp(head, lk * lk * (3 - 2 * lk));
   const focus = pos.distanceTo(head);
   return { pos, look, fov: w.fov, focus, aperture: lerp(0, 0.0012, sm(0.35, 1, p)) };
+}
+/** 30: u(0~1)만큼 위로 올라간 카메라. 출발은 land16Pose(p) */
+function up30Pose(kit: OpeningKit, p: number, u: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number } {
+  const a = land16Pose(kit, p);
+  const end = land16Pose(kit, 1);
+  const k = u * u * (3 - 2 * u);
+  const endPos = end.pos.clone();
+  endPos.y += TAIL30.lift;
+  const endLook = end.look.clone();
+  endLook.y += TAIL30.look;
+  const pos = a.pos.clone().lerp(endPos, k);
+  const look = a.look.clone().lerp(endLook, k);
+  return { pos, look, fov: a.fov, focus: pos.distanceTo(look), aperture: lerp(a.aperture, 0, k) };
+}
+const u30: { kit: OpeningKit | null; p: number; u: number; path: FnPath | null } = { kit: null, p: 0, u: 0, path: null };
+function up30Path(kit: OpeningKit, p: number, u: number): FnPath {
+  u30.p = p;
+  u30.u = u;
+  if (u30.kit === kit && u30.path) return u30.path;
+  u30.kit = kit;
+  u30.path = new FnPath(() => up30Pose(u30.kit!, u30.p, u30.u));
+  return u30.path;
 }
 const quintic = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
 function land16Progress(call: MatchCall, c: number): number {
@@ -379,7 +407,7 @@ export type O5AppOpening = Opening & {
 export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0): O5AppOpening {
   const T = O5_APP_TIMES;
   const { cardsAt: CARDS_AT } = T;
-  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29] : T.handoffAt;
+  const HANDOFF = proto === 'A' && call >= 4 ? CARDS_AT + NOCALL_HANDOFF[call as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30] : T.handoffAt;
   // 시안 단계(html[data-opening-phase], DOM 자막·배경용). C는 자막이 먼저 내려가고 이음 0.95초 전부터 무대를 덮는다
   const MOMENT0 = CARDS_AT + (proto === 'C' ? 0.6 : 0.5);
   const MATCH0 = HANDOFF - (proto === 'C' ? 0.95 : 0.3);
@@ -544,6 +572,7 @@ export function makeO5App(proto: MatchProto | null = null, call: MatchCall = 0):
       if (proto === 'A' && call === 9) return pushPose(kit, lastRun, 1);
       if (proto === 'A' && (call === 11 || call === 12)) return pushPose(kit, lastRun, 1, 'near');
       if (proto === 'A' && call === 15) return launch15Pose(kit, 99);
+      if (proto === 'A' && call === 30) return up30Pose(kit, 1, 1);
       if (proto === 'A' && (call === 28 || call === 29)) return wideCamera(kit.portrait, kit.ctx.camera.aspect);
       if (proto === 'A' && call >= 16) return land16Pose(kit, 1);
       return wideCamera(kit.portrait, kit.ctx.camera.aspect);
@@ -648,6 +677,37 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     f.lit[pi] = lit;
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
+  if (proto === 'A' && call === 30) {
+    // 21과 같은 다가감·객석 소등(트로피는 끝까지 밝다) → 카메라가 위로 올라가며 앵글이 들리고, 위에서 포스터 두 장이 내려온다
+    const p = land16Progress(call, c);
+    kit.camera.path = up30Path(kit, p, clamp01((c - TAIL30.rise) / TAIL30.riseLen));
+    const houseOff = sm(TAIL18.houseOff, TAIL18.houseOff + TAIL18.houseLen, c);
+    const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
+    for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
+    kit.backdrop.level *= 1 - houseOff;
+    if (!pair || !cards) return;
+    pair.forEach((pi, j) => {
+      if (b >= 0.35) {
+        f.slots[pi].s = 0;
+        return;
+      }
+      const u = clamp01((c - TAIL30.drop - j * TAIL30.dropGap) / TAIL30.dropLen);
+      if (u <= 0) {
+        f.slots[pi].s = 0;
+        return;
+      }
+      atCard(j, 0.9);
+      if (f.aspects[pi] > 1.2) {
+        f.crop[pi * 2] *= 0.75;
+        f.crop[pi * 2 + 1] *= 0.75;
+      }
+      // 끝에서 살짝 넘었다 서는 내려옴(easeOutBack 약하게)
+      const s1 = 1.2;
+      const e = 1 + (s1 + 1) * Math.pow(u - 1, 3) + s1 * Math.pow(u - 1, 2);
+      f.slots[pi].p.y += TAIL30.dropH * (1 - e);
+    });
+    return;
+  }
   if (proto === 'A' && call >= 27) {
     const wide = call >= 28 && c >= TAIL27.cut;
     if (!wide) {
