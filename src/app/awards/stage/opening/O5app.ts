@@ -294,7 +294,7 @@ const TAIL27 = { flare: 1.85, cut: 2.3, peak: 12, widePeak: 4.2, hold: 0.9 } as 
 const TAIL30 = { rise: 2.4, riseLen: 1.3, lift: 0.8, look: 1.0, drop: 2.75, dropGap: 0.18, dropLen: 0.85, dropH: 2.6, handoff: 3.95 } as const;
 /** 31(c = CARDS_AT부터 초). title: 부문 제목이 떠 있는 구간(트로피 암전 1.85–2.45와 겹쳐 빈 검정이 없다).
  *  cone..+coneLen: 빛 원뿔이 켜짐. drop: 첫 판이 내려오기 시작(30은 2.75). rain: 반짝이 시작. top: 원뿔 꼭대기(판 가운데 위 m) */
-const TAIL31 = { title: [2.1, 3.15], cone: 2.45, coneLen: 0.5, drop: 2.75, rain: 2.65, top: 2.4, handoff: 4.1 } as const;
+const TAIL31 = { title: [2.05, 2.85], cone: 2.55, coneLen: 0.5, drop: 2.95, rain: 2.85, top: 2.4, handoff: 4.3 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff, 31: TAIL31.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;

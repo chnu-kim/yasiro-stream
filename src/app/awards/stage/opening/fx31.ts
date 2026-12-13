@@ -90,7 +90,7 @@ function make(kit: OpeningKit): Fx {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const pm = new THREE.PointsMaterial({
-    size: kit.portrait ? 0.03 : 0.026,
+    size: kit.portrait ? 0.06 : 0.05,
     map: glintTexture(),
     vertexColors: true,
     transparent: true,
@@ -123,7 +123,7 @@ export function fx31(kit: OpeningKit, cards: [Slot, Slot] | null, cone: number, 
     const m = fx!.cones[j];
     m.scale.set(cd.s * 0.95, len, cd.s * 0.95);
     m.position.set(cd.p.x, cd.p.y + top - len / 2, cd.p.z);
-    fx!.coneMats[j].uniforms.level.value = 0.16 * cone;
+    fx!.coneMats[j].uniforms.level.value = 0.45 * cone;
   });
   const { seed, pos, col } = fx;
   for (let i = 0; i < N_GLINT; i++) {
@@ -136,7 +136,7 @@ export function fx31(kit: OpeningKit, cards: [Slot, Slot] | null, cone: number, 
     pos[i * 3 + 1] = cd.p.y + top - fall;
     pos[i * 3 + 2] = cd.p.z + seed[i * 6 + 2] * 0.35;
     const tw = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(rt * (6 + 5 * seed[i * 6 + 3]) + seed[i * 6 + 4] * 40), 3);
-    const k = rain * born * seed[i * 6 + 5] * tw;
+    const k = 1.6 * rain * born * seed[i * 6 + 5] * tw;
     col[i * 3] = 1.0 * k;
     col[i * 3 + 1] = 0.82 * k;
     col[i * 3 + 2] = 0.5 * k;
