@@ -107,7 +107,8 @@ function make(kit: OpeningKit): Fx {
 
 /** cone: 빛 원뿔 밝기(0~1), rain: 반짝이 양(0~1), rt: 반짝이가 떨어지기 시작한 뒤 초, top: 원뿔 꼭대기 높이(판 가운데 위 m) */
 export function fx31(kit: OpeningKit, cards: [Slot, Slot] | null, cone: number, rain: number, rt: number, top: number) {
-  if (!cards || (cone <= 0 && rain <= 0)) {
+  // 세기가 0이어도 보이는 채로 둔다: 처음 보일 때 셰이더를 만들며 한 프레임 비었다(12-13 A31-d 15.7초). 호출 쪽이 미리(두 판 시작부터) 부른다
+  if (!cards) {
     if (fx) fx.group.visible = false;
     return;
   }
@@ -131,7 +132,7 @@ export function fx31(kit: OpeningKit, cards: [Slot, Slot] | null, cone: number, 
     const span = top + cd.s * 0.8;
     const fall = (seed[i * 6 + 4] * span + rt * seed[i * 6 + 3] * 1.1) % span;
     // 처음엔 위쪽에서만 떨어지기 시작한다(첫 줄이 한꺼번에 화면 가득 생기지 않게)
-    const born = seed[i * 6 + 4] * span < rt * 1.6 ? 1 : 0;
+    const born = rt > 0 && seed[i * 6 + 4] * span < rt * 1.6 ? 1 : 0;
     pos[i * 3] = cd.p.x + seed[i * 6 + 1] * cd.s * 0.75;
     pos[i * 3 + 1] = cd.p.y + top - fall;
     pos[i * 3 + 2] = cd.p.z + seed[i * 6 + 2] * 0.35;
