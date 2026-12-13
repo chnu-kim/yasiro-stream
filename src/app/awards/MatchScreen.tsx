@@ -56,9 +56,6 @@ export default function MatchScreen({
   const [viaOpening] = useState(entering);
   // 오프닝으로 들어온 첫 판의 차례 등장(data-intro): 숨어 있을 때부터 켜 두고 나타난 뒤 끈다(다음 판부터는 바로 보인다)
   const [intro, setIntro] = useState(entering);
-  // 정지 시안(?match=A|B|C): 머리말·자막·가운데 표지만 더한다(문구는 있는 것만, 'VS'만 자리표시)
-  const [proto] = useState(() => new URLSearchParams(window.location.search).get('match'));
-  const [call] = useState(() => new URLSearchParams(window.location.search).get('call'));
   const [card, setCard] = useState(() => run.picks.length === 0 && !entering);
   useEffect(() => {
     if (!card) return;
@@ -203,24 +200,8 @@ export default function MatchScreen({
           <p className={styles.categoryTitle}>{cardTitle}</p>
         </div>
       )}
-      {proto === 'A' && call === '3' && (
-        <div className={styles.protoCall} aria-hidden="true">
-          <p className={styles.protoCallName} data-call="1">
-            {a.name}
-          </p>
-          <p className={styles.protoCallName} data-call="2">
-            {b.name}
-          </p>
-        </div>
-      )}
-      {(proto === 'C' || (proto === 'A' && call === '31')) && (
-        <div className={styles.protoSub} aria-hidden="true">
-          <p className={styles.protoSubEyebrow}>{cardEyebrow}</p>
-          <p className={styles.protoSubTitle}>{cardTitle}</p>
-        </div>
-      )}
       <header className={styles.matchHeader}>
-        {proto && <p className={styles.protoTitle}>{cardTitle}</p>}
+        <p className={styles.matchTitle}>{cardTitle}</p>
         <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
           {label}
@@ -265,11 +246,6 @@ export default function MatchScreen({
         {/* 판마다 새로 붙여 가운데에서 시작한다(고른 쪽으로 기운 채 다음 판이 뜨지 않게) */}
         <span key={match.pickIndex} className={styles.glow} aria-hidden="true" />
         <span className={styles.vs} aria-hidden="true" />
-        {proto === 'C' && (
-          <span className={styles.protoVs} aria-hidden="true">
-            VS
-          </span>
-        )}
         {activeEntry !== null && activeClip?.kind === 'clip' && (
           <HighlightPlayer
             key={activeEntry.id}

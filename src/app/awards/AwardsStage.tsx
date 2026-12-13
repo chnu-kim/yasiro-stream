@@ -115,7 +115,7 @@ export default function AwardsStage({
         const extend = op
           ? (ctx: StageContext) => {
               const [kitMod, mod] = op;
-              const o4 = { mod, O: mod.makeO5App(mod.matchProtoFromSearch(location.search), mod.matchCallFromSearch(location.search)) };
+              const o4 = { mod, O: mod.makeO5App() };
               const portrait = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.1;
               const list = postersRef.current;
               // 5차 컷1: 석상 없음(고품질이 안 되면 넣지 않는다), 파편 없음
@@ -257,7 +257,6 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       // 들어가기 검은 막: 무대 시계로 매 프레임 불투명도를 정한다(캔버스와 같은 프레임에 맞물린다)
       const veilEl = document.querySelector<HTMLElement>('[data-opening-veil]');
       let veilLast = -1;
-      let phaseLast: string | null = null;
       rested = false;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > HOLD) {
@@ -272,12 +271,6 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
           const v = Math.round(O.veil(eff) * 1000) / 1000;
           if (v !== veilLast) veilEl.style.opacity = String(v);
           veilLast = v;
-        }
-        // 대결 화면 정지 시안(?match=A|B|C): 단계를 문서에 적어 CSS가 쓴다(바뀔 때만)
-        if (O.proto) {
-          const ph = O.phase(eff);
-          if (ph !== phaseLast) document.documentElement.dataset.openingPhase = ph;
-          phaseLast = ph;
         }
         // 대결 배경이 다 가라앉으면 무대 시계를 멈춘다(정지 장면을 계속 그리지 않게. 창 크기가 바뀌면 무대가 다시 그린다)
         if (!rested && eff >= O.restAt) {

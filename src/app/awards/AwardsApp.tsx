@@ -149,22 +149,10 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     });
   };
 
-  // 대결 화면 정지 시안(?match=A|B|C, retro5 §4): 문서에 시안을 적고(CSS), 시안용 나눔명조 400을 이 시험에서만 읽는다
+  // 어워즈 화면에 있는 동안 사이트 Nav를 숨긴다(awards.module.css). 모듈 CSS는 다른 페이지로 옮겨도 남아 있어 문서 표시로 가둔다
   useEffect(() => {
-    const p = new URLSearchParams(location.search).get('match');
-    if (p !== 'A' && p !== 'B' && p !== 'C') return;
-    document.documentElement.dataset.matchProto = p;
-    const call = new URLSearchParams(location.search).get('call');
-    if (call) document.documentElement.dataset.matchCall = call;
-    const l = document.createElement('link');
-    l.rel = 'stylesheet';
-    l.href = 'https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400&display=swap';
-    document.head.appendChild(l);
-    return () => {
-      delete document.documentElement.dataset.matchProto;
-      delete document.documentElement.dataset.matchCall;
-      l.remove();
-    };
+    document.documentElement.toggleAttribute('data-awards-app', true);
+    return () => document.documentElement.removeAttribute('data-awards-app');
   }, []);
 
   // 무대 배경은 대결 동안만: 처음으로(입장 화면)나 결과 화면으로 가면 거둔다(입장 화면은 대기 장면으로 돌아간다)

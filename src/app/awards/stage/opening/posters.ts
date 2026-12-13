@@ -35,15 +35,12 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
   g.fillStyle = '#0b0a09';
   g.fillRect(0, 0, size, size);
   const texes = await Promise.all(items.map((it) => (it.url ? load(it.url) : Promise.resolve(null))));
-  // 대결 화면 시안(?match=): 이름 칸을 대결 카드의 그림 없는 면(awards.module.css art[data-kind='none'])과 같게 그린다.
-  // 판이 카드 자리로 날아와 DOM 카드로 바뀔 때 금 테·번호가 사라지며 바뀌는 게 보였다(12-02 15차 A8-m 14.7초)
-  const proto = typeof document !== 'undefined' && !!document.documentElement.dataset.matchProto;
-  if (proto) {
-    try {
-      await document.fonts.load(`400 ${Math.round(cw * 0.11)}px "Nanum Myeongjo"`, '가나다');
-    } catch {
-      // 글꼴을 못 읽으면 serif로
-    }
+  // 이름 칸은 대결 카드의 그림 없는 면(awards.module.css art[data-kind='none'])과 같게 그린다.
+  // 판이 카드 자리로 내려와 DOM 카드로 바뀔 때 금 테·번호가 사라지며 바뀌는 게 보였다(12-02 15차 A8-m 14.7초)
+  try {
+    await document.fonts.load(`400 ${Math.round(cw * 0.11)}px "Nanum Myeongjo"`, '가나다');
+  } catch {
+    // 글꼴을 못 읽으면 serif로
   }
   /** 칸에 그린 원본 그림의 가로/세로(그림 없으면 0) */
   const aspects = new Float32Array(items.length);
@@ -70,42 +67,20 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
         // 그리기 실패는 이름 칸으로
       }
     }
-    if (proto) {
-      const pg = g.createLinearGradient(x, y, x, y + ch);
-      pg.addColorStop(0, '#16130f');
-      pg.addColorStop(1, '#0a0908');
-      g.fillStyle = pg;
-      g.fillRect(x, y, cw, ch);
-      g.fillStyle = 'rgba(240,233,218,0.86)';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      // 카드 글자(데스크톱 30px/카드 폭 270, 모바일 20px/163)와 같은 크기로. 모바일 카드는 세로로 길어(약 0.43) 판이 가운데 57%만 보여 주므로 그만큼 작게
-      const narrow = window.innerWidth <= 640;
-      const pf = Math.round(cw * (narrow ? 0.07 : 0.11));
-      g.font = `400 ${pf}px "Nanum Myeongjo", serif`;
-      wrap(g, it.name, x + cw / 2, y + ch / 2, cw * (narrow ? 0.5 : 0.8), pf * 1.3);
-      return;
-    }
-    // 이름 칸: 짙은 돌 바탕 + 상아 이름
-    const grd = g.createLinearGradient(x, y, x, y + ch);
-    grd.addColorStop(0, '#24211d');
-    grd.addColorStop(1, '#141210');
-    g.fillStyle = grd;
+    // 이름 칸: 어두운 면 + 나눔명조 이름
+    const pg = g.createLinearGradient(x, y, x, y + ch);
+    pg.addColorStop(0, '#16130f');
+    pg.addColorStop(1, '#0a0908');
+    g.fillStyle = pg;
     g.fillRect(x, y, cw, ch);
-    g.strokeStyle = 'rgba(201,162,78,0.55)';
-    g.lineWidth = Math.max(2, cw * 0.012);
-    g.strokeRect(x + cw * 0.06, y + cw * 0.06, cw * 0.88, ch - cw * 0.12);
-    g.fillStyle = '#e9e0cf';
+    g.fillStyle = 'rgba(240,233,218,0.86)';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const fs = Math.round(cw * 0.12);
-    g.font = `${fs}px Jua, "Noto Sans KR", sans-serif`;
-    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * 0.78, fs * 1.25);
-    if (it.no) {
-      g.fillStyle = 'rgba(233,224,207,0.55)';
-      g.font = `${Math.round(fs * 0.62)}px Fredoka, sans-serif`;
-      g.fillText(`NO.${it.no}`, x + cw / 2, y + ch - cw * 0.2);
-    }
+    // 카드 글자(데스크톱 30px/카드 폭 270, 모바일 20px/163)에 맞춘 크기. 모바일 0.07은 카드가 세로로 길던(약 0.46) 때 판이 가운데만 보이던 값이다
+    const narrow = window.innerWidth <= 640;
+    const pf = Math.round(cw * (narrow ? 0.07 : 0.11));
+    g.font = `400 ${pf}px "Nanum Myeongjo", serif`;
+    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * (narrow ? 0.5 : 0.8), pf * 1.3);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
