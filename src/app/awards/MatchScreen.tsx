@@ -19,6 +19,7 @@ import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
+import { prewarmResultStage } from './prewarmResult';
 import styles from './awards.module.css';
 
 // 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
@@ -80,6 +81,8 @@ export default function MatchScreen({
   };
   // 고른 순간: 고른 카드에 빛이 남고 다른 카드는 어두워진 채 CHOSEN_MS 머문 뒤 다음 판으로 넘어간다.
   // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 머무는 동안 다른 입력은 받지 않는다
+  // 시안 비교용, 머지 전 제거: 고른 카드가 혼자 서는 방식(localStorage 'yasiro-awards-proto-alone' = stay | center | dim, 없으면 stay)
+  const [alone] = useState(readAlone);
   const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string } | null>(null);
   const chosen = chosenAt !== null && chosenAt.pickIndex === match.pickIndex ? chosenAt.id : null;
   const chosenTimer = useRef<number | null>(null);
@@ -91,11 +94,14 @@ export default function MatchScreen({
   );
   // 라운드 박자(시안 나): 라운드가 바뀌는 첫 판은 카드보다 먼저 기존 라운드 라벨만 ROUND_BEAT_MS 동안 보인다.
   // 고르는 순간 다음 판을 미리 계산해 정하고(순수), 판이 넘어가는 같은 틱에 켠다
-  const [beat, setBeat] = useState<{ pickIndex: number; label: string } | null>(null);
-  const beatOn = beat !== null && beat.pickIndex === match.pickIndex;
+  // over: 박자가 끝났다(머리말이 카드와 같은 등장으로 함께 뜬다, .matchHeaderIn)
+  const [beat, setBeat] = useState<{ pickIndex: number; label: string; over: boolean } | null>(null);
+  const beatHere = beat !== null && beat.pickIndex === match.pickIndex;
+  const beatOn = beatHere && !beat.over;
+  const headerIn = beatHere && beat.over;
   useEffect(() => {
     if (!beatOn) return;
-    const t = window.setTimeout(() => setBeat(null), ROUND_BEAT_MS);
+    const t = window.setTimeout(() => setBeat((b) => (b === null ? b : { ...b, over: true })), ROUND_BEAT_MS);
     return () => window.clearTimeout(t);
   }, [beatOn]);
   const pick = (id: string) => {
@@ -105,7 +111,7 @@ export default function MatchScreen({
     const next = advance(run, id, pickIndex);
     const nextMatch = currentMatch(next);
     const nextLabel = nextMatch === null ? null : progress(next).label;
-    const beatNext = nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel } : null;
+    const beatNext = nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel, over: false } : null;
     setChosenAt({ pickIndex, id });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
@@ -113,6 +119,12 @@ export default function MatchScreen({
       onPick(id, pickIndex);
     }, chosenMs(nextMatch === null));
   };
+  // 마지막 판(결승 또는 마지막 판 하나만 남은 대진)이 떠 있는 동안 결과 무대 준비를 미리 시작한다(결과까지의 검은 시간)
+  const isLast = currentMatch(advance(run, a.id, match.pickIndex)) === null;
+  useEffect(() => {
+    if (!isLast) return;
+    return prewarmResultStage([a, b]);
+  }, [isLast, a, b]);
   // 다음 판 그림 미리 풀기: 지금 판의 두 결과 각각에서 다음에 뜰 후보의 정지 그림을 decode해 둔다(새 판이 뜰 때 그림이 늦게 차지 않게).
   // 같은 주소·referrerPolicy라 카드의 <img>가 메모리 캐시를 쓴다. 다음 판까지 참조를 들고 있는다
   const preloaded = useRef<HTMLImageElement[]>([]);
@@ -222,7 +234,7 @@ export default function MatchScreen({
           {beat?.label}
         </p>
       )}
-      <header className={styles.matchHeader}>
+      <header className={headerIn ? `${styles.matchHeader} ${styles.matchHeaderIn}` : styles.matchHeader}>
         <p className={styles.matchTitle}>{cardTitle}</p>
         <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
@@ -241,6 +253,7 @@ export default function MatchScreen({
         ref={versusRef}
         className={viaOpening ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
+        data-alone={alone}
         data-playing={activeEntry !== null || undefined}
       >
         <AwardCard
@@ -313,4 +326,15 @@ export default function MatchScreen({
       </dialog>
     </div>
   );
+}
+
+// 시안 비교용, 머지 전 제거
+type Alone = 'stay' | 'center' | 'dim';
+function readAlone(): Alone {
+  try {
+    const v = window.localStorage.getItem('yasiro-awards-proto-alone');
+    return v === 'center' || v === 'dim' ? v : 'stay';
+  } catch {
+    return 'stay';
+  }
 }

@@ -2524,11 +2524,16 @@
 }
 
 /* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨만 화면 가운데에 보인 뒤 카드가 뜬다(ROUND_BEAT_MS) */
+/* 도구 줄(되돌리기·진행·처음으로)은 박자 동안에도 평소 모습 그대로 둔다. 머리말과 카드만 숨긴다 */
 .match[data-beat] .matchHeader,
-.match[data-beat] .versus,
-.match[data-beat] .tools {
+.match[data-beat] .versus {
   opacity: 0;
   pointer-events: none;
+}
+
+/* 박자가 끝나면 머리말이 카드(.cardInner)와 같은 등장(cardIn 250ms)으로 함께 뜬다 */
+.matchHeaderIn {
+  animation: cardIn var(--dur-base) var(--ease-out) backwards;
 }
 
 .roundBeat {
@@ -2559,4 +2564,45 @@
   100% {
     opacity: 0;
   }
+}
+
+/* ─── 시안 비교용, 머지 전 제거: 고른 카드가 혼자 서는 방식 (localStorage 'yasiro-awards-proto-alone', .versus[data-alone]) ─── */
+
+/* center: 진 쪽이 꺼지는 동안 고른 카드가 가로 가운데로 옮겨 선다(translateX만, 크기 그대로).
+   이동 transition은 chosen일 때만 붙어서, 다음 판에서 state가 풀릴 때는 되돌아가는 움직임 없이 바로 제자리로 돌아와 새 카드 등장(cardIn)과 함께 바뀐다 */
+.versus[data-alone='center'] > .card[data-state='chosen'] {
+  transition: transform 0.35s var(--ease-out);
+}
+
+.versus[data-alone='center'] > .card:nth-child(1)[data-state='chosen'] {
+  transform: translateX(calc((var(--cw) + var(--gap)) / 2));
+}
+
+.versus[data-alone='center'] > .card:nth-child(2)[data-state='chosen'] {
+  transform: translateX(calc((var(--cw) + var(--gap)) / -2));
+}
+
+/* 가운데로 온 카드 위에 링이 겹치지 않게 링과 빛은 끈다 */
+.versus[data-alone='center'][data-chosen] .vs,
+.versus[data-alone='center'][data-chosen] .glow {
+  opacity: 0;
+}
+
+/* dim: 진 쪽을 지우지 않고 아주 어둡게 남긴다(그림 밝기 0.25, 이름·날짜 흐림, 흑백 아님). 다음 판까지 그 상태 */
+.versus[data-alone='dim'] > .card[data-state='passed'] {
+  opacity: 1;
+}
+
+.versus[data-alone='dim'] > .card[data-state='passed'] .art {
+  filter: brightness(0.25);
+  transition: filter 0.2s ease;
+}
+
+.versus[data-alone='dim'] > .card[data-state='passed'] .cardName,
+.versus[data-alone='dim'] > .card[data-state='passed'] .cardDate {
+  opacity: 0.3;
+}
+
+.versus[data-alone='dim'] > .card[data-state='passed'] .play {
+  opacity: 0.25;
 }
