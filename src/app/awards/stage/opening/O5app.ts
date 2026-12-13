@@ -297,7 +297,8 @@ const TAIL30 = { rise: 2.4, riseLen: 1.3, lift: 0.8, look: 1.0, drop: 2.75, drop
 const TAIL31 = { title: [2.05, 2.85], cone: 2.55, coneLen: 0.5, drop: 2.95, rain: 2.85, top: 2.4, handoff: 4.3 } as const;
 /** 32 = 30 다듬기(12-13 사용자 "30이 나음"): 완전한 검정을 0.2초로(트로피 암전 끝 2.45 → 2.55에 내려오기 시작, 30은 2.75),
  *  두 판이 동시에 내려온다(30은 둘째가 0.18초 늦음). 앵글 들림(2.4–3.7)이 끝나는 때에 이음 */
-const TAIL32 = { drop: 2.55, dropGap: 0, handoff: 3.7 } as const;
+// dropWide: 가로 화면은 판이 화면 위 밖에서 더 오래 내려와 2.55에 시작하면 검정이 0.3초였다(12-13 녹화) → 0.1초 일찍
+const TAIL32 = { drop: 2.55, dropWide: 2.45, dropGap: 0, handoff: 3.7 } as const;
 const NOCALL_HANDOFF: Record<4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32, number> = { 4: 0.85, 5: 2.85, 6: 0.5, 7: 1.3, 8: 2.0, 9: 2.3, 10: 1.1, 11: 1.6, 12: 2.1, 13: 0.98, 14: 0.98, 15: 1.8, 16: LAND16.handoff, 17: LAND16.handoff, 18: TAIL18.handoff, 19: TAIL18.handoff, 20: TAIL18.handoff, 21: TAIL18.handoff, 22: TAIL18.handoff, 23: TAIL18.handoff, 24: TAIL24.cut, 25: TAIL24.overlap, 26: TAIL24.overlap, 27: TAIL27.cut, 28: TAIL27.cut + TAIL27.hold, 29: TAIL27.cut + TAIL27.hold, 30: TAIL30.handoff, 31: TAIL31.handoff, 32: TAIL32.handoff };
 /** 8·9: 두 판이 카드 자리로 가는 시각(두 판 시작부터 초, 둘째 판은 FLY_GAP8 늦게) */
 const FLY8 = { 8: [0.6, 1.85], 9: [1.0, 2.15], 12: [0.7, 2.0] } as const;
@@ -688,7 +689,7 @@ function protoMotion(proto: MatchProto, call: MatchCall, c: number, b: number, k
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
   };
   if (proto === 'A' && (call === 30 || call === 31 || call === 32)) {
-    const drop0 = call === 31 ? TAIL31.drop : call === 32 ? TAIL32.drop : TAIL30.drop;
+    const drop0 = call === 31 ? TAIL31.drop : call === 32 ? (kit.portrait ? TAIL32.drop : TAIL32.dropWide) : TAIL30.drop;
     const dropGap = call === 32 ? TAIL32.dropGap : TAIL30.dropGap;
     // 21과 같은 다가감·객석 소등(트로피는 끝까지 밝다) → 카메라가 위로 올라가며 앵글이 들리고, 위에서 포스터 두 장이 내려온다
     const p = land16Progress(call, c);
