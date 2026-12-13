@@ -316,7 +316,7 @@ const TAIL34 = { rise: 2.2, riseLen: 0.55, drop: 2.6, dropLen: 0.6, peak: 0.4, c
 const TAIL35 = { rise: 2.45, riseLen: 0.2 } as const;
 /** 36 = 35 마무리(12-13 사용자 "세세한 부분, 더하지 말고 완성도"). 0.1초 리뷰(scratchpad f35 시트)에서 찾은 결함만 고친다:
  *  A4 띠 왼쪽 탐(스치는 빛을 A4_RAKE_LOW배로), 꿀붕이 뒤 하늘·바닥 가로 선(SEAM_Y = 바닥 끝 방향 y, 녹화 행에서 계산),
- *  내려오는 판 위 회색 테(돌 판 윗면, posters commit), 판이 선 뒤 글자가 1.1초 늦게 뜸(awards.module.css).
+ *  판이 선 뒤 글자가 1.1초 늦게 뜸(awards.module.css). 판 위아래 회색 띠는 그림 자체(썸네일 레터박스, DOM 카드에도 있음)라 두었다.
  *  37 = 36 + 모바일 대결 카드를 3:4로(36은 폭:높이 0.46이라 포스터가 많이 잘림) */
 const A4_RAKE_LOW = 0.7;
 const SEAM_Y = -0.09;

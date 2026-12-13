@@ -335,8 +335,7 @@ export async function createPosterField(
         const fy = shape[i * 2 + 1];
         // 카메라 앞으로 날아온 판(flat)은 돌 판을 그림 면 크기로 줄인다(카드 둘레에 금 테가 남지 않게)
         const shrink = 1 + (0.94 / 1.06 - 1) * flat[i];
-        // 두께도 거의 없앤다: 내려오는 판 위에 돌 판 윗면이 회색 테로 보였고, 대결 카드로 바뀌며 그 테만 사라졌다(12-13 0.1초 리뷰)
-        sc.set(s.s * fx * shrink, s.s * fy * shrink, s.s * (1 - 0.95 * flat[i]));
+        sc.set(s.s * fx * shrink, s.s * fy * shrink, s.s);
         m.compose(s.p, s.q, sc);
         slabs.setMatrixAt(i, m);
         // 그림 면은 판 앞면보다 조금 앞
