@@ -21,6 +21,54 @@ export interface Slot {
 
 export const POSTER_ASPECT = 3 / 4;
 
+/** 대결 카드 명판(awards.module.css .match .artTitle, .art[data-kind='none'])의 카드 폭·글자 크기·줄 폭(px).
+ *  카드 폭: 데스크톱 46vh × 3/4, 모바일 (100vw − 48 − 사이)/2(사이 480px 이하 16, 그 위 140). 글자 30px·좌우 20px(모바일 20px·14px) */
+export function plateText(vw: number, vh: number): { cardW: number; font: number; width: number } {
+  const narrow = vw <= 640;
+  const cardW = Math.max(1, narrow ? (vw - 48 - (vw <= 480 ? 16 : 140)) / 2 : vh * 0.46 * 0.75);
+  const font = narrow ? 20 : 30;
+  const pad = narrow ? 14 : 20;
+  return { cardW, font, width: Math.max(10, cardW - 2 * pad) };
+}
+
+/** 카드 명판과 같은 줄 바꿈(text-wrap: balance, keep-all)을 브라우저에 맡겨 줄을 얻는다. 실패하면 null */
+function cardLines(text: string, font: number, width: number, cardW: number): string[] | null {
+  // 카드와 같은 구조: 가운데 정렬 flex 상자(좌우 여백) 안의 글줄(.match .artTitle은 계산값 display: flow-root, lang ko, balance)
+  const box = document.createElement('div');
+  box.style.cssText = `position:absolute;left:-9999px;top:0;width:${cardW}px;padding:0 ${(cardW - width) / 2}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;visibility:hidden`;
+  const p = document.createElement('p');
+  p.style.cssText = `margin:0;font:400 ${font}px "Nanum Myeongjo",serif;line-height:1.32;letter-spacing:-0.01em;text-align:center;word-break:keep-all;overflow-wrap:break-word;text-wrap:balance;display:flow-root;overflow:hidden`;
+  p.lang = 'ko';
+  p.textContent = text;
+  box.appendChild(p);
+  document.body.appendChild(box);
+  try {
+    const node = p.firstChild;
+    if (!node) return null;
+    const lines: string[] = [];
+    let cur = '';
+    let top: number | null = null;
+    const r = document.createRange();
+    for (let i = 0; i < text.length; i++) {
+      r.setStart(node, i);
+      r.setEnd(node, i + 1);
+      const rc = r.getClientRects()[0];
+      if (rc && rc.width > 0) {
+        if (top !== null && rc.top > top + font * 0.5) {
+          lines.push(cur);
+          cur = '';
+        }
+        if (top === null || rc.top > top + font * 0.5) top = rc.top;
+      }
+      cur += text[i];
+    }
+    lines.push(cur);
+    const out = lines.map((l) => l.trim()).filter(Boolean);
+    return out.length ? out : null;
+  } finally {
+    box.remove();
+  }
+}
 /** 아틀라스: 데스크톱 4096²(칸 340×453), 모바일 2048² */
 async function buildAtlas(items: readonly PosterItem[], load: (url: string) => Promise<THREE.Texture | null>, compact: boolean) {
   const size = compact ? 2048 : 4096;
@@ -37,8 +85,13 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
   const texes = await Promise.all(items.map((it) => (it.url ? load(it.url) : Promise.resolve(null))));
   // 이름 칸은 대결 카드의 그림 없는 면(awards.module.css art[data-kind='none'])과 같게 그린다.
   // 판이 카드 자리로 내려와 DOM 카드로 바뀔 때 금 테·번호가 사라지며 바뀌는 게 보였다(12-02 15차 A8-m 14.7초)
+  const fit = plateText(window.innerWidth, window.innerHeight);
+  const k = cw / fit.cardW;
   try {
-    await document.fonts.load(`400 ${Math.round(cw * 0.11)}px "Nanum Myeongjo"`, '가나다');
+    // 웹 글꼴은 글자 묶음(unicode-range)마다 따로 온다 → 이름 칸에 쓸 글자를 모두 불러와야 측정·그리기가 대체 글꼴로 새지 않는다
+    // (그림을 못 불러온 게임도 이름 칸이 되므로 모든 이름)
+    const names = [...new Set(items.map((it) => it.name).join(''))].join('');
+    await document.fonts.load(`400 ${fit.font}px "Nanum Myeongjo"`, names || '가나다');
   } catch {
     // 글꼴을 못 읽으면 serif로
   }
@@ -76,11 +129,14 @@ async function buildAtlas(items: readonly PosterItem[], load: (url: string) => P
     g.fillStyle = 'rgba(240,233,218,0.86)';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    // 카드 글자(데스크톱 30px/카드 폭 270, 모바일 20px/163)에 맞춘 크기. 모바일 0.07은 카드가 세로로 길던(약 0.46) 때 판이 가운데만 보이던 값이다
-    const narrow = window.innerWidth <= 640;
-    const pf = Math.round(cw * (narrow ? 0.07 : 0.11));
+    // 판은 대결 카드 상자에 그대로 내려앉아(3:4) 카드로 바뀐다 → 카드 명판과 같은 크기·줄 바꿈을 칸 폭 비율(k)로 옮긴다
+    const pf = fit.font * k;
     g.font = `400 ${pf}px "Nanum Myeongjo", serif`;
-    wrap(g, it.name, x + cw / 2, y + ch / 2, cw * (narrow ? 0.5 : 0.8), pf * 1.3);
+    g.letterSpacing = `${-0.01 * pf}px`;
+    const lines = cardLines(it.name, fit.font, fit.width, fit.cardW);
+    if (lines) lines.slice(0, 4).forEach((l, j, a) => g.fillText(l, x + cw / 2, y + ch / 2 + (j - (a.length - 1) / 2) * pf * 1.32));
+    else wrap(g, it.name, x + cw / 2, y + ch / 2, fit.width * k, pf * 1.32);
+    g.letterSpacing = '0px';
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
