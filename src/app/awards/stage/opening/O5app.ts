@@ -308,7 +308,9 @@ const TAIL33 = { drop: 2.2, dropWide: 1.96, lit: 0.9 * 0.79, end: TAIL30.rise + 
 /** 34 = 33 하강 고침(12-13 사용자 "가속·감속이 안 보여 촌스럽고, 더 빨리"): 33은 화면 밖에서 긴 곡선의 꼬리만 보여 거의 등속으로 읽혔다.
  *  화면 위 가장자리 바로 바깥(clear × 판 높이, 가로·세로)에서 정지 상태로 출발해 dropLen 동안 들어오며 빨라지고(peak 지점까지 ease-in) 세게 감속해 선다(ease-out cubic, 기울기 연속).
  *  앵글 들림은 rise..+riseLen으로 당겨 판이 거의 안 보일 때 끝난다(판 움직임에 카메라가 섞이지 않게). 33의 명암·밝기는 그대로 */
-const TAIL34 = { rise: 2.2, riseLen: 0.55, drop: 2.6, dropLen: 0.6, peak: 0.4, clearWide: 1.65, clearTall: 1.5, handoff: 2.6 + 0.6 + 0.15 } as const;
+// clear: 1차 녹화(1.65/1.5)는 판이 하강 22–28%(거의 최고 속도)에서야 화면에 들어와 가속이 안 보이고 검정 0.3초였다.
+// 실측 화면 밖 경계 = 판 높이 × 1.40(가로)·1.14(세로) → 그보다 조금만 위에서 출발
+const TAIL34 = { rise: 2.2, riseLen: 0.55, drop: 2.6, dropLen: 0.6, peak: 0.4, clearWide: 1.45, clearTall: 1.18, handoff: 2.6 + 0.6 + 0.15 } as const;
 /** 0→1, u < a: 가속(c1·u²), 그 뒤 감속(1 − c2·(1−u)³). 값·기울기가 a에서 이어진다 */
 function dropEase(u: number, a: number): number {
   const c1 = 1 / (a * a + (2 * a * (1 - a)) / 3);
