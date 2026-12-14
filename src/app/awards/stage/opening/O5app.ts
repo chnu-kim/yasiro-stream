@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { OpeningKit } from './index';
 import { O5, around, beginO5 } from './O5';
 import type { Opening, OpeningRun } from './run';
-import { FnPath, MOVE_LEN, audRotated, darken, hideWide, moveClip, wideCamera } from './O5wide';
+import { FnPath, MOVE_LEN, audHouse, audRotated, darken, hideWide, moveClip, wideCamera } from './O5wide';
 
 export { cardSlot, type OpeningRun } from './run';
 
@@ -382,7 +382,9 @@ export function makeO5App(): O5AppOpening {
       if (fp) {
         fp.shape.fill(1);
         fp.crop.fill(1);
+        fp.slabLevel = 1;
       }
+      audHouse(kit, 1);
       kit.backdrop.seam = 0;
       if (t < A4_AT) {
         // 검은 막 뒤: 입장 무대 그대로
@@ -432,10 +434,6 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   const { pair, cards } = run;
   // 객석 단을 와이드 방향으로 돌려 둔다(시안 때부터 매 프레임 불렀다)
   audRotated(kit);
-  // 2D처럼 읽히는 선(트로피 뒤 원호 링·계단 금선)은 끈다
-  const k = sm(0, 0.6, c);
-  g.halo *= 1 - k;
-  kit.stairEdge *= 1 - k;
   const rk = kit.burst;
   rk.color.set(0xffd2a0);
   rk.penumbra = 0.5;
@@ -445,13 +443,18 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   // 판은 내려올 때부터 대결 카드 명암(posters grade)을 지녀 이음에서 명암이 툭 생기지 않는다
   f.grade.fill(0);
   kit.camera.path = flyPath(kit, c);
-  const f0 = fly(kit);
-  const p = clamp01((f0.v1 * flyUnitsAt(f0, c)) / (0.5 * f0.L));
   // 객석·빛 끄기·판 내려오기는 기기별 drop을 따라 옮긴 시각 e로
   const e = c - tailShift(kit);
   const houseOff = sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, e);
-  const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
+  // 벽 포스터 그림·금 틀·원호 링·계단 금선을 한 곡선(houseOff)으로 함께 끈다. 예전에는 그림 면이 비행 진행으로 따로 어두워져
+  // tail() 첫 프레임에 화면 평균 휘도가 한 번에 31% 떨어졌고(녹화 base-d 10.72초), 금 틀은 트로피 빛(lightK)에서야,
+  // 링은 c 기준이라 판이 내려올 때 빈 틀 격자·원호 조각이 남았다
+  const dim = 1 - houseOff;
   for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
+  f.slabLevel = dim;
+  g.halo *= dim;
+  kit.stairEdge *= dim;
+  audHouse(kit, dim);
   kit.backdrop.level *= 1 - houseOff;
   // 트로피를 비추는 빛만 끈다. darken()은 노출까지 0으로 내려 내려오는 포스터도 안 보인다
   const lightK = 1 - sm(TAIL.dark, TAIL.dark + TAIL.darkLen, e);

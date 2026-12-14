@@ -51,6 +51,9 @@ interface Auditorium {
   /** 단 앞 모서리 금선(빛을 받지 않는 재질): 떠오름에 맞춰 밝기를 곱한다 */
   edge: THREE.MeshBasicMaterial;
   edgeColor: THREE.Color;
+  /** 단 대리석(빛·반사를 받는다). audHouse가 끝 장면에서 객석을 끌 때 쓴다 */
+  marble: THREE.MeshPhysicalMaterial;
+  marbleColor: THREE.Color;
 }
 const CENTER = new THREE.Vector3(0, 0, -1.5);
 
@@ -107,10 +110,28 @@ function auditorium(n: number, portrait: boolean): Auditorium {
     marble.dispose();
     edge.dispose();
   };
-  return { slots, tiers, edge, edgeColor: edge.color.clone() };
+  return { slots, tiers, edge, edgeColor: edge.color.clone(), marble, marbleColor: marble.color.clone() };
+}
+
+/** 객석 단(대리석 반사·앞 모서리 금선)을 k(1 → 0)만큼 남긴다. 객석이 아직 없으면 아무것도 하지 않는다.
+ *  1은 처음 만든 상태 그대로다. 끝 장면에서 벽 포스터와 같은 곡선으로 끄고, 오프닝 첫머리에서 1로 되돌린다.
+ *  벽 포스터만 끄면 단 윗면의 조명 반사(T자 띠)가 판이 내려올 때까지 남았다(녹화 it3-d 11.47초, 휘도 20~28, 바탕 7).
+ *  clearcoat는 0이 되면 셰이더를 다시 컴파일하므로(three WebGLPrograms HAS_CLEARCOAT) 아주 작은 값에서 멈춘다 */
+export function audHouse(kit: OpeningKit, k: number) {
+  if (aud?.kit !== kit) return;
+  // 1로 되돌리기는 끈 적이 있을 때만(금선은 moveLook이 떠오름에 맞춰 칠하므로 매 프레임 덮지 않는다)
+  if (k >= 1 && !audHoused) return;
+  audHoused = k < 1;
+  const a = aud.a;
+  a.edge.color.copy(a.edgeColor).multiplyScalar(k);
+  a.marble.color.copy(a.marbleColor).multiplyScalar(k);
+  a.marble.specularIntensity = k;
+  a.marble.envMapIntensity = k;
+  a.marble.clearcoat = Math.max(0.6 * k, 1e-4);
 }
 
 let aud: { kit: OpeningKit; portrait: boolean; a: Auditorium } | null = null;
+let audHoused = false;
 function getAud(kit: OpeningKit): Auditorium {
   if (aud?.kit === kit && aud.portrait === kit.portrait) return aud.a;
   if (aud) {

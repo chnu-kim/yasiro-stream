@@ -196,6 +196,8 @@ export interface PosterField {
   shape: Float32Array;
   /** 판마다 칸 안에서 보일 [가로, 세로] 비율(기본 1, 가운데 기준). 카드의 cover 잘림에 맞출 때 */
   crop: Float32Array;
+  /** 돌 판(옆면 금 틀) 전체 밝기(기본 1). 그림 면 lit만 끄면 빈 금 틀 격자가 남아(녹화 base-d 11.5~11.8초) 판과 함께 끈다. 쓰는 쪽이 매 프레임 채운다 */
+  slabLevel: number;
   /** 판마다 원본 그림 가로/세로(그림 없으면 0) */
   aspects: Float32Array;
   /** 아틀라스 칸 가로/세로(약 3/4) */
@@ -346,6 +348,9 @@ export async function createPosterField(
   for (let i = 0; i < sg.length; i++) sg[i] = Math.abs(nor.getZ(i)) < 0.5 ? 1 : 0;
   slabGeo.setAttribute('gold', new THREE.BufferAttribute(sg, 1));
   const slabMat = stoneGoldMaterial({ grain: 3, cracks: 0.5 });
+  const slabU = slabMat.userData.uniforms as { uGold: { value: THREE.Vector3 }; uStone: { value: THREE.Vector3 } };
+  const gold0 = slabU.uGold.value.clone();
+  const stone0 = slabU.uStone.value.clone();
   const slabs = new THREE.InstancedMesh(slabGeo, slabMat, n);
   slabs.frustumCulled = false;
   group.add(slabs, faces);
@@ -353,7 +358,7 @@ export async function createPosterField(
   const m = new THREE.Matrix4();
   const sc = new THREE.Vector3();
   const off = new THREE.Vector3();
-  return {
+  const field: PosterField = {
     group,
     count: n,
     slots,
@@ -363,6 +368,7 @@ export async function createPosterField(
     grade,
     shape,
     crop,
+    slabLevel: 1,
     aspects: atlas.aspects,
     cellAspect: atlas.cellAspect,
     uniforms,
@@ -378,6 +384,10 @@ export async function createPosterField(
       }
     },
     commit() {
+      slabU.uGold.value.copy(gold0).multiplyScalar(field.slabLevel);
+      slabU.uStone.value.copy(stone0).multiplyScalar(field.slabLevel);
+      // 색을 0으로 내려도 직접 정반사(금속도 0의 흰 반사)는 남아 판 윤곽이 희미하게 보였다(녹화 it3b-d 11.70초, 바탕 + 1.6). 다 끄면 숨긴다
+      slabs.visible = field.slabLevel > 0.001;
       for (let i = 0; i < n; i++) {
         const s = slots[i];
         const fx = shape[i * 2];
@@ -409,6 +419,7 @@ export async function createPosterField(
       atlas.tex.dispose();
     },
   };
+  return field;
 }
 
 // ── 배치 함수: 모두 결정적. 판 앞면(+z)이 look 쪽을 본다 ──
