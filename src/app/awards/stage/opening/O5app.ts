@@ -86,10 +86,11 @@ const TAIL = {
   clearWide: 1.45,
   clearTall: 1.18,
   handoff: 2.4 + 0.8 + 0.15,
-  /** 와이드 컷부터 출발(start)까지 이미 다가오던 처음 속도(V1 대비). 2026-12-14 사용자 요청: 컷 뒤에 줌을 시작하지 말고
-   *  컷보다 먼 곳에서 다가오던 카메라를 이어받아 화면이 열리자마자 움직이게. 0.1 × V1(약 5.9m/s) ≈ 0.6m/s는 와이드 거리 18.6m에서
-   *  확대 약 3%/초로, 받아들여진 꿀붕이 컷 직후(약 2%/초)와 같은 크기다. 램프 뒤 속도는 V1 그대로(상승 1.5배 유지) */
-  v0: 0.1,
+  /** 와이드 컷부터 출발(start)까지 이미 다가오던 처음 속도(m/초, 기기와 무관). 2026-12-14 사용자 요청: 컷 뒤에 줌을 시작하지 말고
+   *  컷보다 먼 곳에서 다가오던 카메라를 이어받아 화면이 열리자마자 움직이게. 0.6m/초는 데스크톱 와이드 거리 18.6m에서
+   *  확대 약 3%/초로, 받아들여진 꿀붕이 컷 직후(약 2%/초)와 같은 크기다. V1 비율(0.1)로 두면 V1이 4.0m/초인 모바일은 0.4m/초로
+   *  느려져(녹화 vfp1-m 실측) m/초로 둔다. 기기별 V1 비율은 fly()의 v0. 램프 뒤 속도는 V1 그대로(상승 1.5배 유지) */
+  v0Speed: 0.6,
 } as const;
 /** 와이드 컷 순간의 c(= CARDS_AT부터 초). 이때부터 비행 경로를 쓴다(그 전 구간은 와이드 자리 뒤에서 v0로 다가온다) */
 const PRE_FROM = -(CARDS_AT - WIDE_AT - CUT_HOLD);
@@ -257,11 +258,10 @@ function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): T
 /** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속). V1 = 베지어 길이 / 이 값 */
 const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
 /** drop: 판이 내려오기 시작, brake: 카메라 감속 시작(= 꿀붕이가 빠지는 때, 판은 카메라에 붙어 있어 감속과 무관), stop: 멈춤(= 이음) */
-type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; drop: number; brake: number; stop: number };
-/** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도. t < 0(컷 ~ 출발)은 처음 속도 v0로 다가오는 중(거리는 음수 = 와이드 자리 뒤) */
-function flyFree(t: number): { x: number; v: number } {
+type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; v0: number; drop: number; brake: number; stop: number };
+/** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도. t < 0(컷 ~ 출발)은 처음 속도 V0(V1 대비)로 다가오는 중(거리는 음수 = 와이드 자리 뒤) */
+function flyFree(t: number, V0: number): { x: number; v: number } {
   const A = TAIL.accel;
-  const V0 = TAIL.v0;
   if (t < 0) return { x: V0 * t, v: V0 };
   if (t < A) return { x: V0 * t + ((1 - V0) * t * t) / (2 * A), v: V0 + ((1 - V0) * t) / A };
   const u = t - A;
@@ -270,8 +270,8 @@ function flyFree(t: number): { x: number; v: number } {
 function flyUnitsAt(f: Fly, c: number): number {
   const t = Math.max(PRE_FROM - TAIL.start, c - TAIL.start);
   const tD = f.brake - TAIL.start;
-  if (t <= tD) return flyFree(t).x;
-  const { x, v } = flyFree(tD);
+  if (t <= tD) return flyFree(t, f.v0).x;
+  const { x, v } = flyFree(tD, f.v0);
   const D = f.stop - f.brake;
   const r = Math.max(0, f.stop - TAIL.start - t);
   return x + (v * (D * D - r * r)) / (2 * D);
@@ -301,12 +301,13 @@ function fly(kit: OpeningKit): Fly {
   }
   const L = len[FLY_N];
   for (let i = 0; i <= FLY_N; i++) len[i] /= L;
-  const f: Fly = { g, len, L, v1: (TAIL.speed * L) / FLY_UNITS0, drop: TAIL.drop, brake: TAIL.drop, stop: TAIL.handoff };
+  const v1 = (TAIL.speed * L) / FLY_UNITS0;
+  const f: Fly = { g, len, L, v1, v0: Math.min(1, TAIL.v0Speed / v1), drop: TAIL.drop, brake: TAIL.drop, stop: TAIL.handoff };
   // 꿀붕이 머리 끝이 화면 아래 가장자리 밖으로 나가는 때(감속 없는 움직임으로 1/60초씩)
   const cam = new THREE.PerspectiveCamera(g.w.fov, kit.ctx.camera.aspect, 0.1, 200);
   const top = new THREE.Vector3();
   for (let c = TAIL.start + TAIL.accel; c < TAIL.drop; c += 1 / 60) {
-    const pos = flyPosAt(f, f.v1 * flyFree(c - TAIL.start).x);
+    const pos = flyPosAt(f, f.v1 * flyFree(c - TAIL.start, f.v0).x);
     cam.position.copy(pos);
     cam.lookAt(pos.clone().add(g.dir));
     cam.updateMatrixWorld();
