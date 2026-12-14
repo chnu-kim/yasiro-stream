@@ -86,7 +86,13 @@ const TAIL = {
   clearWide: 1.45,
   clearTall: 1.18,
   handoff: 2.4 + 0.8 + 0.15,
+  /** 와이드 컷부터 출발(start)까지 이미 다가오던 처음 속도(V1 대비). 2026-12-14 사용자 요청: 컷 뒤에 줌을 시작하지 말고
+   *  컷보다 먼 곳에서 다가오던 카메라를 이어받아 화면이 열리자마자 움직이게. 0.1 × V1(약 5.9m/s) ≈ 0.6m/s는 와이드 거리 18.6m에서
+   *  확대 약 3%/초로, 받아들여진 꿀붕이 컷 직후(약 2%/초)와 같은 크기다. 램프 뒤 속도는 V1 그대로(상승 1.5배 유지) */
+  v0: 0.1,
 } as const;
+/** 와이드 컷 순간의 c(= CARDS_AT부터 초). 이때부터 비행 경로를 쓴다(그 전 구간은 와이드 자리 뒤에서 v0로 다가온다) */
+const PRE_FROM = -(CARDS_AT - WIDE_AT - CUT_HOLD);
 /** 대결 화면 글자가 차례로 나타나는 시간(awards.module.css data-arriving)과 맞춘 고르기 시작 */
 const PICK_AFTER = 1.2;
 /** 이음 뒤 무대 시계를 멈추는 때 */
@@ -145,8 +151,9 @@ function zoomed(base: CamSampler, k: number): FnPath {
     });
   return zoomFn;
 }
-/** 꿀붕이 장면 내내 등속으로 다가가는 거리 비율 */
-const KKUL_DRIFT = (0.09 * SHOT_LEN) / 3.7; // 장면 길이를 바꿔도 다가가는 속도는 그대로(3.7초에 0.09였다)
+/** 꿀붕이 장면 내내 등속으로 다가가는 거리 비율(초당. 3.7초에 0.09였다). 컷까지 멈추지 않는다:
+ *  예전엔 SHOT_LEN에서 멈춰 컷 0.45초 전부터 정지 화면이었다(녹화 base-d 7300~7600ms 0.00m/s) */
+const KKUL_RATE = 0.09 / 3.7;
 
 /** 꿀붕이(6.04–7.76m): 앞 조금 왼쪽에서 고정 카메라. 세로 화면은 frameW(m)가 화면 폭에 들어오게.
  *  2026-12-14 사용자 요청으로 확대를 약 12% 줄임(거리 6.4·7.2 → 7.2·8.1, frameW 2.5 → 2.8) */
@@ -251,15 +258,17 @@ function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): T
 const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
 /** drop: 판이 내려오기 시작, brake: 카메라 감속 시작(= 꿀붕이가 빠지는 때, 판은 카메라에 붙어 있어 감속과 무관), stop: 멈춤(= 이음) */
 type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; drop: number; brake: number; stop: number };
-/** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도 */
+/** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도. t < 0(컷 ~ 출발)은 처음 속도 v0로 다가오는 중(거리는 음수 = 와이드 자리 뒤) */
 function flyFree(t: number): { x: number; v: number } {
   const A = TAIL.accel;
-  if (t < A) return { x: (t * t) / (2 * A), v: t / A };
+  const V0 = TAIL.v0;
+  if (t < 0) return { x: V0 * t, v: V0 };
+  if (t < A) return { x: V0 * t + ((1 - V0) * t * t) / (2 * A), v: V0 + ((1 - V0) * t) / A };
   const u = t - A;
-  return { x: A / 2 + u + (TAIL.rate * u * u) / 2, v: 1 + TAIL.rate * u };
+  return { x: V0 * A + ((1 - V0) * A) / 2 + u + (TAIL.rate * u * u) / 2, v: 1 + TAIL.rate * u };
 }
 function flyUnitsAt(f: Fly, c: number): number {
-  const t = Math.max(0, c - TAIL.start);
+  const t = Math.max(PRE_FROM - TAIL.start, c - TAIL.start);
   const tD = f.brake - TAIL.start;
   if (t <= tD) return flyFree(t).x;
   const { x, v } = flyFree(tD);
@@ -270,7 +279,9 @@ function flyUnitsAt(f: Fly, c: number): number {
 function flyPosAt(f: Fly, m: number): THREE.Vector3 {
   const { g, len, L } = f;
   if (m >= L) return g.end.clone().addScaledVector(g.tan, m - L);
-  const q = Math.max(0, m) / L;
+  // 출발 전(컷 ~ start): 와이드 자리 뒤, 베지어 첫 방향의 연장선 위
+  if (m < 0) return g.w.pos.clone().addScaledVector(g.ctrl.clone().sub(g.w.pos).normalize(), m);
+  const q = m / L;
   let i = 1;
   while (i < len.length - 1 && len[i] < q) i++;
   const s = (i - 1 + (q - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1])) / (len.length - 1);
@@ -388,12 +399,13 @@ export function makeO5App(): O5AppOpening {
         kkulShot(kit, u);
         kit.backdrop.seam = 1;
         kit.backdrop.seamY = SEAM_Y;
-        kit.camera.path = zoomed(kit.camera.path as CamSampler, KKUL_DRIFT * clamp01(u / SHOT_LEN));
+        kit.camera.path = zoomed(kit.camera.path as CamSampler, KKUL_RATE * Math.max(0, u));
         return;
       }
       moveClip('T2b', Math.min(t - WOFF, T2B_LEN), kit, run);
       const c = t - CARDS_AT;
-      if (c >= TAIL.start) kit.camera.path = flyPath(kit, c);
+      // 컷 프레임부터 비행 경로(이미 다가오던 카메라). 이 줄에 오는 t는 모두 컷 이후다(부동소수 오차만 허용)
+      if (c >= PRE_FROM - 1e-6) kit.camera.path = flyPath(kit, c);
       const sh = tailShift(kit);
       if (!kit.posters || c < Math.min(0, TAIL.houseOff + sh)) return;
       tail(c, c - TAIL.handoff - sh, kit, run);
