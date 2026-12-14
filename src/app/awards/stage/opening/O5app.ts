@@ -52,6 +52,9 @@ const T2B_LEN = MOVE_LEN.T2b;
 /** T2b 시계 = 앱 시각 − WOFF */
 const WOFF = WIDE_AT - T2B_RISE;
 const CARDS_AT = WOFF + T2B_LEN;
+/** 이음 뒤 그레인이 돌아오기 시작하는 때(판을 b ≥ 0.35에 거둔 뒤)와 걸리는 시간(초). REST_AFTER 안에 끝나야 한다(무대 시계가 멈춘다) */
+const GRAIN_BACK = 0.4;
+const GRAIN_BACK_LEN = 1.2;
 /** 꿀붕이 뒤 하늘이 바닥 끝과 가로 선으로 맞닿았다 → 바닥 끝 방향 y(녹화 행에서 계산) 가까이를 바닥 먼 곳 색으로 잇는다 */
 const SEAM_Y = -0.09;
 /** 꿀붕이 장면 트로피 회전 속도(도/초). A4와 같다 */
@@ -351,6 +354,8 @@ export type O5AppOpening = Opening & {
   restAt: number;
   times: O5AppTimes;
   veil(t: number): number;
+  /** 입장 화면 필름 그레인·비네트 불투명도(0~1). 객석과 같은 곡선(houseOff)으로 꺼졌다가 판을 거둔 뒤 대결 배경으로 돌아온다 */
+  grain(t: number, kit: OpeningKit): number;
   prepare(kit: OpeningKit): Promise<void>;
   /** 기기(화면 비율)별 시각: 꿀붕이가 빠지는 때에 맞춰 이음이 앞당겨진다 */
   timesFor(kit: OpeningKit): { handoffAt: number; pickableAt: number; holdAt: number; holdSlip: number; restAt: number };
@@ -363,6 +368,13 @@ export function makeO5App(): O5AppOpening {
     id: 'O5-app',
     times: T,
     veil,
+    // 그레인은 무대 캔버스 위 DOM이라 내려오는 판에만 얹히고 대결 카드에는 없다: 이음 전 판의 검정이 6/255 떠 있다가
+    // 무대가 걷히는 0.5초 동안 그림이 어두워지고 잡음이 빠졌다(2026-12-15 사용자 지적). 판이 내려오기 전에 객석과 함께 뺐다가,
+    // 판을 거둔 뒤(불투명한 카드 뒤 바탕에만 얹힌다) 천천히 되돌린다: 대결 배경(그레인 낀 검정 ≈ 페이지 바탕 #07070A)은 그대로
+    grain(t, kit) {
+      const e = t - CARDS_AT - tailShift(kit);
+      return Math.max(1 - sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, e), sm(TAIL.handoff + GRAIN_BACK, TAIL.handoff + GRAIN_BACK + GRAIN_BACK_LEN, e));
+    },
     handoffAt: HANDOFF,
     pickableAt: HANDOFF + PICK_AFTER,
     restAt: T.restAt,
