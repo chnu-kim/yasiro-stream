@@ -191,6 +191,8 @@ export default function MatchScreen({
   const cardKey = match.pickIndex + (beatOn ? 0.5 : 0);
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
+    // 선택 타이머가 이미 등록됐으면(버튼 잠금이 화면에 반영되기 전 틈) 되돌리지 않는다
+    if (chosenTimer.current !== null) return;
     setPlaying(null);
     setBeat(null);
     onUndo();
@@ -203,6 +205,7 @@ export default function MatchScreen({
     onRestart();
   };
   const restart = () => {
+    if (chosenTimer.current !== null) return;
     if (run.picks.length === 0) return doRestart();
     setPlaying(null);
     confirmRef.current?.showModal();

@@ -2567,6 +2567,12 @@
   pointer-events: none;
 }
 
+/* 숨은 동안 재생 버튼이 탭 순서에 들어가지 않게 한다(카드 버튼은 포커스를 이어 두려고 그대로 둔다). 진 쪽 카드의 재생 버튼도 같다 */
+.match[data-beat] .play,
+.card[data-state='passed'] .play {
+  visibility: hidden;
+}
+
 /* 라벨이 꺼지기 시작하면 머리말이 카드(.cardInner)와 같은 등장(cardIn)으로 함께 뜬다 */
 .matchHeaderIn {
   animation: cardIn var(--dur-base) var(--ease-out) backwards;
