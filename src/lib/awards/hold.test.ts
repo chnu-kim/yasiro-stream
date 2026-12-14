@@ -19,7 +19,7 @@ describe("hold", () => {
     expect(isHoldKey("a", false)).toBe(false);
   });
   it("chosenPlan: 이동 0.3 + 머묾 0.3 + 꺼짐 0.17 + 비움 0.04", () => {
-    expect(chosenPlan(false)).toEqual({ ms: 1010, moveMs: 300, exitAtMs: 800 });
+    expect(chosenPlan(false)).toEqual({ ms: 970, moveMs: 300, exitAtMs: 800 });
   });
   it("chosenPlan: 같은 라운드는 꺼짐이 끝나고 비움만큼 지나야 다음 판(겹침 0)", () => {
     const p = chosenPlan(false);
@@ -29,7 +29,7 @@ describe("hold", () => {
   });
   it("chosenPlan: 라운드가 바뀌면 꺼짐 끝자락에 라벨이 겹쳐 뜨도록 비움 대신 일찍 넘긴다", () => {
     const p = chosenPlan(false, false, true);
-    expect(p).toEqual({ ms: 910, moveMs: 300, exitAtMs: 800 });
+    expect(p).toEqual({ ms: 950, moveMs: 300, exitAtMs: 800 });
     expect(p.exitAtMs + CHOSEN_EXIT_MS - CHOSEN_LABEL_OVERLAP_MS).toBe(p.ms);
   });
   it("chosenPlan: 결승은 혼자 서 있는 시간을 늘이고 꺼지지 않는다", () => {

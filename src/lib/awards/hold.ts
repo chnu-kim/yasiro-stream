@@ -12,10 +12,10 @@ export const CHOSEN_MOVE_MS = 300;
 export const CHOSEN_DWELL_MS = 300;
 /** 고른 카드가 다음 판으로 넘어가기 전 ease-out으로 흐려지는 시간(결승은 결과로 이어지므로 끄지 않는다). 머리말도 라운드가 바뀔 때 같은 길이로 흐려진다 */
 export const CHOSEN_EXIT_MS = 170;
-/** 고른 카드가 다 꺼진 뒤 같은 라운드의 다음 판이 뜨기까지 비워 두는 시간(꺼짐과 새 카드가 한 프레임에 겹치지 않게. 30fps로 약 1프레임) */
-export const CHOSEN_GAP_MS = 40;
-/** 라운드가 바뀔 때: 고른 카드가 거의 꺼진 뒤(ease-out 끝자락) 라벨이 떠오르기 시작하도록 앞당기는 시간. 빈 프레임을 없앤다 */
-export const CHOSEN_LABEL_OVERLAP_MS = 60;
+/** 고른 카드가 다 꺼진 뒤 같은 라운드의 다음 판이 뜨기까지 비워 두는 시간. ease-out 끝자락이 이미 거의 검정이라 0으로 둔다(40이면 녹화에서 빈 무대가 2~3프레임, 6차 리뷰) */
+export const CHOSEN_GAP_MS = 0;
+/** 라운드가 바뀔 때: 고른 카드가 거의 꺼진 뒤(ease-out 끝자락) 라벨이 떠오르기 시작하도록 앞당기는 시간. 빈 프레임을 없앤다(60이면 카드가 약 25% 밝기에서 잘렸다, 6차 리뷰) */
+export const CHOSEN_LABEL_OVERLAP_MS = 20;
 /** 동작 줄이기: 가운데로 옮기기·꺼짐 없이 고른 카드를 잠깐만 보이고 바로 넘어간다 */
 export const CHOSEN_REDUCED_MS = 300;
 /** 결승에서 고른 카드가 혼자 서 있는 시간(옮기기 + 머묾 + 꺼짐 + 비움을 이전 비율로 늘인 값, 결과로 넘어가기 전) */
