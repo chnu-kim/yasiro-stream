@@ -338,6 +338,9 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
   let trophyGold: GoldRec[] | null = null;
   // 매크로 때 트로피 금 표면에 주조 결(거칠기 잡음 + 아주 약한 노멀): 매끈한 노란 플라스틱으로 보였다(r2 심사 6)
   const castGrain = { value: 0 };
+  // 결 좌표는 트로피 공간(월드 → 트로피 역행렬). 메시 position은 meshopt 양자화로 메시마다 [-1, 1]이라
+  // 같은 배율이 꿀붕이 몸통에서는 굵은 얼룩, 볼·부리에서는 6–10배 고운 결이 됐다(12-14 근접 컷)
+  const castInv = { value: new THREE.Matrix4() };
   const findTrophyGold = (): GoldRec[] | null => {
     const out: GoldRec[] = [];
     const seen = new Set<THREE.Material>();
@@ -353,7 +356,10 @@ export function createOpeningKit(ctx: StageContext, opts: OpeningKitOptions): Op
         s.onBeforeCompile = (sh, r) => {
           prev.call(s, sh, r);
           sh.uniforms.uCast = castGrain;
-          sh.vertexShader = 'varying vec3 vCastPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCastPos = position;');
+          sh.uniforms.uCastInv = castInv;
+          sh.vertexShader =
+            'uniform mat4 uCastInv;\nvarying vec3 vCastPos;\n' +
+            sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCastPos = (uCastInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
           sh.fragmentShader =
             /* glsl */ `uniform float uCast;
 varying vec3 vCastPos;
@@ -369,12 +375,12 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
               .replace(
                 '#include <roughnessmap_fragment>',
                 `#include <roughnessmap_fragment>
-  // 주조 결: 부드러운 잡음 두 겹(먼 곳은 평균)
-  vec3 cp = vCastPos * 22.0;
-  float cw = clamp(1.6 - length(fwidth(cp)) * 0.9, 0.0, 1.0);
-  float cn = 0.6 * cN(cp) + 0.4 * cN(cp * 2.7 + 3.1);
-  float cBig = cN(vCastPos * 3.0 + 7.0);
-  roughnessFactor = clamp(roughnessFactor + uCast * (cw * (cn - 0.5) * 0.16 + (cBig - 0.5) * 0.12), 0.08, 1.0);`,
+  // 주조 결: 고운 잡음 두 겹(트로피 공간 칸 약 0.017, 근접 꿀붕이에서 화면 약 5px), 진폭 약하게.
+  // 예전 값(배율 22·진폭 0.16 + 굵은 겹 0.12)은 거칠기 0.24 위에서 반사 크기·세기가 칸마다 달라져 얼룩으로 보였다(12-14)
+  vec3 cp = vCastPos * 60.0;
+  float cw = clamp(1.5 - length(fwidth(cp)) * 1.2, 0.0, 1.0);
+  float cn = 0.6 * cN(cp) + 0.4 * cN(cp * 2.3 + 3.1);
+  roughnessFactor = clamp(roughnessFactor + uCast * cw * (cn - 0.5) * 0.06, 0.08, 1.0);`,
               );
         };
         s.customProgramCacheKey = () => `kit-cast-${s.name}`;
@@ -433,6 +439,11 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
           g.m.envMapIntensity = g.envI * (1 + 0.4 * mk);
         }
       castGrain.value = mk * kit.castLevel;
+      if (castGrain.value > 0) {
+        // 이번 프레임 회전(choreograph)을 반영한 역행렬(늦으면 결이 표면 위를 미끄러진다)
+        ctx.trophy.updateWorldMatrix(true, false);
+        castInv.value.copy(ctx.trophy.matrixWorld).invert();
+      }
       // 매크로는 긴 라이트 카드 반사(점 반사가 하얗게 날아갔다), 노출 −30%
       scene.environment = mk > 0.01 ? macroEnv : stageEnv;
       if (mk > 0.01) scene.environmentIntensity = (0.7 + 0.5 * mk) * kit.macroEnvLevel;
