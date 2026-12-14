@@ -37,7 +37,8 @@ const A4_RAKE_LOW = 0.7;
 /** A4 뒤 검정: 대결 화면 마운트·첫 그리기 멈춤(약 0.45초)이 다 들어가게 길게 */
 const BLACK_MOUNT = 0.45;
 /** 꿀붕이 장면 길이, 떠오름, 끝의 하드 컷까지 더 머무는 시간 */
-const SHOT_LEN = 3.7;
+// 2026-12-14 사용자 요청: 보이는 길이(SHOT_LEN + BLACK) 4.0초 → 2.35초(루즈하다, 후보 넷 중 사용자 선택)
+const SHOT_LEN = 2.05;
 const FADE_IN = 0.7;
 const CUT_HOLD = 0.15;
 /** 꿀붕이 장면 뒤 검정(장면 길이 계산용. 끝은 하드 컷이라 검정은 보이지 않는다) */
@@ -71,20 +72,20 @@ const TAIL = {
   accel: 1.4,
   speed: 1.5,
   rate: 1 / 6,
-  /** 꿀붕이가 화면 아래로 빠진 뒤 포스터가 내려오기까지(초), 감속 시간 */
-  exitPad: 0.1,
-  decel: 0.7,
+  /** 꿀붕이가 화면 아래로 빠지는 때 대비 포스터가 내려오기 시작하는 때(초). 음수면 빠지기 전에 위에서 들어온다
+   *  (2026-12-14 프레임 검토: 0.1초 뒤에 내리면 빈 검정 0.4초가 끼어 따로 놀았다). 감속 시간은 내려오는 시간에 맞춘다 */
+  exitPad: -0.15,
   /** 벽 포스터·객석은 포스터가 내려오기 전에 다 꺼진다 */
   houseOff: 1.7,
   houseLen: 0.6,
-  dark: 2.4,
+  dark: 2.55,
   darkLen: 0.6,
   drop: 2.4,
-  dropLen: 0.6,
+  dropLen: 0.8,
   peak: 0.4,
   clearWide: 1.45,
   clearTall: 1.18,
-  handoff: 2.4 + 0.6 + 0.15,
+  handoff: 2.4 + 0.8 + 0.15,
 } as const;
 /** 대결 화면 글자가 차례로 나타나는 시간(awards.module.css data-arriving)과 맞춘 고르기 시작 */
 const PICK_AFTER = 1.2;
@@ -145,7 +146,7 @@ function zoomed(base: CamSampler, k: number): FnPath {
   return zoomFn;
 }
 /** 꿀붕이 장면 내내 등속으로 다가가는 거리 비율 */
-const KKUL_DRIFT = 0.09;
+const KKUL_DRIFT = (0.09 * SHOT_LEN) / 3.7; // 장면 길이를 바꿔도 다가가는 속도는 그대로(3.7초에 0.09였다)
 
 /** 꿀붕이(6.04–7.76m): 앞 조금 왼쪽에서 고정 카메라. 세로 화면은 frameW(m)가 화면 폭에 들어오게.
  *  2026-12-14 사용자 요청으로 확대를 약 12% 줄임(거리 6.4·7.2 → 7.2·8.1, frameW 2.5 → 2.8) */
@@ -248,7 +249,8 @@ function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): T
 }
 /** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속). V1 = 베지어 길이 / 이 값 */
 const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
-type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; drop: number; stop: number };
+/** drop: 판이 내려오기 시작, brake: 카메라 감속 시작(= 꿀붕이가 빠지는 때, 판은 카메라에 붙어 있어 감속과 무관), stop: 멈춤(= 이음) */
+type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; drop: number; brake: number; stop: number };
 /** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도 */
 function flyFree(t: number): { x: number; v: number } {
   const A = TAIL.accel;
@@ -258,10 +260,10 @@ function flyFree(t: number): { x: number; v: number } {
 }
 function flyUnitsAt(f: Fly, c: number): number {
   const t = Math.max(0, c - TAIL.start);
-  const tD = f.drop - TAIL.start;
+  const tD = f.brake - TAIL.start;
   if (t <= tD) return flyFree(t).x;
   const { x, v } = flyFree(tD);
-  const D = f.stop - f.drop;
+  const D = f.stop - f.brake;
   const r = Math.max(0, f.stop - TAIL.start - t);
   return x + (v * (D * D - r * r)) / (2 * D);
 }
@@ -288,7 +290,7 @@ function fly(kit: OpeningKit): Fly {
   }
   const L = len[FLY_N];
   for (let i = 0; i <= FLY_N; i++) len[i] /= L;
-  const f: Fly = { g, len, L, v1: (TAIL.speed * L) / FLY_UNITS0, drop: TAIL.drop, stop: TAIL.drop + TAIL.decel };
+  const f: Fly = { g, len, L, v1: (TAIL.speed * L) / FLY_UNITS0, drop: TAIL.drop, brake: TAIL.drop, stop: TAIL.handoff };
   // 꿀붕이 머리 끝이 화면 아래 가장자리 밖으로 나가는 때(감속 없는 움직임으로 1/60초씩)
   const cam = new THREE.PerspectiveCamera(g.w.fov, kit.ctx.camera.aspect, 0.1, 200);
   const top = new THREE.Vector3();
@@ -299,10 +301,11 @@ function fly(kit: OpeningKit): Fly {
     cam.updateMatrixWorld();
     if (top.set(0, KKUL_TOP, 0).project(cam).y < -1) {
       f.drop = Math.min(TAIL.drop, c + TAIL.exitPad);
+      f.brake = Math.max(f.drop, c);
       break;
     }
   }
-  f.stop = f.drop + TAIL.decel;
+  f.stop = f.drop + (TAIL.handoff - TAIL.drop);
   Object.assign(flyRec, { kit, key, f });
   return f;
 }
@@ -444,9 +447,14 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   kit.envLevel *= Math.max(lightK, 0.02);
   kit.floorReflect *= lightK;
   // 내려오는 판은 대결 카드(DOM, bloom 없음)와 같은 색으로 그려야 해서 bloom을 끈다
-  if (e >= TAIL.drop) kit.bloomThreshold = 100;
+  // 꿀붕이가 다 빠진 뒤에(drop − exitPad) 끈다. 더 일찍 끄면 아직 보이는 꿀붕이 빛 번짐이 툭 사라진다
+  if (e >= TAIL.drop - TAIL.exitPad) kit.bloomThreshold = 100;
   const lifts = run.lifts?.() ?? [1, 1];
   if (!pair || !cards) return;
+  // 카드 자리는 멈춘 카메라(handoff) 앞 월드 자리다. 카메라가 아직 감속하며 움직이는 동안 그대로 두면 판이 내려오며 커졌다
+  // (2026-12-14 프레임 검토, 약 10%). 판을 지금 카메라에 붙인다: 멈춘 카메라 기준 자리 → 지금 카메라 기준 자리
+  const toNow = camMatrix(flyPose(kit, c)).multiply(camMatrix(flyPose(kit, fly(kit).stop)).invert());
+  const qNow = new THREE.Quaternion().setFromRotationMatrix(toNow);
   pair.forEach((pi, j) => {
     const sl = f.slots[pi];
     // DOM 카드가 다 덮은 뒤 무대 판을 거둔다
@@ -455,8 +463,8 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
       sl.s = 0;
       return;
     }
-    sl.p.copy(cards[j].p);
-    sl.q.copy(cards[j].q);
+    sl.p.copy(cards[j].p).applyMatrix4(toNow);
+    sl.q.copy(qNow).multiply(cards[j].q);
     sl.s = cards[j].s;
     f.flat[pi] = 1;
     f.pop[pi] = 1;
@@ -471,8 +479,19 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
     f.grade[pi] = 1;
     // 판 높이(s × 세로 배율 × 4/3)의 clear배 위, 화면 위 가장자리 바로 바깥에서 출발
     const h = sl.s * f.shape[pi * 2 + 1] * (4 / 3);
-    sl.p.y += (kit.portrait ? TAIL.clearTall : TAIL.clearWide) * h * (1 - dropEase(u, TAIL.peak));
+    // 화면 위쪽(카메라 위 방향)으로
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sl.q);
+    sl.p.addScaledVector(up, (kit.portrait ? TAIL.clearTall : TAIL.clearWide) * h * (1 - dropEase(u, TAIL.peak)));
   });
+}
+
+/** 카메라 자세(pos·look) → 월드 행렬 */
+function camMatrix(p: { pos: THREE.Vector3; look: THREE.Vector3 }): THREE.Matrix4 {
+  const o = new THREE.Object3D();
+  o.position.copy(p.pos);
+  o.lookAt(p.look);
+  o.updateMatrix();
+  return o.matrix.clone();
 }
 
 /** 판 i를 DOM 카드 상자(box, px)의 비율·object-fit: cover 잘림으로 e(0~1)만큼. 판 자리 s는 cardSlot(상자 안 3:4) 값 */
