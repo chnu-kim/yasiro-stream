@@ -84,9 +84,6 @@ export interface StageContext {
 }
 
 export interface StageExtension {
-  /** 매 프레임, 무대가 조명(gains)을 적용하기 전. 확장이 gains를 정하는 곳. update 뒤에 정하면 한 프레임 늦게 그려져
-   *  하드 컷 첫 프레임만 이전 장면 조명으로 나갔다(녹화 it5b-d 7633ms: 트로피 휘도 19.9 → 다음 프레임 49.4, 링 없음) */
-  beforeLights?(t: number, dt: number): void;
   /** 매 프레임, 무대가 조명·카메라를 놓은 뒤(카메라를 덮어써도 된다). t = 무대 시계(초) */
   update(t: number, dt: number): void;
   /** 모델 생성 등 준비. 무대는 이것까지 기다린 뒤 셰이더를 예열하고 시계를 출발시킨다 */
@@ -1016,7 +1013,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     const hit = heroMode || ndc.x > 2 || launch || t < timeline.call ? null : raycaster.intersectObjects(tileMeshes, false)[0];
     const hovered = hit ? (hit.object.userData.tileIndex as number) : -1;
 
-    ext?.beforeLights?.(t, dt);
     applyHeroFrame();
     applyLights(t);
     layoutWall(dt, hovered, t);
@@ -1053,7 +1049,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   /** 멈춤·동작 줄이기: 지금(또는 완성) 장면 한 장 */
   function renderStill() {
     const t = reduced ? 99 : lastT;
-    ext?.beforeLights?.(t, 1);
     applyHeroFrame();
     applyLights(t);
     layoutWall(1, -1, t, 0);
@@ -1305,7 +1300,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     },
     renderAt(t) {
       lastT = t;
-      ext?.beforeLights?.(t, 1 / 60);
       applyHeroFrame();
       applyLights(t);
       layoutWall(1 / 60, -1, t, 0);
