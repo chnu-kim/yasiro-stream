@@ -414,6 +414,9 @@ export async function createPosterField(
       cropAttr.needsUpdate = true;
     },
     dispose() {
+      // InstancedMesh.dispose()가 있어야 렌더러가 instanceMatrix 버퍼를 지운다(three WebGLObjects onInstancedMeshDispose)
+      faces.dispose();
+      slabs.dispose();
       face.dispose();
       faceMat.dispose();
       slabGeo.dispose();

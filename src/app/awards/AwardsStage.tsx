@@ -264,9 +264,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       rested = false;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > tm.holdAt) {
-          // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
+          // 기다리는 동안 10배 느리게(최대 holdSlip초 더 간다. holdAt은 이만큼 판 출발 앞에 있다)
           const over = t - tm.holdAt;
-          const slow = Math.min(0.25, over * 0.1);
+          const slow = Math.min(tm.holdSlip, over * 0.1);
           shift = over - slow;
         }
         eff = t - shift;

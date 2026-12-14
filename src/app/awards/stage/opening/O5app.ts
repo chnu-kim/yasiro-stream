@@ -104,6 +104,8 @@ const PRE_FROM = -(CARDS_AT - WIDE_AT - CUT_HOLD);
 const PICK_AFTER = 1.2;
 /** 이음 뒤 무대 시계를 멈추는 때 */
 const REST_AFTER = 2.2;
+/** 카드(대진)를 기다리며 느려진 시계가 holdAt 뒤로 더 가는 최대 초(AwardsStage가 timesFor().holdSlip으로 읽는다) */
+const HOLD_SLIP = 0.25;
 
 export interface O5AppTimes {
   /** 검은 막이 다 덮인 뒤 위촉장을 닫는 때 */
@@ -353,7 +355,7 @@ export type O5AppOpening = Opening & {
   veil(t: number): number;
   prepare(kit: OpeningKit): Promise<void>;
   /** 기기(화면 비율)별 시각: 꿀붕이가 빠지는 때에 맞춰 이음이 앞당겨진다 */
-  timesFor(kit: OpeningKit): { handoffAt: number; pickableAt: number; holdAt: number; restAt: number };
+  timesFor(kit: OpeningKit): { handoffAt: number; pickableAt: number; holdAt: number; holdSlip: number; restAt: number };
 };
 
 export function makeO5App(): O5AppOpening {
@@ -422,7 +424,10 @@ export function makeO5App(): O5AppOpening {
     timesFor(kit) {
       const sh = tailShift(kit);
       const handoffAt = HANDOFF + sh;
-      return { handoffAt, pickableAt: handoffAt + PICK_AFTER, holdAt: CARDS_AT + Math.min(-0.1, TAIL.drop + sh - 0.1), restAt: handoffAt + REST_AFTER };
+      // 기다리는 동안 시계는 holdAt 뒤로 최대 HOLD_SLIP 더 간다(AwardsStage). 그만큼 당겨 두어야 늦게 온 카드도 판이 위 바깥(u = 0)에서 출발한다.
+      // 예전 식(drop − 0.1)은 데스크톱 1568×764에서 drop이 c ≈ 0.13(녹화 it6b-d 이음 12.333초)이라 대기 끝(c = 0.15)이 drop을 지나쳤다
+      const holdAt = CARDS_AT + Math.min(-0.1, TAIL.drop + sh - 0.1 - HOLD_SLIP);
+      return { handoffAt, pickableAt: handoffAt + PICK_AFTER, holdAt, holdSlip: HOLD_SLIP, restAt: handoffAt + REST_AFTER };
     },
     handoffCamera(kit) {
       return flyPose(kit, fly(kit).stop);
@@ -503,11 +508,13 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
     const h = sl.s * f.shape[pi * 2 + 1] * (4 / 3);
     // clear는 카드 상자 자리로 정한다: 상자 아래 가장자리(y + h) + 4px만큼 올리면 판 전체가 화면 위 바깥이다.
     // 고정 배수(1.45·1.18)는 녹화(base-d·base-m)에서 판이 첫 프레임에 21px·94px 통째로 나타났다(필요한 배수 1.61·1.69)
+    // 상자 높이(box.h)는 그림 면 높이(판 높이 h의 0.94배, posters.ts commit)와 같으므로 그림 면 높이에 곱한다. h에 곱하면
+    // 6.4% 더 위(데스크톱 약 36px)에서 출발해 판이 첫 0.1초 가까이 화면 밖에서만 움직였다(녹화 it6b-d: drop 11.383초, 처음 보임 11.500초)
     const box = run.boxes?.[j];
-    const clear = box ? (box.y + box.h + 4) / Math.max(1, box.h) : kit.portrait ? TAIL.clearTall : TAIL.clearWide;
+    const lift = box ? ((box.y + box.h + 4) / Math.max(1, box.h)) * 0.94 * h : (kit.portrait ? TAIL.clearTall : TAIL.clearWide) * h;
     // 화면 위쪽(카메라 위 방향)으로
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sl.q);
-    sl.p.addScaledVector(up, clear * h * (1 - dropEase(u, TAIL.peak)));
+    sl.p.addScaledVector(up, lift * (1 - dropEase(u, TAIL.peak)));
   });
 }
 
