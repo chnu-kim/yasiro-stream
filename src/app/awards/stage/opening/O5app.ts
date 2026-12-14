@@ -70,6 +70,8 @@ const TAIL = {
   /** 출발 램프(초, 이전 판과 같음), 올라가며 빨라지는 배수(감속 직전 속도 / 첫 속도) */
   accel: 1.4,
   gain: 1.6,
+  /** 이전 판 등속 대비 속도 배수(2026-12-14 사용자 요청: 올라가는 구간 1.5배) */
+  speed: 1.5,
   /** 벽 포스터·객석은 포스터가 내려오기 전에 다 꺼진다 */
   houseOff: 1.7,
   houseLen: 0.6,
@@ -254,7 +256,7 @@ function fly(kit: OpeningKit) {
   if (flyRec.kit === kit && flyRec.key === key && flyRec.g) return flyRec;
   // V1 = 이전 판(climb 3.4, 등속 구간 길이 FLY_UNITS0)의 등속. 이번 판 거리 = V1 × 속도 단위 합
   const v1 = arcTable(flyGeom(kit, TAIL.climb0)).at(-1)! / FLY_UNITS0;
-  const want = v1 * flyUnits();
+  const want = v1 * TAIL.speed * flyUnits();
   let lo: number = TAIL.climb0;
   let hi = TAIL.climb0 + 30;
   for (let k = 0; k < 30; k++) {
