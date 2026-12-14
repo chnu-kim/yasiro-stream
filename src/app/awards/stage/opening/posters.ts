@@ -220,6 +220,8 @@ export interface PosterField {
 }
 
 const SLAB_DEPTH = 0.06;
+/** 그림 면이 판 중심보다 카메라 쪽으로 나온 거리(판 폭 s 배수). cardSlot이 이만큼 판을 물려 그림 면을 카드 평면에 맞춘다 */
+export const FACE_LIFT = SLAB_DEPTH / 2 + 0.004;
 
 export async function createPosterField(
   items: readonly PosterItem[],
@@ -398,7 +400,7 @@ export async function createPosterField(
         m.compose(s.p, s.q, sc);
         slabs.setMatrixAt(i, m);
         // 그림 면은 판 앞면보다 조금 앞
-        off.set(0, 0, (SLAB_DEPTH / 2 + 0.004)).applyQuaternion(s.q).multiplyScalar(s.s);
+        off.set(0, 0, FACE_LIFT).applyQuaternion(s.q).multiplyScalar(s.s);
         sc.set(s.s * 0.94 * fx, s.s * 0.94 * fy, s.s);
         m.compose(off.add(s.p), s.q, sc);
         faces.setMatrixAt(i, m);

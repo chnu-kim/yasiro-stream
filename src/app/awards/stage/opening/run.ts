@@ -1,6 +1,7 @@
 // 오프닝 안무가 앱(AwardsStage)과 주고받는 약속: 시각표·첫 판 이음 정보·카드 자리 역투영.
 import * as THREE from 'three';
 import type { OpeningKit, Slot } from './index';
+import { FACE_LIFT } from './posters';
 
 export interface OpeningRun {
   /** 첫 판 두 편의 포스터 인덱스(없으면 이음 없이 페이드) */
@@ -50,5 +51,9 @@ export function cardSlot(rect: { x: number; y: number; w: number; h: number }, v
   const worldW = (rect.w / view.h) * 2 * D * tanY;
   // 판 그림 면은 판 폭 s의 0.94배, 높이는 그 4/3배. 카드 그림 상자가 3:4가 아니면 상자 안에 들어가는 쪽으로
   const s = Math.min((worldH * 0.75) / 0.94, worldW / 0.94);
+  // 그림 면은 판 중심보다 FACE_LIFT·s만큼 카메라 쪽에 있어, 판 중심을 D 평면에 두면 원근으로 약 0.7% 커진다. 그래서 판을 거둘 때
+  // DOM 카드 바깥 가장자리 1~2px이 한 프레임에 꺼졌다(녹화 it6-d match+0.5초: 왼쪽 카드 x448–449, 카드는 450.4부터, 가장자리 열 휘도 48→30).
+  // 판을 그만큼 뒤로 물려 그림 면을 D 평면(= DOM 카드 자리)에 둔다
+  p.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion), -FACE_LIFT * s);
   return { p, q: c.quaternion.clone(), s };
 }
