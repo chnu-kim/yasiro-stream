@@ -420,10 +420,19 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
     start(stageT) {
       startAt = stageT;
     },
-    update(t, dt) {
+    beforeLights(t, dt) {
       if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
+      kit.choreograph?.(kit.time, kit, dt);
+      choreographed = true;
+    },
+    update(t, dt) {
+      // 무대 프레임에서는 beforeLights가 이미 불렀다(예열·직접 부르기에서는 여기서)
+      if (!choreographed) {
+        if (!kit.manual) kit.time = startAt < 0 ? 0 : t - startAt;
+        kit.choreograph?.(kit.time, kit, dt);
+      }
+      choreographed = false;
       const ot = kit.time;
-      kit.choreograph?.(ot, kit, dt);
       // 매크로: 트로피 금을 어두운 방 반사로, 노출은 하이라이트 기준(조금 낮게)
       const mk = Math.min(Math.max(kit.macro, 0), 1);
       if (mk > 0 && !trophyGold) trophyGold = findTrophyGold();
@@ -505,6 +514,8 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
     },
   };
   let startAt = -1;
+  /** 이번 프레임에 beforeLights가 choreograph를 이미 불렀는지 */
+  let choreographed = false;
   ctx.insertPass(kit.dof.pass);
 
   const tp = performance.now();
