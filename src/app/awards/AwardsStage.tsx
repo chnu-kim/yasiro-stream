@@ -239,6 +239,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
   // 이음·고르기·대기·멈춤 시각은 기기(화면 비율)마다 다르다(O5app timesFor). 시작할 때 다시 잰다
   let tm = O.timesFor(k);
   let shift = 0;
+  let grainEl: HTMLElement | null = null;
   return {
     get handoffAt() {
       return tm.handoffAt;
@@ -261,6 +262,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       // 들어가기 검은 막: 무대 시계로 매 프레임 불투명도를 정한다(캔버스와 같은 프레임에 맞물린다)
       const veilEl = document.querySelector<HTMLElement>('[data-opening-veil]');
       let veilLast = -1;
+      // 필름 그레인·비네트: 판이 내려오기 전에 객석과 함께 꺼진다(O5app grain)
+      grainEl = document.querySelector<HTMLElement>('[data-film-grain]');
+      let grainLast = -1;
       rested = false;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > tm.holdAt) {
@@ -275,6 +279,11 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
           const v = Math.round(O.veil(eff) * 1000) / 1000;
           if (v !== veilLast) veilEl.style.opacity = String(v);
           veilLast = v;
+        }
+        if (grainEl) {
+          const gv = Math.round(O.grain(eff, kk) * 1000) / 1000;
+          if (gv !== grainLast) grainEl.style.opacity = gv >= 1 ? '' : String(gv);
+          grainLast = gv;
         }
         // 대결 배경이 다 가라앉으면 무대 시계를 멈춘다(정지 장면을 계속 그리지 않게. 창 크기가 바뀌면 무대가 다시 그린다)
         if (!rested && eff >= tm.restAt) {
@@ -302,6 +311,8 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
     time: () => (running ? eff : 0),
     abort() {
       running = false;
+      if (grainEl) grainEl.style.opacity = '';
+      grainEl = null;
       k.choreograph = (_t, kk) => O.idle(kk);
       if (rested) {
         rested = false;

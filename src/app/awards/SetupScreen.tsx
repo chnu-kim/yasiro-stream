@@ -251,7 +251,7 @@ export default function SetupScreen({
       </div>
 
       {/* 영화 같은 화면: 비네트·필름 그레인, 연출 중에는 위아래 레터박스(버튼이 나오면 걷힌다) */}
-      <div className={styles.vignette} aria-hidden="true" />
+      <div className={styles.vignette} data-film-grain="" aria-hidden="true" />
       <div className={styles.letterbox} aria-hidden="true" />
 
       {/* 심사 시작: 카메라가 헤일로 안으로 날아드는 동안 화면이 어두워진다 */}
