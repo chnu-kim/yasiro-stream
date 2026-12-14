@@ -18,6 +18,7 @@ import styles from './awards.module.css';
 export default function AwardCard({
   entry,
   matchKey,
+  armDelayMs = 0,
   state,
   playing,
   playRef,
@@ -26,7 +27,9 @@ export default function AwardCard({
 }: {
   entry: AwardEntry;
   matchKey: number;
-  /** 고른 순간(MatchScreen CHOSEN_MS 동안): 고른 카드 'chosen', 다른 카드 'passed' */
+  /** 판이 뜨는 시각이 이만큼 늦다(라운드 박자 동안 카드는 숨어 있다). 누르기 잠금(ARM_MS)이 보이는 때부터 센다 */
+  armDelayMs?: number;
+  /** 고른 순간(MatchScreen이 고른 뒤 넘어가기까지 동안): 고른 카드 'chosen', 다른 카드 'passed' */
   state?: 'chosen' | 'passed';
   playing: boolean;
   playRef: Ref<HTMLButtonElement>;
@@ -40,18 +43,21 @@ export default function AwardCard({
   // 키보드·포인터로 누른 뒤 오는 click은 무시한다(고르기는 타이머가 한다)
   const pressed = useRef(false);
   const pickRef = useRef(onPick);
+  const armDelayRef = useRef(armDelayMs);
   useEffect(() => {
     pickRef.current = onPick;
+    armDelayRef.current = armDelayMs;
   });
 
   const cancel = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
+    pressed.current = false;
     setHolding(false);
   };
   // 판이 바뀌면 시계를 다시 맞추고 누르던 것을 취소한다. 언마운트 때도 타이머를 지운다
   useEffect(() => {
-    shownAt.current = performance.now();
+    shownAt.current = performance.now() + armDelayRef.current;
     pressed.current = false;
     return () => {
       if (timer.current !== null) window.clearTimeout(timer.current);
@@ -90,6 +96,8 @@ export default function AwardCard({
       pressed.current = false;
       return;
     }
+    // 보조기기의 활성화도 새 판 잠금(ARM_MS)을 따른다
+    if (!armed(shownAt.current, performance.now())) return;
     onPick();
   };
 
