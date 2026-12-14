@@ -65,14 +65,11 @@ const TAIL = {
   start: -2.6,
   headY: 6.9,
   arc: deg(6),
-  /** 끝 자리: 머리 위로 climb(m) */
-  climb: 3.4,
-  /** 끝 시선의 위 각(도). 세로 화면은 화각이 넓어 더 든다 */
-  pitchEndD: 30,
-  pitchEndM: 42,
-  /** 출발 램프(초), 올라가며 빨라지는 배수(감속 직전 속도 / 램프 끝 속도) */
-  accel: 1.0,
-  gain: 2.2,
+  /** 이전 판의 끝 높이(머리 위 m). 첫 속도를 이 판의 등속에 맞추는 기준 */
+  climb0: 3.4,
+  /** 출발 램프(초, 이전 판과 같음), 올라가며 빨라지는 배수(감속 직전 속도 / 첫 속도) */
+  accel: 1.4,
+  gain: 1.6,
   /** 벽 포스터·객석은 포스터가 내려오기 전에 다 꺼진다 */
   houseOff: 1.7,
   houseLen: 0.6,
@@ -226,33 +223,49 @@ function dropEase(u: number, a: number): number {
 
 type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number };
 
-/** 끝 비행(2026-12-14 사용자 요청: 다가가서 멈췄다 올라가지 말고 처음부터 비스듬히 쭉 올라가기).
- *  와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 높은 곳. 길이를 따라 일정한 속도로 움직이고,
- *  출발할 때만 가속(accel), 끝에서는 꿀붕이가 화면을 벗어난 뒤 포스터가 내려오는 동안(drop..stop)만 감속한다 */
-function flyGeom(kit: OpeningKit) {
+/** 끝 비행(2026-12-14 사용자 요청: 멈추지 말고 쭉 위로, 올라갈 때 가속, 카메라 각도는 꿀붕이를 바라보지 않는다).
+ *  와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 높은 곳. 카메라 방향은 와이드 그대로 고정하고 자리만 옮긴다.
+ *  속도: 출발 램프 → 첫 속도 V1(이전 판의 등속과 같음)에서 계속 빨라짐 → 포스터가 내려오는 drop..stop에서만 감속.
+ *  빨라진 만큼 더 멀리 가므로 끝 높이(climb)를 길이에 맞춰 푼다 */
+function flyGeom(kit: OpeningKit, climb: number) {
   const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
   const yaw = Math.atan2(w.pos.x, w.pos.z) + TAIL.arc;
   const d = kit.portrait ? 4.3 : 3.9;
   const head = new THREE.Vector3(0, TAIL.headY, 0);
   const ctrl = new THREE.Vector3(Math.sin(yaw) * d, TAIL.headY - 0.35, Math.cos(yaw) * d);
-  const end = new THREE.Vector3(Math.sin(yaw) * d * 0.9, TAIL.headY + TAIL.climb, Math.cos(yaw) * d * 0.9);
-  return { w, head, ctrl, end };
+  const end = new THREE.Vector3(Math.sin(yaw) * d * 0.9, TAIL.headY + climb, Math.cos(yaw) * d * 0.9);
+  const dir = w.look.clone().sub(w.pos).normalize();
+  return { w, head, ctrl, end, dir };
+}
+const FLY_N = 96;
+function arcTable(g: ReturnType<typeof flyGeom>): number[] {
+  const len = [0];
+  let prev = g.w.pos.clone();
+  for (let i = 1; i <= FLY_N; i++) {
+    const p = bez(g.w.pos, g.ctrl, g.end, i / FLY_N);
+    len.push(len[i - 1] + p.distanceTo(prev));
+    prev = p;
+  }
+  return len;
 }
 const flyRec: { kit: OpeningKit | null; key: string; g: ReturnType<typeof flyGeom> | null; len: number[] } = { kit: null, key: '', g: null, len: [] };
 function fly(kit: OpeningKit) {
   const key = `${kit.portrait}|${kit.ctx.camera.aspect.toFixed(4)}`;
   if (flyRec.kit === kit && flyRec.key === key && flyRec.g) return flyRec;
-  const g = flyGeom(kit);
-  // 호 길이 표(베지어 매개 → 누적 길이 비율)
-  const n = 96;
-  const len = [0];
-  let prev = g.w.pos.clone();
-  for (let i = 1; i <= n; i++) {
-    const p = bez(g.w.pos, g.ctrl, g.end, i / n);
-    len.push(len[i - 1] + p.distanceTo(prev));
-    prev = p;
+  // V1 = 이전 판(climb 3.4, 등속 구간 길이 FLY_UNITS0)의 등속. 이번 판 거리 = V1 × 속도 단위 합
+  const v1 = arcTable(flyGeom(kit, TAIL.climb0)).at(-1)! / FLY_UNITS0;
+  const want = v1 * flyUnits();
+  let lo: number = TAIL.climb0;
+  let hi = TAIL.climb0 + 30;
+  for (let k = 0; k < 30; k++) {
+    const mid = (lo + hi) / 2;
+    if (arcTable(flyGeom(kit, mid)).at(-1)! < want) lo = mid;
+    else hi = mid;
   }
-  for (let i = 0; i <= n; i++) len[i] /= len[n];
+  const g = flyGeom(kit, (lo + hi) / 2);
+  const len = arcTable(g);
+  const L = len[FLY_N];
+  for (let i = 0; i <= FLY_N; i++) len[i] /= L;
   Object.assign(flyRec, { kit, key, g, len });
   return flyRec;
 }
@@ -260,8 +273,16 @@ function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): T
   const q = 1 - s;
   return a.clone().multiplyScalar(q * q).addScaledVector(b, 2 * q * s).addScaledVector(c, s * s);
 }
-/** 시간 c → 지나간 길이 비율(0~1). 속도: 출발 램프(0 → 1, accel초) → 올라가며 계속 빨라짐(1 → TAIL.gain) → 포스터가 내려오는 drop..stop에서 0까지 감속.
- *  2026-12-14 사용자 요청: 올라갈 때 가속 */
+/** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속) */
+const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
+function flyUnits(): number {
+  const T = TAIL.stop - TAIL.start;
+  const A = TAIL.accel;
+  const D = TAIL.stop - TAIL.drop;
+  const B = T - D;
+  return A / 2 + (B - A) + ((TAIL.gain - 1) * (B - A)) / 2 + (TAIL.gain * D) / 2;
+}
+/** 시간 c → 지나간 길이 비율(0~1). 속도: 출발 램프(0 → 1, accel초) → 1에서 TAIL.gain까지 계속 빨라짐 → drop..stop에서 0까지 감속 */
 function flyDist(c: number): number {
   const T = TAIL.stop - TAIL.start;
   const A = TAIL.accel;
@@ -270,7 +291,6 @@ function flyDist(c: number): number {
   const G = TAIL.gain;
   const t = Math.min(Math.max(c - TAIL.start, 0), T);
   const xB = A / 2 + (B - A) + ((G - 1) * (B - A)) / 2;
-  const total = xB + (G * D) / 2;
   let x: number;
   if (t < A) x = (t * t) / (2 * A);
   else if (t < B) {
@@ -280,10 +300,8 @@ function flyDist(c: number): number {
     const r = T - t;
     x = xB + (G * (D * D - r * r)) / (2 * D);
   }
-  return x / total;
+  return x / flyUnits();
 }
-/** 방향 벡터의 위아래 각(라디안) */
-const pitchOf = (v: THREE.Vector3) => Math.atan2(v.y, Math.hypot(v.x, v.z));
 function flyPose(kit: OpeningKit, c: number): Pose {
   const r = fly(kit);
   const g = r.g!;
@@ -294,20 +312,8 @@ function flyPose(kit: OpeningKit, c: number): Pose {
   while (i < len.length - 1 && len[i] < f) i++;
   const s = (i - 1 + (f - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1])) / (len.length - 1);
   const pos = bez(g.w.pos, g.ctrl, g.end, s);
-  // 시선: 앞 절반은 와이드 시선점 → 꿀붕이 머리. 머리 앞을 지난 뒤(s ≥ 0.5)는 위아래 각이 줄곧 위로만 들린다
-  // (머리를 계속 내려다보면 카메라가 다시 내려가는 것처럼 보였다). 끝 각은 벽 포스터가 화면 아래로 빠지는 높이
-  let look: THREE.Vector3;
-  if (s < 0.5) look = g.w.look.clone().lerp(g.head, sm(0, 0.5, s));
-  else {
-    const toAxis = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
-    const pc = pitchOf(g.head.clone().sub(bez(g.w.pos, g.ctrl, g.end, 0.5)));
-    const pEnd = THREE.MathUtils.degToRad(kit.portrait ? TAIL.pitchEndM : TAIL.pitchEndD);
-    const u = clamp01((s - 0.5) / 0.5);
-    const pitch = pc + (pEnd - pc) * u * u * (2 - u);
-    look = pos.clone().add(toAxis.multiplyScalar(Math.cos(pitch) * 10)).add(new THREE.Vector3(0, Math.sin(pitch) * 10, 0));
-  }
-  // 움직이는 동안은 심도를 쓰지 않는다(초점이 안 맞아 보였다)
-  return { pos, look, fov: g.w.fov, focus: 10, aperture: 0 };
+  // 방향은 와이드 그대로(꿀붕이를 바라보지 않는다). 움직이는 동안 심도는 쓰지 않는다
+  return { pos, look: pos.clone().addScaledVector(g.dir, 10), fov: g.w.fov, focus: 10, aperture: 0 };
 }
 const flyPathRec: { kit: OpeningKit | null; c: number; path: FnPath | null } = { kit: null, c: 0, path: null };
 function flyPath(kit: OpeningKit, c: number): FnPath {
