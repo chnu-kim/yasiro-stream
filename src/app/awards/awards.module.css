@@ -483,7 +483,7 @@
   background: rgba(233, 226, 210, 0.18);
 }
 
-/* 고른 순간(CHOSEN_MS): 고른 카드만 금 1px 테두리, 진 쪽은 그림만 흐리게(이름은 읽히게 0.5). 물체는 움직이지 않는다 */
+/* 고른 순간: 고른 카드만 금 1px 테두리, 진 쪽은 꺼진다(시안 나, 아래 확정 절). 이 사이 입력은 받지 않는다 */
 .versus[data-chosen] {
   pointer-events: none;
 }
@@ -2545,7 +2545,7 @@
 /* 움직임은 동작 줄이기가 아닐 때만(동작 줄이기: 진 쪽은 바로 꺼지고 고른 카드는 제자리에서 잠깐 보이다 넘어간다) */
 @media (prefers-reduced-motion: no-preference) {
   .card[data-state='passed'] {
-    transition: opacity 0.2s ease;
+    transition: opacity var(--loser-ms, 200ms) ease;
   }
 
   /* 고른 카드: 진 쪽이 다 꺼진 뒤(--loser-ms 지연) 가로 가운데로 옮겨 선다(translateX만, 크기 그대로).
@@ -2645,7 +2645,7 @@
   letter-spacing: -0.01em;
   color: var(--gala-text);
   pointer-events: none;
-  animation: roundBeatInOut 0.6s linear both;
+  animation: roundBeatInOut var(--beat-ms, 600ms) linear both;
 }
 
 /* 라벨은 0.15에서 시작해 150ms에 떠올라(첫 프레임이 빈 검정이 아니게) 450ms까지 서고 600ms에 다 꺼진다. 카드는 560ms에 0에서 뜨기 시작한다(그때 라벨은 약 0.27) */

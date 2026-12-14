@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ARM_MS, armed, CHOSEN_EXIT_MS, CHOSEN_GAP_MS, CHOSEN_LABEL_OVERLAP_MS, CHOSEN_MS, CHOSEN_REDUCED_MS, chosenPlan, HOLD_MS, isHoldKey, LOSER_FADE_MS, ROUND_BEAT_MS, ROUND_CARD_AT_MS, ROUND_OVERLAP_MS, startsRound } from "./hold.ts";
+import { ARM_MS, armed, CHOSEN_EXIT_MS, CHOSEN_GAP_MS, CHOSEN_LABEL_OVERLAP_MS, CHOSEN_REDUCED_MS, chosenPlan, HOLD_MS, isHoldKey, LOSER_FADE_MS, ROUND_BEAT_MS, ROUND_CARD_AT_MS, ROUND_OVERLAP_MS, startsRound } from "./hold.ts";
 
 describe("hold", () => {
   it("시간 상수: 꾹 누르기 0.5초, 고른 뒤 1.01초(진 쪽 0.2 + 이동 0.3 + 머묾 0.3 + 꺼짐 0.17 + 비움 0.04), 새 판 뒤 0.4초 잠금", () => {
     expect(HOLD_MS).toBe(500);
-    expect(CHOSEN_MS).toBe(1010);
     expect(ROUND_BEAT_MS).toBe(600);
     expect(ROUND_CARD_AT_MS).toBe(ROUND_BEAT_MS - ROUND_OVERLAP_MS);
     expect(ARM_MS).toBe(400);
@@ -21,7 +20,6 @@ describe("hold", () => {
   });
   it("chosenPlan: 이동 0.3 + 머묾 0.3 + 꺼짐 0.17 + 비움 0.04", () => {
     expect(chosenPlan(false)).toEqual({ ms: 1010, moveMs: 300, exitAtMs: 800 });
-    expect(chosenPlan(false).ms).toBe(CHOSEN_MS);
   });
   it("chosenPlan: 같은 라운드는 꺼짐이 끝나고 비움만큼 지나야 다음 판(겹침 0)", () => {
     const p = chosenPlan(false);

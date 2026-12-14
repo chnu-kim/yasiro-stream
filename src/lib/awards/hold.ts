@@ -20,8 +20,6 @@ export const CHOSEN_LABEL_OVERLAP_MS = 60;
 export const CHOSEN_REDUCED_MS = 300;
 /** 결승에서 고른 카드가 혼자 서 있는 시간(옮기기 + 머묾 + 꺼짐 + 비움을 이전 비율로 늘인 값, 결과로 넘어가기 전) */
 export const CHOSEN_ALONE_FINAL_MS = 1360;
-/** 고른 순간부터 다음 판(같은 라운드)으로 넘어가기까지: 진 쪽이 꺼지는 시간 + 옮기기 + 머묾 + 꺼짐 + 비움 */
-export const CHOSEN_MS = LOSER_FADE_MS + CHOSEN_MOVE_MS + CHOSEN_DWELL_MS + CHOSEN_EXIT_MS + CHOSEN_GAP_MS;
 /** 라운드가 바뀌는 첫 판에서 카드보다 먼저 라운드 라벨만 보이는 시간. 라벨은 이 시간 끝에 다 꺼진다 */
 export const ROUND_BEAT_MS = 600;
 /** 라벨이 꺼지는 끝과 카드가 떠오르는 시작이 겹치는 시간. 카드·머리말은 ROUND_BEAT_MS - 이 값에 뜨기 시작한다(빈 프레임 0) */

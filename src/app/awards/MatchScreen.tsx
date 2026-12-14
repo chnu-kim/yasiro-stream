@@ -81,11 +81,10 @@ export default function MatchScreen({
     setPlaying(null);
     if (id !== null) playRefs.current[id]?.focus();
   };
-  // 고른 순간: 고른 카드에 빛이 남고 다른 카드는 어두워진 채 CHOSEN_MS 머문 뒤 다음 판으로 넘어간다.
-  // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 머무는 동안 다른 입력은 받지 않는다
-  // 고른 카드는 진 쪽이 꺼진 뒤 가로 가운데로 옮겨 서고, 다음 판으로 넘어가기 직전 꺼진다(CSS .card[data-state='chosen']).
-  // ms·moveMs·exitAtMs는 그 CSS의 시계(--move-ms·--exit-delay), more는 다음 판 여부(결승은 꺼지지 않고 결과로 이어진다), roundChange는 다음 판이 새 라운드인지(머리말도 같이 꺼진다)
-  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string; ms: number; moveMs: number; exitAtMs: number; more: boolean; roundChange: boolean } | null>(null);
+  // 고른 순간: 진 쪽이 꺼진 뒤 고른 카드가 가로 가운데로 옮겨 서고, 다음 판으로 넘어가기 직전 꺼진다(CSS .card[data-state='chosen']).
+  // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 그 사이 다른 입력은 받지 않는다
+  // moveMs·exitAtMs는 그 CSS의 시계(--move-ms·--exit-delay), more는 다음 판 여부(결승은 꺼지지 않고 결과로 이어진다), roundChange는 다음 판이 새 라운드인지(머리말도 같이 꺼진다)
+  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string; moveMs: number; exitAtMs: number; more: boolean; roundChange: boolean } | null>(null);
   const chosenHere = chosenAt !== null && chosenAt.pickIndex === match.pickIndex ? chosenAt : null;
   const chosen = chosenHere === null ? null : chosenHere.id;
   const chosenTimer = useRef<number | null>(null);
@@ -107,9 +106,10 @@ export default function MatchScreen({
     return () => window.clearTimeout(t);
   }, [beatOn]);
   const pick = (id: string) => {
-    if (chosen !== null || beatOn || chosenTimer.current !== null) return;
+    // 처음으로 확인창이 열려 있는 동안은 고르지 않는다(뒤에서 진행 중이던 누르기가 끝나도)
+    if (chosen !== null || beatOn || chosenTimer.current !== null || confirmRef.current?.open) return;
     setPlaying(null);
-    setBeat(null);
+    // beat는 여기서 끄지 않는다: data-late가 빠지면 이미 뜬 카드의 등장 애니메이션 이름이 바뀌어 다시 재생된다. 판이 넘어가는 틱에 바꾼다
     const pickIndex = match.pickIndex;
     const next = advance(run, id, pickIndex);
     const nextMatch = currentMatch(next);
@@ -118,10 +118,10 @@ export default function MatchScreen({
     const beatNext = !reduced && nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel, over: false } : null;
     const plan = chosenPlan(nextMatch === null, reduced, beatNext !== null);
     const { ms } = plan;
-    setChosenAt({ pickIndex, id, ms, moveMs: plan.moveMs, exitAtMs: plan.exitAtMs, more: nextMatch !== null, roundChange: beatNext !== null });
+    setChosenAt({ pickIndex, id, moveMs: plan.moveMs, exitAtMs: plan.exitAtMs, more: nextMatch !== null, roundChange: beatNext !== null });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
-      if (beatNext !== null) setBeat(beatNext);
+      setBeat(beatNext);
       onPick(id, pickIndex);
       // 다음 판으로 넘어갔으니 이 선택은 끝났다(되돌려 같은 판으로 돌아와도 선택이 되살아나 잠기지 않게)
       setChosenAt(null);
