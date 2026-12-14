@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Undo2 } from 'lucide-react';
 import { DIVISION_LABEL } from '@/lib/awards/entries';
 import {
@@ -11,7 +11,7 @@ import {
   progressLabel,
   RESTART_CONFIRM,
 } from '@/lib/awards/labels';
-import { chosenMs, ROUND_BEAT_CARDS_AT_MS, startsRound } from '@/lib/awards/hold';
+import { chosenPlan, CHOSEN_EXIT_MS, LOSER_FADE_MS, parseDwell, ROUND_BEAT_MS, startsRound } from '@/lib/awards/hold';
 import { cardMedia, preloadUrl } from '@/lib/awards/media';
 import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, pick as advance, progress } from '@/lib/awards/tournament';
@@ -84,8 +84,8 @@ export default function MatchScreen({
   // 고른 순간: 고른 카드에 빛이 남고 다른 카드는 어두워진 채 CHOSEN_MS 머문 뒤 다음 판으로 넘어간다.
   // 판(pickIndex)이 바뀌면 chosen은 자연히 풀린다. 머무는 동안 다른 입력은 받지 않는다
   // 고른 카드는 진 쪽이 꺼진 뒤 가로 가운데로 옮겨 서고, 다음 판으로 넘어가기 직전 꺼진다(CSS .card[data-state='chosen']).
-  // ms·more는 그 CSS의 시계(--chosen-ms)와 결승 여부(결승은 꺼지지 않고 결과로 이어진다)
-  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string; ms: number; more: boolean } | null>(null);
+  // ms·moveMs·exitAtMs는 그 CSS의 시계(--move-ms·--exit-delay), more는 다음 판 여부(결승은 꺼지지 않고 결과로 이어진다), roundChange는 다음 판이 새 라운드인지(머리말도 같이 꺼진다)
+  const [chosenAt, setChosenAt] = useState<{ pickIndex: number; id: string; ms: number; moveMs: number; exitAtMs: number; more: boolean; roundChange: boolean } | null>(null);
   const chosenHere = chosenAt !== null && chosenAt.pickIndex === match.pickIndex ? chosenAt : null;
   const chosen = chosenHere === null ? null : chosenHere.id;
   const chosenTimer = useRef<number | null>(null);
@@ -96,28 +96,34 @@ export default function MatchScreen({
     [],
   );
   // 라운드 박자(시안 나): 라운드가 바뀌는 첫 판은 카드보다 먼저 기존 라운드 라벨만 ROUND_BEAT_MS 동안 보인다.
-  // 고르는 순간 다음 판을 미리 계산해 정하고(순수), 판이 넘어가는 같은 틱에 켠다
-  // over: 라벨이 꺼지기 시작했다(ROUND_BEAT_CARDS_AT_MS). 머리말·카드가 같은 등장으로 라벨과 겹쳐 뜬다(.matchHeaderIn). 라벨은 제 애니메이션이 끝나면 스스로 투명해진다
+  // 고르는 순간 다음 판을 미리 계산해 정하고(순수), 판이 넘어가는 같은 틱에 켠다. 카드·머리말은 같은 틱부터 CSS 지연(--beat-ms)으로 숨어 있다가 라벨이 다 꺼진 뒤 뜬다
+  // (타이머가 아니라 CSS 시계라 라벨과 카드가 한 프레임에 겹치지 않는다). over는 입력 잠금을 푸는 시각이다
   const [beat, setBeat] = useState<{ pickIndex: number; label: string; over: boolean } | null>(null);
   const beatHere = beat !== null && beat.pickIndex === match.pickIndex;
   const beatOn = beatHere && !beat.over;
-  const headerIn = beatHere && beat.over;
   useEffect(() => {
     if (!beatOn) return;
-    const t = window.setTimeout(() => setBeat((b) => (b === null ? b : { ...b, over: true })), ROUND_BEAT_CARDS_AT_MS);
+    const t = window.setTimeout(() => setBeat((b) => (b === null ? b : { ...b, over: true })), ROUND_BEAT_MS);
     return () => window.clearTimeout(t);
   }, [beatOn]);
   const pick = (id: string) => {
     if (chosen !== null || beatOn || chosenTimer.current !== null) return;
     setPlaying(null);
+    setBeat(null);
     const pickIndex = match.pickIndex;
     const next = advance(run, id, pickIndex);
     const nextMatch = currentMatch(next);
     const nextLabel = nextMatch === null ? null : progress(next).label;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const beatNext = !reduced && nextMatch !== null && nextLabel !== null && startsRound(p.label, nextLabel) ? { pickIndex: nextMatch.pickIndex, label: nextLabel, over: false } : null;
-    const ms = chosenMs(nextMatch === null, reduced);
-    setChosenAt({ pickIndex, id, ms, more: nextMatch !== null });
+    // 가운데 머무는 시간 시안 비교용(localStorage 'yasiro-awards-proto-dwell' = now|long|fast). 시안 비교용, 머지 전 제거
+    let dwell: string | null = null;
+    try {
+      dwell = window.localStorage.getItem('yasiro-awards-proto-dwell');
+    } catch {}
+    const plan = chosenPlan(nextMatch === null, reduced, parseDwell(dwell));
+    const { ms } = plan;
+    setChosenAt({ pickIndex, id, ms, moveMs: plan.moveMs, exitAtMs: plan.exitAtMs, more: nextMatch !== null, roundChange: beatNext !== null });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
       if (beatNext !== null) setBeat(beatNext);
@@ -187,8 +193,7 @@ export default function MatchScreen({
     }, 1200);
     return () => window.clearTimeout(t);
   }, [entering]);
-  // 카드 key: 라운드 박자가 끝나는 순간에도 바뀌어 카드가 그때 떠오르고 입력 잠금 시계도 다시 시작한다
-  const cardKey = match.pickIndex + (beatOn ? 0.5 : 0);
+  const cardKey = match.pickIndex;
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     // 선택 타이머가 이미 등록됐으면(버튼 잠금이 화면에 반영되기 전 틈) 되돌리지 않는다
@@ -221,6 +226,20 @@ export default function MatchScreen({
       data-arriving={arriving || undefined}
       data-intro={intro || undefined}
       data-beat={beatOn || undefined}
+      data-late={beatHere || undefined}
+      data-round-out={chosenHere?.roundChange || undefined}
+      style={
+        chosenHere === null
+          ? beatHere
+            ? ({ ['--beat-ms' as string]: `${ROUND_BEAT_MS}ms` } as CSSProperties)
+            : undefined
+          : ({
+              ['--move-ms' as string]: `${chosenHere.moveMs}ms`,
+              ['--exit-delay' as string]: `${chosenHere.exitAtMs}ms`,
+              ['--exit-ms' as string]: `${CHOSEN_EXIT_MS}ms`,
+              ['--loser-ms' as string]: `${LOSER_FADE_MS}ms`,
+            } as CSSProperties)
+      }
     >
       <h1 className={styles.srOnly}>{PAGE_TITLE}</h1>
       {!viaOpening && <div className={styles.fromBlack} aria-hidden="true" />}
@@ -234,7 +253,7 @@ export default function MatchScreen({
           <p className={styles.categoryTitle}>{cardTitle}</p>
         </div>
       )}
-      <header className={headerIn ? `${styles.matchHeader} ${styles.matchHeaderIn}` : styles.matchHeader}>
+      <header className={styles.matchHeader}>
         <p className={styles.matchTitle}>{cardTitle}</p>
         <p className={styles.matchKicker}>Nominees · {DIVISION_AWARD[run.division]}</p>
         <h2 ref={headingRef} tabIndex={-1} className={styles.round}>
@@ -254,12 +273,12 @@ export default function MatchScreen({
         className={viaOpening ? styles.versus : `${styles.versus} ${styles.versusIn}`}
         data-chosen={chosen !== null || undefined}
         data-more={chosenHere?.more || undefined}
-        style={chosenHere === null ? undefined : { ['--chosen-ms' as string]: `${chosenHere.ms}ms` }}
         data-playing={activeEntry !== null || undefined}
       >
         <AwardCard
           entry={a}
           matchKey={cardKey}
+          armDelayMs={beatHere ? ROUND_BEAT_MS : 0}
           state={cardState(a.id)}
           playing={active === a.id}
           playRef={(el) => {
@@ -271,6 +290,7 @@ export default function MatchScreen({
         <AwardCard
           entry={b}
           matchKey={cardKey}
+          armDelayMs={beatHere ? ROUND_BEAT_MS : 0}
           state={cardState(b.id)}
           playing={active === b.id}
           playRef={(el) => {
@@ -300,7 +320,7 @@ export default function MatchScreen({
       </div>
 
       <div className={styles.tools}>
-        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} data-locked={(chosen !== null && run.picks.length > 0) || undefined} onClick={undo}>
+        <button type="button" className={styles.toolBtn} disabled={run.picks.length === 0 || chosen !== null} data-locked={chosen !== null || undefined} onClick={undo}>
           <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
           되돌리기
         </button>
