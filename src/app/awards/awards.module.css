@@ -2502,7 +2502,8 @@
   animation: openingArrive 0.5s ease-out 0.05s both;
 }
 
-.match[data-intro]:not([data-entering]) .cardName {
+.match[data-intro]:not([data-entering]) .cardName,
+.match[data-intro]:not([data-entering]) .play {
   animation: openingArrive 0.5s ease-out 0.2s both;
 }
 
