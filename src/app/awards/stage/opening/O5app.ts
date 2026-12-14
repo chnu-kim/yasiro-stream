@@ -65,13 +65,15 @@ const TAIL = {
   start: -2.6,
   headY: 6.9,
   arc: deg(6),
-  /** 이전 판의 끝 높이(머리 위 m). 첫 속도를 이 판의 등속에 맞추는 기준 */
+  /** 베지어 끝 높이(머리 위 m). 그 뒤는 직선으로 계속 올라간다. 첫 속도 V1의 기준 길이이기도 하다 */
   climb0: 3.4,
-  /** 출발 램프(초, 이전 판과 같음), 올라가며 빨라지는 배수(감속 직전 속도 / 첫 속도) */
+  /** 출발 램프(초), 첫 속도 배수(이전 판 등속 대비, 2026-12-14 사용자 요청 1.5배), 초당 빨라지는 비율(V1 대비) */
   accel: 1.4,
-  gain: 1.6,
-  /** 이전 판 등속 대비 속도 배수(2026-12-14 사용자 요청: 올라가는 구간 1.5배) */
   speed: 1.5,
+  rate: 1 / 6,
+  /** 꿀붕이가 화면 아래로 빠진 뒤 포스터가 내려오기까지(초), 감속 시간 */
+  exitPad: 0.1,
+  decel: 0.7,
   /** 벽 포스터·객석은 포스터가 내려오기 전에 다 꺼진다 */
   houseOff: 1.7,
   houseLen: 0.6,
@@ -79,8 +81,6 @@ const TAIL = {
   darkLen: 0.6,
   drop: 2.4,
   dropLen: 0.6,
-  /** 카메라가 멈추는 때 */
-  stop: 3.1,
   peak: 0.4,
   clearWide: 1.45,
   clearTall: 1.18,
@@ -126,6 +126,8 @@ export function veil(t: number): number {
 const NO_RUN: OpeningRun = { pair: null, cards: null };
 
 type CamSampler = { sample(t: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number } };
+/** 꿀붕이 머리 끝(뿔 포함) 높이(m) + 빛 번짐 여유. 이 점이 화면 아래로 빠지면 꿀붕이가 안 보인다 */
+const KKUL_TOP = 7.95;
 /** 꿀붕이 머리 반지름(m, 초점을 머리 가운데가 아니라 앞면(얼굴)에 맞출 때) */
 const KKUL_HEAD_R = 0.8;
 /** 꿀붕이 느린 다가감: base 카메라를 시선점 쪽으로 거리의 k만큼 */
@@ -225,22 +227,58 @@ function dropEase(u: number, a: number): number {
 
 type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number };
 
-/** 끝 비행(2026-12-14 사용자 요청: 멈추지 말고 쭉 위로, 올라갈 때 가속, 카메라 각도는 꿀붕이를 바라보지 않는다).
- *  와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 높은 곳. 카메라 방향은 와이드 그대로 고정하고 자리만 옮긴다.
- *  속도: 출발 램프 → 첫 속도 V1(이전 판의 등속과 같음)에서 계속 빨라짐 → 포스터가 내려오는 drop..stop에서만 감속.
- *  빨라진 만큼 더 멀리 가므로 끝 높이(climb)를 길이에 맞춰 푼다 */
-function flyGeom(kit: OpeningKit, climb: number) {
+/** 끝 비행(2026-12-14 사용자 요청: 멈추지 말고 쭉 위로, 올라갈 때 가속, 카메라 각도는 꿀붕이를 바라보지 않는다,
+ *  꿀붕이가 안 보이면 바로 두 포스터. 오프닝이 짧아져도 된다).
+ *  자리: 와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 climb0, 그 뒤로는 끝 방향 그대로 직선. 방향은 와이드 그대로 고정.
+ *  속도: 출발 램프(accel초) → 첫 속도 V1(이전 판 등속 × speed)에서 초당 rate×V1씩 빨라짐 → 포스터가 내려오는 drop..stop에서만 감속.
+ *  drop은 기기마다 꿀붕이 머리 끝이 화면 아래로 빠지는 때 + exitPad(flyTimes). 끝 장면의 다른 사건(객석·빛 끄기, 이음)은 drop을 따라 옮긴다 */
+function flyGeom(kit: OpeningKit) {
   const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
   const yaw = Math.atan2(w.pos.x, w.pos.z) + TAIL.arc;
   const d = kit.portrait ? 4.3 : 3.9;
-  const head = new THREE.Vector3(0, TAIL.headY, 0);
   const ctrl = new THREE.Vector3(Math.sin(yaw) * d, TAIL.headY - 0.35, Math.cos(yaw) * d);
-  const end = new THREE.Vector3(Math.sin(yaw) * d * 0.9, TAIL.headY + climb, Math.cos(yaw) * d * 0.9);
+  const end = new THREE.Vector3(Math.sin(yaw) * d * 0.9, TAIL.headY + TAIL.climb0, Math.cos(yaw) * d * 0.9);
   const dir = w.look.clone().sub(w.pos).normalize();
-  return { w, head, ctrl, end, dir };
+  return { w, ctrl, end, dir, tan: end.clone().sub(ctrl).normalize() };
 }
 const FLY_N = 96;
-function arcTable(g: ReturnType<typeof flyGeom>): number[] {
+function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): THREE.Vector3 {
+  const q = 1 - s;
+  return a.clone().multiplyScalar(q * q).addScaledVector(b, 2 * q * s).addScaledVector(c, s * s);
+}
+/** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속). V1 = 베지어 길이 / 이 값 */
+const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
+type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; drop: number; stop: number };
+/** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도 */
+function flyFree(t: number): { x: number; v: number } {
+  const A = TAIL.accel;
+  if (t < A) return { x: (t * t) / (2 * A), v: t / A };
+  const u = t - A;
+  return { x: A / 2 + u + (TAIL.rate * u * u) / 2, v: 1 + TAIL.rate * u };
+}
+function flyUnitsAt(f: Fly, c: number): number {
+  const t = Math.max(0, c - TAIL.start);
+  const tD = f.drop - TAIL.start;
+  if (t <= tD) return flyFree(t).x;
+  const { x, v } = flyFree(tD);
+  const D = f.stop - f.drop;
+  const r = Math.max(0, f.stop - TAIL.start - t);
+  return x + (v * (D * D - r * r)) / (2 * D);
+}
+function flyPosAt(f: Fly, m: number): THREE.Vector3 {
+  const { g, len, L } = f;
+  if (m >= L) return g.end.clone().addScaledVector(g.tan, m - L);
+  const q = Math.max(0, m) / L;
+  let i = 1;
+  while (i < len.length - 1 && len[i] < q) i++;
+  const s = (i - 1 + (q - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1])) / (len.length - 1);
+  return bez(g.w.pos, g.ctrl, g.end, s);
+}
+const flyRec: { kit: OpeningKit | null; key: string; f: Fly | null } = { kit: null, key: '', f: null };
+function fly(kit: OpeningKit): Fly {
+  const key = `${kit.portrait}|${kit.ctx.camera.aspect.toFixed(4)}`;
+  if (flyRec.kit === kit && flyRec.key === key && flyRec.f) return flyRec.f;
+  const g = flyGeom(kit);
   const len = [0];
   let prev = g.w.pos.clone();
   for (let i = 1; i <= FLY_N; i++) {
@@ -248,74 +286,35 @@ function arcTable(g: ReturnType<typeof flyGeom>): number[] {
     len.push(len[i - 1] + p.distanceTo(prev));
     prev = p;
   }
-  return len;
-}
-const flyRec: { kit: OpeningKit | null; key: string; g: ReturnType<typeof flyGeom> | null; len: number[] } = { kit: null, key: '', g: null, len: [] };
-function fly(kit: OpeningKit) {
-  const key = `${kit.portrait}|${kit.ctx.camera.aspect.toFixed(4)}`;
-  if (flyRec.kit === kit && flyRec.key === key && flyRec.g) return flyRec;
-  // V1 = 이전 판(climb 3.4, 등속 구간 길이 FLY_UNITS0)의 등속. 이번 판 거리 = V1 × 속도 단위 합
-  const v1 = arcTable(flyGeom(kit, TAIL.climb0)).at(-1)! / FLY_UNITS0;
-  const want = v1 * TAIL.speed * flyUnits();
-  let lo: number = TAIL.climb0;
-  let hi = TAIL.climb0 + 30;
-  for (let k = 0; k < 30; k++) {
-    const mid = (lo + hi) / 2;
-    if (arcTable(flyGeom(kit, mid)).at(-1)! < want) lo = mid;
-    else hi = mid;
-  }
-  const g = flyGeom(kit, (lo + hi) / 2);
-  const len = arcTable(g);
   const L = len[FLY_N];
   for (let i = 0; i <= FLY_N; i++) len[i] /= L;
-  Object.assign(flyRec, { kit, key, g, len });
-  return flyRec;
-}
-function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): THREE.Vector3 {
-  const q = 1 - s;
-  return a.clone().multiplyScalar(q * q).addScaledVector(b, 2 * q * s).addScaledVector(c, s * s);
-}
-/** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속) */
-const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
-function flyUnits(): number {
-  const T = TAIL.stop - TAIL.start;
-  const A = TAIL.accel;
-  const D = TAIL.stop - TAIL.drop;
-  const B = T - D;
-  return A / 2 + (B - A) + ((TAIL.gain - 1) * (B - A)) / 2 + (TAIL.gain * D) / 2;
-}
-/** 시간 c → 지나간 길이 비율(0~1). 속도: 출발 램프(0 → 1, accel초) → 1에서 TAIL.gain까지 계속 빨라짐 → drop..stop에서 0까지 감속 */
-function flyDist(c: number): number {
-  const T = TAIL.stop - TAIL.start;
-  const A = TAIL.accel;
-  const D = TAIL.stop - TAIL.drop;
-  const B = T - D;
-  const G = TAIL.gain;
-  const t = Math.min(Math.max(c - TAIL.start, 0), T);
-  const xB = A / 2 + (B - A) + ((G - 1) * (B - A)) / 2;
-  let x: number;
-  if (t < A) x = (t * t) / (2 * A);
-  else if (t < B) {
-    const u = t - A;
-    x = A / 2 + u + ((G - 1) * u * u) / (2 * (B - A));
-  } else {
-    const r = T - t;
-    x = xB + (G * (D * D - r * r)) / (2 * D);
+  const f: Fly = { g, len, L, v1: (TAIL.speed * L) / FLY_UNITS0, drop: TAIL.drop, stop: TAIL.drop + TAIL.decel };
+  // 꿀붕이 머리 끝이 화면 아래 가장자리 밖으로 나가는 때(감속 없는 움직임으로 1/60초씩)
+  const cam = new THREE.PerspectiveCamera(g.w.fov, kit.ctx.camera.aspect, 0.1, 200);
+  const top = new THREE.Vector3();
+  for (let c = TAIL.start + TAIL.accel; c < TAIL.drop; c += 1 / 60) {
+    const pos = flyPosAt(f, f.v1 * flyFree(c - TAIL.start).x);
+    cam.position.copy(pos);
+    cam.lookAt(pos.clone().add(g.dir));
+    cam.updateMatrixWorld();
+    if (top.set(0, KKUL_TOP, 0).project(cam).y < -1) {
+      f.drop = Math.min(TAIL.drop, c + TAIL.exitPad);
+      break;
+    }
   }
-  return x / flyUnits();
+  f.stop = f.drop + TAIL.decel;
+  Object.assign(flyRec, { kit, key, f });
+  return f;
+}
+/** 기기별 끝 장면 시각 이동(초, 0 이하): 기본 TAIL.drop보다 꿀붕이가 일찍 빠지면 그만큼 앞당긴다 */
+function tailShift(kit: OpeningKit): number {
+  return fly(kit).drop - TAIL.drop;
 }
 function flyPose(kit: OpeningKit, c: number): Pose {
-  const r = fly(kit);
-  const g = r.g!;
-  const len = r.len;
-  const f = flyDist(c);
-  // 길이 비율 → 베지어 매개
-  let i = 1;
-  while (i < len.length - 1 && len[i] < f) i++;
-  const s = (i - 1 + (f - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1])) / (len.length - 1);
-  const pos = bez(g.w.pos, g.ctrl, g.end, s);
+  const f = fly(kit);
+  const pos = flyPosAt(f, f.v1 * flyUnitsAt(f, c));
   // 방향은 와이드 그대로(꿀붕이를 바라보지 않는다). 움직이는 동안 심도는 쓰지 않는다
-  return { pos, look: pos.clone().addScaledVector(g.dir, 10), fov: g.w.fov, focus: 10, aperture: 0 };
+  return { pos, look: pos.clone().addScaledVector(f.g.dir, 10), fov: f.g.w.fov, focus: 10, aperture: 0 };
 }
 const flyPathRec: { kit: OpeningKit | null; c: number; path: FnPath | null } = { kit: null, c: 0, path: null };
 function flyPath(kit: OpeningKit, c: number): FnPath {
@@ -332,6 +331,8 @@ export type O5AppOpening = Opening & {
   times: O5AppTimes;
   veil(t: number): number;
   prepare(kit: OpeningKit): Promise<void>;
+  /** 기기(화면 비율)별 시각: 꿀붕이가 빠지는 때에 맞춰 이음이 앞당겨진다 */
+  timesFor(kit: OpeningKit): { handoffAt: number; pickableAt: number; holdAt: number; restAt: number };
 };
 
 export function makeO5App(): O5AppOpening {
@@ -390,11 +391,17 @@ export function makeO5App(): O5AppOpening {
       moveClip('T2b', Math.min(t - WOFF, T2B_LEN), kit, run);
       const c = t - CARDS_AT;
       if (c >= TAIL.start) kit.camera.path = flyPath(kit, c);
-      if (!kit.posters || t < CARDS_AT) return;
-      tail(c, t - HANDOFF, kit, run);
+      const sh = tailShift(kit);
+      if (!kit.posters || c < Math.min(0, TAIL.houseOff + sh)) return;
+      tail(c, c - TAIL.handoff - sh, kit, run);
+    },
+    timesFor(kit) {
+      const sh = tailShift(kit);
+      const handoffAt = HANDOFF + sh;
+      return { handoffAt, pickableAt: handoffAt + PICK_AFTER, holdAt: CARDS_AT + Math.min(-0.1, TAIL.drop + sh - 0.1), restAt: handoffAt + REST_AFTER };
     },
     handoffCamera(kit) {
-      return flyPose(kit, TAIL.stop);
+      return flyPose(kit, fly(kit).stop);
     },
   };
 }
@@ -419,13 +426,16 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   // 판은 내려올 때부터 대결 카드 명암(posters grade)을 지녀 이음에서 명암이 툭 생기지 않는다
   f.grade.fill(0);
   kit.camera.path = flyPath(kit, c);
-  const p = clamp01(flyDist(c) / 0.5);
-  const houseOff = sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, c);
+  const f0 = fly(kit);
+  const p = clamp01((f0.v1 * flyUnitsAt(f0, c)) / (0.5 * f0.L));
+  // 객석·빛 끄기·판 내려오기는 기기별 drop을 따라 옮긴 시각 e로
+  const e = c - tailShift(kit);
+  const houseOff = sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, e);
   const dim = lerp(1, 0.3, sm(0.25, 1, p)) * (1 - houseOff);
   for (let i = 0; i < f.count; i++) f.lit[i] *= dim;
   kit.backdrop.level *= 1 - houseOff;
   // 트로피를 비추는 빛만 끈다. darken()은 노출까지 0으로 내려 내려오는 포스터도 안 보인다
-  const lightK = 1 - sm(TAIL.dark, TAIL.dark + TAIL.darkLen, c);
+  const lightK = 1 - sm(TAIL.dark, TAIL.dark + TAIL.darkLen, e);
   kit.burst.intensity *= lightK;
   kit.macroKeyLevel *= lightK;
   kit.macroEnvLevel *= lightK;
@@ -434,13 +444,13 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   kit.envLevel *= Math.max(lightK, 0.02);
   kit.floorReflect *= lightK;
   // 내려오는 판은 대결 카드(DOM, bloom 없음)와 같은 색으로 그려야 해서 bloom을 끈다
-  if (c >= TAIL.drop) kit.bloomThreshold = 100;
+  if (e >= TAIL.drop) kit.bloomThreshold = 100;
   const lifts = run.lifts?.() ?? [1, 1];
   if (!pair || !cards) return;
   pair.forEach((pi, j) => {
     const sl = f.slots[pi];
     // DOM 카드가 다 덮은 뒤 무대 판을 거둔다
-    const u = clamp01((c - TAIL.drop) / TAIL.dropLen);
+    const u = clamp01((e - TAIL.drop) / TAIL.dropLen);
     if (b >= 0.35 || u <= 0) {
       sl.s = 0;
       return;
