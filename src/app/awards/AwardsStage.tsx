@@ -26,7 +26,7 @@ export interface OpeningApi {
   /** 첫 판 두 편(대진이 오면) */
   setPair(ids: [string, string]): void;
   /** 대결 화면 카드 그림 자리(px, 화면 기준) */
-  setCards(rects: { x: number; y: number; w: number; h: number }[]): void;
+  setCards(rects: { x: number; y: number; w: number; h: number; lift?: () => number }[]): void;
   /** 오프닝 시계(초). 대진이 늦으면 와이드에서 느려진다 */
   time(): number;
   handoffAt: number;
@@ -291,6 +291,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
         { w: rects[0].w, h: rects[0].h },
         { w: rects[1].w, h: rects[1].h },
       ];
+      run.lifts = () => [rects[0].lift?.() ?? 1, rects[1].lift?.() ?? 1];
     },
     time: () => (running ? eff : 0),
     abort() {

@@ -2,8 +2,8 @@
 //   시작하기 → 입장 화면(무대·글자·위촉장)이 검게 덮인다(DOM 검은 막 0.35초) → 검정 → A4가 어둠에서 떠오른다(막이 걷힘 0.7초)
 //   → A4 근접(고정 카메라, 트로피 3°/초, 끝은 '2026 · YASIRO'). 회전이 끝나기 전부터 어두워진다
 //   → 검정(대결 화면을 이때 숨겨 얹는다) → 꿀붕이(반짝임에서 켜짐, 트로피 3°/초, 느린 다가감) → 하드 컷
-//   → T2b 와이드(트로피·92편) → 카메라가 와이드부터 한 번의 긴 이동으로 꿀붕이 머리로 다가가는 동안 객석이 먼저 꺼지고 트로피가 마지막에 꺼진다
-//   → 검정 0.2초 안에 앵글이 들리고 → 위에서 첫 판 두 포스터가 빨라지며 내려와 세게 서고 → 그 자리를 대결 화면 카드가 덮는다.
+//   → T2b 와이드(트로피·92편) → 카메라가 와이드부터 한 번의 긴 이동으로 꿀붕이 머리로 다가가다 꺼지지 않은 채 쭉 위로 올라가고
+//   → 꿀붕이가 화면 아래로 빠져나가면 위에서 첫 판 두 포스터가 빨라지며 내려와 세게 서는 동안 무대가 꺼지고 → 그 자리를 대결 화면 카드가 덮는다(2026-12-14 개정).
 // 들어가기 검은 막: 위촉장(top layer) 위를 덮어야 해서 모달 <dialog>(SetupScreen)다. 불투명도는 무대가 매 프레임 veil(t)로 정한다.
 // 위촉장을 투명도로 페이드하면 GPU 래스터 파이프라인을 만들며 약 0.12초 멈췄다(컷1 계측). 단색 막의 불투명도는 그 멈춤이 없다.
 import * as THREE from 'three';
@@ -57,31 +57,31 @@ const SEAM_Y = -0.09;
 const TURN = 3;
 
 /** 끝(c = CARDS_AT부터 초). 카메라: start부터 end까지 와이드 → 꿀붕이 머리 정면(quintic(u^1.4), 호 arc·lift),
- *  객석 houseOff..+houseLen, 트로피 빛 dark..+darkLen(노출은 그대로라 포스터는 보인다),
- *  앵글 들림 rise..+riseLen(트로피가 다 꺼진 뒤의 검정 안, 위로 upLift·시선 upLook),
+ *  카메라는 머리에 닿기 전(rise)부터 꺼지지 않은 채 계속 위로 올라가(upLift·시선 upLook) 꿀붕이가 화면 아래로 빠져나가고,
+ *  빠져나간 뒤(drop)에 객석 houseOff..+houseLen·트로피 빛 dark..+darkLen이 꺼진다(대결 화면 검정 바탕으로 잇기. 노출은 그대로라 포스터는 보인다).
+ *  2026-12-14 사용자 요청: 꿀붕이 확대 뒤 어두워지지 말고 카메라가 쭉 위로, 꿀붕이가 안 보일 때 두 포스터
  *  포스터 두 장: drop부터 dropLen 동안 화면 위 가장자리 바로 바깥(판 높이 × clear, 녹화로 실측)에서 정지 출발 → peak까지 빨라지고 세게 감속,
- *  lit = 3D 판이 DOM 카드보다 1.26배 밝아 맞춘 밝기. handoff에 대결 카드가 덮는다 */
+ *  판은 대결 카드와 같은 색(posters.ts 그레이드가 ACES를 거꾸로 푼다). handoff에 대결 카드가 덮는다 */
 const TAIL = {
   start: -2.6,
   end: 2.7,
   headY: 6.9,
   arc: deg(6),
   lift: 0.4,
-  houseOff: 1.35,
+  houseOff: 3.0,
   houseLen: 0.6,
-  dark: 1.85,
+  dark: 3.0,
   darkLen: 0.6,
-  rise: 2.45,
-  riseLen: 0.2,
-  upLift: 0.8,
-  upLook: 1.0,
-  drop: 2.6,
+  rise: 2.2,
+  riseLen: 1.3,
+  upLift: 3.2,
+  upLook: 3.6,
+  drop: 3.0,
   dropLen: 0.6,
   peak: 0.4,
   clearWide: 1.45,
   clearTall: 1.18,
-  lit: 0.9 * 0.79,
-  handoff: 2.6 + 0.6 + 0.15,
+  handoff: 3.0 + 0.6 + 0.15,
 } as const;
 /** 대결 화면 글자가 차례로 나타나는 시간(awards.module.css data-arriving)과 맞춘 고르기 시작 */
 const PICK_AFTER = 1.2;
@@ -140,8 +140,9 @@ function zoomed(base: CamSampler, k: number): FnPath {
 /** 꿀붕이 장면 내내 등속으로 다가가는 거리 비율 */
 const KKUL_DRIFT = 0.09;
 
-/** 꿀붕이(6.04–7.76m): 앞 조금 왼쪽에서 고정 카메라. 세로 화면은 frameW(m)가 화면 폭에 들어오게 */
-const KKUL = { az: -8, distD: 6.4, distM: 7.2, y: 6.6, lookY: 6.9, fov: 21, frameW: 2.5 };
+/** 꿀붕이(6.04–7.76m): 앞 조금 왼쪽에서 고정 카메라. 세로 화면은 frameW(m)가 화면 폭에 들어오게.
+ *  2026-12-14 사용자 요청으로 확대를 약 12% 줄임(거리 6.4·7.2 → 7.2·8.1, frameW 2.5 → 2.8) */
+const KKUL = { az: -8, distD: 7.2, distM: 8.1, y: 6.6, lookY: 6.9, fov: 21, frameW: 2.8 };
 
 function kkulFov(portrait: boolean, aspect: number): number {
   const d = portrait ? KKUL.distM : KKUL.distD;
@@ -378,6 +379,9 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   g.lights *= lightK;
   kit.envLevel *= Math.max(lightK, 0.02);
   kit.floorReflect *= lightK;
+  // 내려오는 판은 대결 카드(DOM, bloom 없음)와 같은 색으로 그려야 해서 bloom을 끈다
+  if (c >= TAIL.drop) kit.bloomThreshold = 100;
+  const lifts = run.lifts?.() ?? [1, 1];
   if (!pair || !cards) return;
   pair.forEach((pi, j) => {
     const sl = f.slots[pi];
@@ -392,7 +396,8 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
     sl.s = cards[j].s;
     f.flat[pi] = 1;
     f.pop[pi] = 1;
-    f.lit[pi] = TAIL.lit;
+    // 대결 카드 그레이드 판은 lit을 그림 밝기 상한(--lift)으로 쓴다(posters.ts)
+    f.lit[pi] = lifts[j];
     if (run.boxes) coverTo(f, pi, run.boxes[j], 1);
     // 다시보기 사진(4:3)은 DOM 카드가 1.334배 확대해 16:9 검은 띠를 잘라 낸다(awards.module.css). 판도 같은 만큼 자른다
     if (f.aspects[pi] > 1.2) {

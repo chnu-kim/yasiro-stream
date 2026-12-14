@@ -443,6 +443,7 @@ float cN(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); vec3 u = f * f * f * (f
       // 클리어코트 반사는 envMapIntensity로 충분히 줄지 않았다(띠 아래 흰 빛 막대가 남음)
       for (const [m, base] of marbleCoat) m.clearcoat = base * Math.max(0, kit.daisEnv);
       ctx.renderer.toneMappingExposure = stageExposure * (1 - 0.3 * mk) * kit.exposure;
+      if (kit.posters) kit.posters.uniforms.exposure.value = ctx.renderer.toneMappingExposure;
       // 하늘 안개·바닥 반사
       const bd = Math.max(0, kit.backdrop.level);
       backdropMat.uniforms.level.value = bd;

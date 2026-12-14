@@ -208,6 +208,7 @@ export interface PosterField {
     keyPos: { value: THREE.Vector3 };
     keyMix: { value: number };
     keyRange: { value: number };
+    exposure: { value: number };
   };
   /** from → to 자리를 t(0~1)로 섞는다. stagger: 판마다 늦춤(0~1, 순서 = 배열 순) */
   blend(from: readonly Slot[], to: readonly Slot[], t: number, stagger?: number, ease?: (x: number) => number): void;
@@ -264,6 +265,8 @@ export async function createPosterField(
     keyPos: { value: new THREE.Vector3(0, 6, 2) },
     keyMix: { value: 0 },
     keyRange: { value: 12 },
+    /** 렌더러 톤매핑 노출(매 프레임 index.ts가 맞춘다). 대결 카드 그레이드 판이 ACES를 거꾸로 풀어 DOM 카드와 같은 색이 되게 */
+    exposure: { value: 1 },
   };
   const faceMat = new THREE.MeshBasicMaterial({ map: atlas.tex, color: 0xffffff });
   faceMat.onBeforeCompile = (sh) => {
@@ -273,6 +276,7 @@ export async function createPosterField(
     sh.uniforms.uKeyPos = uniforms.keyPos;
     sh.uniforms.uKeyMix = uniforms.keyMix;
     sh.uniforms.uKeyRange = uniforms.keyRange;
+    sh.uniforms.uExposure = uniforms.exposure;
     sh.vertexShader =
       'attribute vec2 aCell;\nattribute vec2 aCrop;\nattribute float aLit;\nattribute float aFlat;\nattribute float aPop;\nattribute float aGrade;\nuniform vec2 uCellSize;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying float vGrade;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.vertexShader.replace(
@@ -288,10 +292,11 @@ export async function createPosterField(
   vPN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));`,
       );
     sh.fragmentShader =
-      'uniform float uLevel;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying float vGrade;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
+      'uniform float uLevel;\nuniform float uExposure;\nuniform float uSat;\nuniform vec3 uKeyPos;\nuniform float uKeyMix;\nuniform float uKeyRange;\nvarying float vLit;\nvarying float vFlat;\nvarying float vPop;\nvarying float vGrade;\nvarying vec2 vFaceUv;\nvarying vec3 vPW;\nvarying vec3 vPN;\n' +
       sh.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+  vec3 texLin = diffuseColor.rgb;
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
   diffuseColor.rgb = mix(vec3(lum) * vec3(1.0, 0.94, 0.84), diffuseColor.rgb, mix(uSat, 1.0, vPop));
   // 가장자리 살짝 그늘(판에 끼운 그림처럼)
@@ -304,16 +309,29 @@ export async function createPosterField(
   float kFall = 1.0 / (1.0 + pow(kd / uKeyRange, 2.0) * 2.0);
   float kLight = mix(1.0, (0.12 + 1.35 * kLam * kFall) * (0.85 + 0.15 * vFaceUv.y), uKeyMix * (1.0 - vFlat));
   diffuseColor.rgb *= uLevel * vLit * kLight * mix(0.78 + 0.22 * vig, 1.0, vFlat);
-  // 대결 카드 그레이드(DOM .match .artImg filter + .art::after와 같은 순서: 그림 필터 → 위에 덮는 그라데이션)
+  // 대결 카드 그레이드: DOM .match .artImg filter(saturate .85 · contrast 1.06) + .art::after 그라데이션을 sRGB에서 그대로 계산해
+  // 화면에 보일 색(t)을 만들고, 톤매핑(ACES Filmic, three.js Hill 근사)과 노출을 거꾸로 풀어 넣는다. 그냥 곱하면 ACES가 어두운 곳을
+  // 누르고 밝은 곳을 올려 내려오던 판과 대결 카드의 명암이 달랐다(2026-12-14 사용자 지적, 중간값 7 vs 19)
   if (vGrade > 0.0) {
-    vec3 g = diffuseColor.rgb;
-    float gl = dot(g, vec3(0.2126, 0.7152, 0.0722));
-    g = mix(vec3(gl), g, 0.85);
-    g = clamp((g - 0.5) * 1.06 + 0.5, 0.0, 1.0);
-    g = mix(g, vec3(1.0, 0.957, 0.878), 0.08 * clamp(1.0 - (1.0 - vFaceUv.y) / 0.06, 0.0, 1.0));
-    // CSS는 sRGB에서 곱하고 여기는 선형 빛이라 2.2제곱으로 맞춘다
-    g *= pow(1.0 - 0.75 * clamp(1.0 - vFaceUv.y / 0.45, 0.0, 1.0), 2.2);
-    diffuseColor.rgb = mix(diffuseColor.rgb, g, vGrade);
+    // brightness(--lift) → saturate → contrast 순서(CSS filter). vLit = --lift(O5app)
+    vec3 s = pow(max(texLin, vec3(0.0)), vec3(1.0 / 2.2)) * vLit;
+    float sl = dot(s, vec3(0.2126, 0.7152, 0.0722));
+    s = mix(vec3(sl), s, 0.85);
+    s = clamp((s - 0.5) * 1.06 + 0.5, 0.0, 1.0);
+    s = mix(s, vec3(1.0, 0.957, 0.878), 0.08 * clamp(1.0 - (1.0 - vFaceUv.y) / 0.06, 0.0, 1.0));
+    s *= 1.0 - 0.75 * clamp(1.0 - vFaceUv.y / 0.45, 0.0, 1.0);
+    // 아주 밝은 곳은 ACES 역이 값을 크게 키워 bloom이 번진다(커피 토크 네온) → 상한을 둔다
+    vec3 t = clamp(pow(s, vec3(2.2)), 0.0, 0.85);
+    // ACESOutputMat의 역 → 채널별 RRTAndODTFit 역(2차식) → ACESInputMat의 역 → 노출(three: color *= exposure / 0.6)
+    const mat3 OUT_INV = mat3(0.643038, 0.059269, 0.005962, 0.311187, 0.931436, 0.063929, 0.045775, 0.009295, 0.930118);
+    const mat3 IN_INV = mat3(1.764741, -0.147028, -0.036337, -0.675778, 1.160252, -0.162436, -0.088963, -0.013224, 1.198773);
+    vec3 y = OUT_INV * t;
+    vec3 qa = 1.0 - 0.983729 * y;
+    vec3 qb = 0.0245786 - 0.4329510 * y;
+    vec3 qc = -0.000090537 - 0.238081 * y;
+    vec3 v = (-qb + sqrt(max(qb * qb - 4.0 * qa * qc, 0.0))) / (2.0 * qa);
+    vec3 x = max(IN_INV * v, 0.0) * 0.6 / max(uExposure, 1e-4);
+    diffuseColor.rgb = mix(diffuseColor.rgb, x, vGrade);
   }`,
       );
   };

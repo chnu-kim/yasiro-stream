@@ -42,7 +42,7 @@ export default function MatchScreen({
   /** 오프닝 무대 위에 숨은 채 먼저 얹혀 있다(false가 되면 첫 판이 나타난다). 부문 카드·암전 열림은 쓰지 않는다 */
   entering?: boolean;
   /** 숨어 있는 동안 카드 그림 자리(px)를 무대에 알린다(무대의 두 판이 그 자리로 날아온다) */
-  onCards?: (rects: { x: number; y: number; w: number; h: number }[]) => void;
+  onCards?: (rects: { x: number; y: number; w: number; h: number; lift?: () => number }[]) => void;
 }) {
   const match = currentMatch(run)!;
   const p = progress(run);
@@ -159,7 +159,9 @@ export default function MatchScreen({
       cardsRef.current?.(
         [...els].map((el) => {
           const r = el.getBoundingClientRect();
-          return { x: r.left, y: r.top, w: r.width, h: r.height };
+          // 그림 밝기 상한(--lift, AwardArt)은 그림을 잰 뒤 바뀌므로 무대가 그릴 때마다 읽는다(내려오는 판도 같은 밝기)
+          const lift = () => Number.parseFloat(el.querySelector<HTMLElement>('[style*="--lift"]')?.style.getPropertyValue('--lift') ?? '') || 1;
+          return { x: r.left, y: r.top, w: r.width, h: r.height, lift };
         }),
       );
     };
