@@ -264,9 +264,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       rested = false;
       k.choreograph = (t, kk) => {
         if (!run.cards && t - shift > tm.holdAt) {
-          // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
+          // 기다리는 동안 10배 느리게(최대 holdSlip초 더 간다. holdAt은 이만큼 판 출발 앞에 있다)
           const over = t - tm.holdAt;
-          const slow = Math.min(0.25, over * 0.1);
+          const slow = Math.min(tm.holdSlip, over * 0.1);
           shift = over - slow;
         }
         eff = t - shift;
@@ -294,8 +294,8 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       const view = { w: window.innerWidth, h: window.innerHeight };
       run.cards = [o4.mod.cardSlot(rects[0], view, cam), o4.mod.cardSlot(rects[1], view, cam)];
       run.boxes = [
-        { w: rects[0].w, h: rects[0].h },
-        { w: rects[1].w, h: rects[1].h },
+        { w: rects[0].w, h: rects[0].h, y: rects[0].y },
+        { w: rects[1].w, h: rects[1].h, y: rects[1].y },
       ];
       run.lifts = () => [rects[0].lift?.() ?? 1, rects[1].lift?.() ?? 1];
     },
