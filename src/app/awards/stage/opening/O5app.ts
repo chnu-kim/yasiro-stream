@@ -217,6 +217,8 @@ function dropEase(u: number, a: number): number {
   return 1 - c2 * Math.pow(1 - u, 3);
 }
 
+/** 꿀붕이 머리 반지름(m, 초점을 앞면에 맞출 때) */
+const KKUL_HEAD_R = 0.8;
 /** 진행 p(0~1)에서의 카메라. 끝은 꿀붕이 머리 정면 살짝 아래(머리 전체가 화면 안: 데스크톱 거리 3.9, 모바일 4.3) */
 function landPose(kit: OpeningKit, p: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: number; aperture: number } {
   const w = wideCamera(kit.portrait, kit.ctx.camera.aspect);
@@ -232,7 +234,8 @@ function landPose(kit: OpeningKit, p: number): { pos: THREE.Vector3; look: THREE
   // 시선은 조금 앞서 머리로(틸트 업)
   const lk = Math.min(1, p * 1.15);
   const look = w.look.clone().lerp(head, lk * lk * (3 - 2 * lk));
-  const focus = pos.distanceTo(head);
+  // 초점은 머리 가운데가 아니라 카메라를 향한 앞면(머리 반지름 약 0.8m). 가운데에 맞추면 다가가는 동안 꿀붕이 자체가 흐렸다(2026-12-14 사용자 지적)
+  const focus = Math.max(0.5, pos.distanceTo(head) - KKUL_HEAD_R);
   return { pos, look, fov: w.fov, focus, aperture: lerp(0, 0.0012, sm(0.35, 1, p)) };
 }
 /** landPose(p)에서 u(0~1)만큼 위로 올라가며 앵글이 들린 카메라 */
