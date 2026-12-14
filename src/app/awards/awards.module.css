@@ -291,14 +291,14 @@
 .pick:hover .cardCover {
   box-shadow:
     0 0 0 1px rgba(233, 226, 210, 0.18),
-    0 26px 52px rgba(0, 0, 0, 0.65);
+    0 40px 80px rgba(0, 0, 0, 0.7);
 }
 
 /* 누르는 중: 테두리 상아 0.42(동작 줄이기에서도 이 변화로 보인다) + 아래 막대 */
 .pick[data-holding] .cardCover {
   box-shadow:
     0 0 0 1px rgba(233, 226, 210, 0.42),
-    0 26px 52px rgba(0, 0, 0, 0.65);
+    0 40px 80px rgba(0, 0, 0, 0.7);
 }
 
 /* 꾹 누르는 동안 그림 아래에서 차오르는 금 막대 4px. 떼면 빠르게 비운다 */
@@ -490,8 +490,7 @@
 .card[data-state='chosen'] .cardCover {
   box-shadow:
     0 0 0 1px var(--gala-gold-hi),
-    0 26px 52px rgba(0, 0, 0, 0.65),
-    0 0 48px rgba(224, 200, 142, 0.16);
+    0 40px 80px rgba(0, 0, 0, 0.7);
 }
 
 .card[data-state='chosen'] .holdBar {
@@ -632,6 +631,11 @@
 .toolBtn:disabled {
   color: rgba(168, 159, 142, 0.4);
   cursor: default;
+}
+
+/* 고른 뒤 잠시 잠글 때(data-locked)는 평소 밝기 그대로 둔다: 어두워졌다 켜지면 도구 줄이 깜빡인다 */
+.toolBtn[data-locked]:disabled {
+  color: rgba(168, 159, 142, 0.9);
 }
 
 .toolBtn:focus-visible {
@@ -2378,7 +2382,10 @@
 .match .cardCover {
   border-radius: 0;
   background: #0c0b0a;
-  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.7);
+  /* 테두리 줄(0 → 호버 .18 → 누름 .42 → 고름 금)과 그림자 줄을 늘 두 줄로 맞춘다. 줄 수가 다르면 transition이 검정 그림자를 흰 테두리 쪽으로 섞어 중간에 회색 빛이 비친다 */
+  box-shadow:
+    0 0 0 1px rgba(233, 226, 210, 0),
+    0 40px 80px rgba(0, 0, 0, 0.7);
 }
 
 /* 위 6% 밝은 그라데이션 + 아래 45% 0 → 0.75 검정(같은 그레이드) */
@@ -2487,7 +2494,7 @@
   animation: openingArrive 0.5s ease-out 0.4s both;
 }
 
-/* ─── 대결 시안 나(시간): 눌림 · 진 쪽 꺼짐 · 승자 혼자 서 있기 · 라운드 박자. 크기·배치는 그대로 ─── */
+/* ─── 대결 시안 나(시간) 확정: 눌림 · 진 쪽 꺼짐 · 고른 카드 가운데로 · 라운드 박자. 크기·배치는 그대로 ─── */
 
 /* 누르기 시작 100ms 안에 눌림(0.985), 떼면 150ms로 돌아온다. 고른 카드는 눌린 채 서 있는다(되튀지 않게) */
 .cardCover {
@@ -2504,11 +2511,7 @@
     transform 100ms ease-out;
 }
 
-/* 진 쪽: 흑백으로 남지 않고 그림·이름·날짜·재생 버튼째 0.2초에 꺼진다(LOSER_FADE_MS) */
-.card {
-  transition: opacity 0.2s ease;
-}
-
+/* 진 쪽: 흑백으로 남지 않고 그림·이름·날짜·재생 버튼째 0.2초에 꺼진다(LOSER_FADE_MS). 풀릴 때(다음 판)는 transition이 없어 새 카드가 둘 다 같은 등장(cardIn)으로 뜬다 */
 .card[data-state='passed'] {
   opacity: 0;
 }
@@ -2523,21 +2526,54 @@
   opacity: 1;
 }
 
-/* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨만 화면 가운데에 보인 뒤 카드가 뜬다(ROUND_BEAT_MS) */
+/* 움직임은 동작 줄이기가 아닐 때만(동작 줄이기: 진 쪽은 바로 꺼지고 고른 카드는 제자리에서 잠깐 보이다 넘어간다) */
+@media (prefers-reduced-motion: no-preference) {
+  .card[data-state='passed'] {
+    transition: opacity 0.2s ease;
+  }
+
+  /* 고른 카드: 진 쪽이 다 꺼진 뒤(0.2초 지연) 가로 가운데로 옮겨 선다(translateX만, 크기 그대로).
+     그래서 옮기는 동안 진 카드가 겹쳐 보이지 않는다. 다음 판에서 state가 풀리면 transition이 없어 제자리로 바로 돌아가고 새 카드가 뜬다 */
+  .versus > .card[data-state='chosen'] {
+    transition: transform 0.3s var(--ease-out) 0.2s;
+  }
+
+  .versus > .card:nth-child(1)[data-state='chosen'] {
+    transform: translateX(calc((var(--cw) + var(--gap)) / 2));
+  }
+
+  .versus > .card:nth-child(2)[data-state='chosen'] {
+    transform: translateX(calc((var(--cw) + var(--gap)) / -2));
+  }
+
+  /* 다음 판이 있으면 넘어가기 직전 0.15초에 꺼진다(CHOSEN_EXIT_MS). 가운데 한 장이 양쪽 두 장으로 한 프레임에 바뀌지 않게 먼저 비운다. 결승(data-more 없음)은 결과로 이어진다 */
+  .versus[data-more] > .card[data-state='chosen'] {
+    animation: chosenOut 0.15s ease-in calc(var(--chosen-ms) - 0.15s) both;
+  }
+}
+
+@keyframes chosenOut {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨만 카드 블록 가운데에 보인 뒤 카드가 뜬다(ROUND_BEAT_MS).
+   카드·머리말은 라벨이 꺼지기 시작할 때(ROUND_BEAT_CARDS_AT_MS = 80%) 같이 떠서 라벨과 카드 사이가 비지 않는다 */
 /* 도구 줄(되돌리기·진행·처음으로)은 박자 동안에도 평소 모습 그대로 둔다. 머리말과 카드만 숨긴다 */
 .match[data-beat] .matchHeader,
-.match[data-beat] .versus {
+.match[data-beat] .versus > .card {
   opacity: 0;
   pointer-events: none;
 }
 
-/* 박자가 끝나면 머리말이 카드(.cardInner)와 같은 등장(cardIn 250ms)으로 함께 뜬다 */
+/* 라벨이 꺼지기 시작하면 머리말이 카드(.cardInner)와 같은 등장(cardIn)으로 함께 뜬다 */
 .matchHeaderIn {
   animation: cardIn var(--dur-base) var(--ease-out) backwards;
 }
 
 .roundBeat {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 5;
   display: grid;
@@ -2564,45 +2600,4 @@
   100% {
     opacity: 0;
   }
-}
-
-/* ─── 시안 비교용, 머지 전 제거: 고른 카드가 혼자 서는 방식 (localStorage 'yasiro-awards-proto-alone', .versus[data-alone]) ─── */
-
-/* center: 진 쪽이 꺼지는 동안 고른 카드가 가로 가운데로 옮겨 선다(translateX만, 크기 그대로).
-   이동 transition은 chosen일 때만 붙어서, 다음 판에서 state가 풀릴 때는 되돌아가는 움직임 없이 바로 제자리로 돌아와 새 카드 등장(cardIn)과 함께 바뀐다 */
-.versus[data-alone='center'] > .card[data-state='chosen'] {
-  transition: transform 0.35s var(--ease-out);
-}
-
-.versus[data-alone='center'] > .card:nth-child(1)[data-state='chosen'] {
-  transform: translateX(calc((var(--cw) + var(--gap)) / 2));
-}
-
-.versus[data-alone='center'] > .card:nth-child(2)[data-state='chosen'] {
-  transform: translateX(calc((var(--cw) + var(--gap)) / -2));
-}
-
-/* 가운데로 온 카드 위에 링이 겹치지 않게 링과 빛은 끈다 */
-.versus[data-alone='center'][data-chosen] .vs,
-.versus[data-alone='center'][data-chosen] .glow {
-  opacity: 0;
-}
-
-/* dim: 진 쪽을 지우지 않고 아주 어둡게 남긴다(그림 밝기 0.25, 이름·날짜 흐림, 흑백 아님). 다음 판까지 그 상태 */
-.versus[data-alone='dim'] > .card[data-state='passed'] {
-  opacity: 1;
-}
-
-.versus[data-alone='dim'] > .card[data-state='passed'] .art {
-  filter: brightness(0.25);
-  transition: filter 0.2s ease;
-}
-
-.versus[data-alone='dim'] > .card[data-state='passed'] .cardName,
-.versus[data-alone='dim'] > .card[data-state='passed'] .cardDate {
-  opacity: 0.3;
-}
-
-.versus[data-alone='dim'] > .card[data-state='passed'] .play {
-  opacity: 0.25;
 }
