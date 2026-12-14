@@ -184,13 +184,16 @@ export default function MatchScreen({
     if (!was || entering) return;
     setArriving(true);
     // 오프닝으로 들어온 첫 판: 글자가 차례로 나타나는 동안(약 1.2초, awards.module.css data-arriving) 고르지 못한다
-    const t = window.setTimeout(() => {
-      setArriving(false);
-      setIntro(false);
-    }, 1200);
+    // 차례 등장(data-intro)은 여기서 끄지 않는다: 끄면 .play의 openingArrive가 빠지며 기본 cardIn(backwards, opacity 0.4)이
+    // 새로 시작돼 재생 단추가 1.2초 뒤 한 번 더 깜빡였다. 다음 판으로 넘어갈 때 끈다(아래)
+    const t = window.setTimeout(() => setArriving(false), 1200);
     return () => window.clearTimeout(t);
   }, [entering]);
   const cardKey = match.pickIndex;
+  // 첫 판을 벗어나면 차례 등장을 끈다(다음 판 카드·재생 단추는 기본 cardIn으로 뜬다. 되돌려 첫 판으로 와도 다시 켜지 않는다).
+  // effect가 아니라 렌더 중에 고쳐 새 판의 첫 커밋부터 data-intro가 없다(react.dev "Adjusting some state when a prop changes")
+  const [firstKey] = useState(cardKey);
+  if (intro && cardKey !== firstKey) setIntro(false);
   const cardState = (id: string) => (chosen === null ? undefined : chosen === id ? 'chosen' : 'passed');
   const undo = () => {
     // 선택 타이머가 이미 등록됐으면(버튼 잠금이 화면에 반영되기 전 틈) 되돌리지 않는다
