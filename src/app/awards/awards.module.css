@@ -515,6 +515,15 @@
   opacity: 0.4;
 }
 
+/* 혼자 가운데에 서는 동안 재생 버튼은 숨는다(진 쪽과 같은 방식, 누르는 순간 카드가 서는 것과 함께 부드럽게 꺼진다) */
+.card[data-state='chosen'] .play {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--loser-ms, 200ms) ease,
+    visibility 0s linear var(--loser-ms, 200ms);
+}
+
 .versus[data-chosen] .vs {
   opacity: 0.45;
 }
@@ -622,7 +631,7 @@
   color: rgba(168, 159, 142, 0.9);
   cursor: pointer;
   pointer-events: auto;
-  transition: color var(--dur-fast) ease;
+  transition: color var(--dur-base) var(--ease-out);
 }
 
 .toolBtn:hover:not(:disabled) {
@@ -634,9 +643,15 @@
   cursor: default;
 }
 
-/* 고른 뒤 잠시 잠글 때(data-locked)는 평소 밝기 그대로 둔다: 어두워졌다 켜지면 도구 줄이 깜빡인다 */
-.toolBtn[data-locked]:disabled {
+/* 고른 뒤 잠시 잠글 때(data-locked)는 고르기 전 밝기 그대로 둔다: 어두워졌다 켜지면 도구 줄이 깜빡인다.
+   첫 판의 되돌리기(기록 없음, data-idle)는 흐린 채 있다가 다음 판이 뜰 때 카드와 같은 시계로 부드럽게 켜진다 */
+.toolBtn[data-locked]:disabled:not([data-idle]) {
   color: rgba(168, 159, 142, 0.9);
+}
+
+/* 라운드가 바뀌는 판이면 카드가 뜨는 때(--beat-in-ms)에 맞춰 켜진다 */
+.match[data-beat] .toolBtn {
+  transition-delay: var(--beat-in-ms);
 }
 
 .toolBtn:focus-visible {
@@ -2547,14 +2562,14 @@
     transform: translateX(calc((var(--cw) + var(--gap)) / -2));
   }
 
-  /* 다음 판이 있으면 넘어가기 직전 0.15초에 꺼진다(CHOSEN_EXIT_MS). 가운데 한 장이 양쪽 두 장으로 한 프레임에 바뀌지 않게 먼저 비운다. 결승(data-more 없음)은 결과로 이어진다 */
+  /* 다음 판이 있으면 넘어가기 직전 0.17초에 ease-out으로 흐려진다(CHOSEN_EXIT_MS, 잘림처럼 보이지 않게). 가운데 한 장이 양쪽 두 장으로 한 프레임에 바뀌지 않게 먼저 비운다. 결승(data-more 없음)은 결과로 이어진다 */
   .versus[data-more] > .card[data-state='chosen'] {
-    animation: chosenOut var(--exit-ms) ease-in var(--exit-delay) both;
+    animation: chosenOut var(--exit-ms) ease-out var(--exit-delay) both;
   }
 
   /* 라운드가 바뀌는 판: 머리말(부문명·라운드 줄)도 고른 카드와 같은 길이·같은 때에 흐려진다(한 프레임에 잘리지 않게) */
   .match[data-round-out] .matchHeader {
-    animation: chosenOut var(--exit-ms) ease-in var(--exit-delay) both;
+    animation: chosenOut var(--exit-ms) ease-out var(--exit-delay) both;
   }
 }
 
@@ -2564,8 +2579,9 @@
   }
 }
 
-/* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨만 카드 그림 블록 가운데에 보인 뒤 카드가 뜬다(ROUND_BEAT_MS).
-   카드·머리말·재생 버튼은 같은 틱에 붙어 숨어 있다가(.beatHide) 라벨이 다 꺼진 뒤 같은 시계(--beat-ms 지연)로 함께 뜬다. 라벨은 600ms 중 570ms에 다 꺼져 사이 빈 시간이 약 1프레임이다 */
+/* 라운드 박자: 라운드가 바뀌는 첫 판은 라운드 라벨이 카드 그림 블록 가운데에 먼저 보이고 카드가 뜬다(ROUND_BEAT_MS).
+   카드·머리말·재생 버튼은 같은 틱에 붙어 숨어 있다가(.beatHide) 라벨이 꺼지는 끝(ROUND_CARD_AT_MS = 560ms)에 같은 시계(--beat-in-ms 지연)로 함께 0에서 떠오른다.
+   라벨은 450ms 뒤부터 600ms까지 꺼지므로 교차 페이드다: 완전히 빈 프레임이 없고, 라벨과 카드가 둘 다 또렷한 프레임도 없다. 라벨 앞쪽도 같다(JS가 라벨을 고른 카드가 거의 꺼지는 때 40ms 일찍 붙인다) */
 @keyframes beatHide {
   from {
     opacity: 0;
@@ -2575,20 +2591,29 @@
   }
 }
 
-.match[data-late] .versus > .card:not([data-state]) {
-  animation: beatHide var(--beat-ms) linear backwards;
+/* 라운드 첫 판의 등장: 0에서 시작한다(앞이 라벨 교차 페이드라 빈 프레임이 생기지 않는다) */
+@keyframes roundIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
-/* 머리말은 카드 안(.cardInner)과 같은 등장(cardIn)을 같은 지연으로. 뒤에 적은 beatHide가 앞의 backwards(0.4)를 이겨 지연 동안 투명하다 */
+.match[data-late] .versus > .card:not([data-state]) {
+  animation: beatHide var(--beat-in-ms) linear backwards;
+}
+
+/* 머리말은 카드 안(.cardInner)과 같은 등장을 같은 지연으로. 뒤에 적은 beatHide가 앞의 backwards를 이겨 지연 동안 투명하다 */
 .match[data-late] .matchHeader {
   animation:
-    cardIn var(--dur-base) var(--ease-out) var(--beat-ms) backwards,
-    beatHide var(--beat-ms) linear backwards;
+    roundIn var(--dur-base) var(--ease-out) var(--beat-in-ms) backwards,
+    beatHide var(--beat-in-ms) linear backwards;
 }
 
 .match[data-late] .cardInner,
 .match[data-late] .play {
-  animation-delay: var(--beat-ms);
+  animation-name: roundIn;
+  animation-delay: var(--beat-in-ms);
 }
 
 /* 숨은 동안(입력 잠금) 카드·머리말은 눌리지 않고, 재생 버튼은 탭 순서에 들어가지 않는다(카드 버튼은 포커스를 이어 두려고 그대로 둔다). 진 쪽 카드의 재생 버튼도 같다 */
@@ -2620,19 +2645,18 @@
   letter-spacing: -0.01em;
   color: var(--gala-text);
   pointer-events: none;
-  animation: roundBeatInOut 0.6s ease both;
+  animation: roundBeatInOut 0.6s linear both;
 }
 
-/* 라벨은 95%(570ms)에 다 꺼진다. 카드는 600ms에 뜨므로 겹치지 않는다 */
+/* 라벨은 0.15에서 시작해 150ms에 떠올라(첫 프레임이 빈 검정이 아니게) 450ms까지 서고 600ms에 다 꺼진다. 카드는 560ms에 0에서 뜨기 시작한다(그때 라벨은 약 0.27) */
 @keyframes roundBeatInOut {
   0% {
-    opacity: 0;
+    opacity: 0.15;
   }
   25%,
-  78% {
+  75% {
     opacity: 1;
   }
-  95%,
   100% {
     opacity: 0;
   }
