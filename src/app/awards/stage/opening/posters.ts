@@ -1,6 +1,7 @@
 // 올해 작품 전부(92편)를 한 번에 보이는 포스터 판. 그림은 아틀라스 한 장(그림 없는 게임은 이름 칸)으로 모아
 // 판 = 인스턴스 2개(그림 면 + 돌 판(옆면 금 테))라 그리기 호출 2번이다. 자리는 배치 함수(layouts)가 정하고 update가 섞는다.
 import * as THREE from 'three';
+import { atlasGrid } from '@/lib/awards/atlas';
 import { stoneGoldMaterial } from './stoneGold';
 
 export interface PosterItem {
@@ -69,13 +70,10 @@ function cardLines(text: string, font: number, width: number, cardW: number): st
     box.remove();
   }
 }
-/** 아틀라스: 데스크톱 4096²(칸 340×453), 모바일 2048² */
+/** 아틀라스: 데스크톱 4096², 모바일 2048². 칸은 늘 3:4(92편 341×454, 133편 292×389, lib/awards/atlas) */
 async function buildAtlas(items: readonly PosterItem[], load: (url: string) => Promise<THREE.Texture | null>, compact: boolean) {
   const size = compact ? 2048 : 4096;
-  const cols = 12;
-  const rows = Math.max(1, Math.ceil(items.length / cols));
-  const cw = Math.floor(size / cols);
-  const ch = Math.min(Math.floor(cw / POSTER_ASPECT), Math.floor(size / rows));
+  const { cols, rows, cw, ch } = atlasGrid(items.length, size, POSTER_ASPECT);
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
