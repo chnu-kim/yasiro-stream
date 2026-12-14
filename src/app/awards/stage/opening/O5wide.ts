@@ -778,8 +778,7 @@ function moveLook(kit: OpeningKit, q: number, t: number, wave0: number, rise = 1
   f.uniforms.keyRange.value = 30;
 }
 
-/** riseLead: 떠오름(rise) 곡선을 몇 초 앞당길지. 앱은 컷(T2b 5.55)에서 와이드가 거의 검게 열리지 않도록 넘긴다 */
-export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: OpeningRun, riseLead = 0) {
+export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: OpeningRun) {
   kit.camera.portraitFov = 1;
   kit.dofOnCompact = false;
   if (t < PULL0 || (v === 'T2b' && t < 4.9)) {
@@ -796,7 +795,7 @@ export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: Openin
       return;
     }
     // 5.4부터 와이드 자리(검정 동안 옮겼다). 트로피가 5.4–6.6에 떠오르고 92편은 6.0부터
-    moveLook(kit, 1, t, 6.0, sm(5.4 - riseLead, 6.6 - riseLead, t));
+    moveLook(kit, 1, t, 6.0, sm(5.4, 6.6, t));
     kit.camera.path = path;
     return;
   }

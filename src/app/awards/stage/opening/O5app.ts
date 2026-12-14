@@ -52,8 +52,6 @@ const T2B_LEN = MOVE_LEN.T2b;
 /** T2b 시계 = 앱 시각 − WOFF */
 const WOFF = WIDE_AT - T2B_RISE;
 const CARDS_AT = WOFF + T2B_LEN;
-/** 와이드 떠오름을 앞당기는 초. 컷(T2b 5.55)에서 rise 0.04 → 0.68(기준선 녹화: 컷 뒤 첫 프레임 평균 휘도 데스크톱 8.1·모바일 7.8로 거의 검게 열렸다. 0.45는 모바일 9.9로 목표 10에 못 미쳤다). rise 상한 1은 그대로 */
-const RISE_LEAD = 0.6;
 /** 꿀붕이 뒤 하늘이 바닥 끝과 가로 선으로 맞닿았다 → 바닥 끝 방향 y(녹화 행에서 계산) 가까이를 바닥 먼 곳 색으로 잇는다 */
 const SEAM_Y = -0.09;
 /** 꿀붕이 장면 트로피 회전 속도(도/초). A4와 같다 */
@@ -413,7 +411,7 @@ export function makeO5App(): O5AppOpening {
         kit.camera.path = zoomed(kit.camera.path as CamSampler, KKUL_RATE * Math.max(0, u));
         return;
       }
-      moveClip('T2b', Math.min(t - WOFF, T2B_LEN), kit, run, RISE_LEAD);
+      moveClip('T2b', Math.min(t - WOFF, T2B_LEN), kit, run);
       const c = t - CARDS_AT;
       // 컷 프레임부터 비행 경로(이미 다가오던 카메라). 이 줄에 오는 t는 모두 컷 이후다(부동소수 오차만 허용)
       if (c >= PRE_FROM - 1e-6) kit.camera.path = flyPath(kit, c);
