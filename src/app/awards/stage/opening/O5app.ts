@@ -60,7 +60,7 @@ const TURN = 3;
 /** 끝(c = CARDS_AT부터 초). 카메라: start부터 와이드에서 꿀붕이 머리 앞을 지나 머리 위로 한 번에 비스듬히 올라간다(flyPose: 출발만 가속,
  *  꿀붕이가 화면을 벗어난 뒤 drop..stop에서만 감속). 꿀붕이가 빠져나간 뒤(drop)에 객석 houseOff..+houseLen·트로피 빛 dark..+darkLen이 꺼진다
  *  (대결 화면 검정 바탕으로 잇기. 노출은 그대로라 포스터는 보인다). 2026-12-14 사용자 요청: 어두워지지 말고, 멈추지 말고 쭉 위로.
- *  포스터 두 장: drop부터 dropLen 동안 화면 위 가장자리 바로 바깥(판 높이 × clear, 녹화로 실측)에서 정지 출발 → peak까지 빨라지고 세게 감속,
+ *  포스터 두 장: drop부터 dropLen 동안 화면 위 가장자리 바로 바깥(카드 상자 자리로 계산, 상자가 없을 때만 판 높이 × clear)에서 정지 출발 → peak까지 빨라지고 세게 감속,
  *  판은 대결 카드와 같은 색(posters.ts 그레이드가 ACES를 거꾸로 푼다). handoff에 대결 카드가 덮는다 */
 const TAIL = {
   start: -2.6,
@@ -82,7 +82,10 @@ const TAIL = {
   darkLen: 0.6,
   drop: 2.4,
   dropLen: 0.8,
-  peak: 0.4,
+  /** 빨라지기 끝(u). 0.4면 판이 화면에 들어온 뒤 0.25초 넘게 더 빨라졌다(녹화 it2: 아래 가장자리 13 → 25px/프레임).
+   *  들어오는 요소는 화면 안에서는 감속만 하게 앞당긴다 */
+  peak: 0.2,
+  /** 카드 상자(run.boxes)가 없을 때만 쓰는 출발 높이(판 높이 배수) */
   clearWide: 1.45,
   clearTall: 1.18,
   handoff: 2.4 + 0.8 + 0.15,
@@ -492,9 +495,13 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
     f.grade[pi] = 1;
     // 판 높이(s × 세로 배율 × 4/3)의 clear배 위, 화면 위 가장자리 바로 바깥에서 출발
     const h = sl.s * f.shape[pi * 2 + 1] * (4 / 3);
+    // clear는 카드 상자 자리로 정한다: 상자 아래 가장자리(y + h) + 4px만큼 올리면 판 전체가 화면 위 바깥이다.
+    // 고정 배수(1.45·1.18)는 녹화(base-d·base-m)에서 판이 첫 프레임에 21px·94px 통째로 나타났다(필요한 배수 1.61·1.69)
+    const box = run.boxes?.[j];
+    const clear = box ? (box.y + box.h + 4) / Math.max(1, box.h) : kit.portrait ? TAIL.clearTall : TAIL.clearWide;
     // 화면 위쪽(카메라 위 방향)으로
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(sl.q);
-    sl.p.addScaledVector(up, (kit.portrait ? TAIL.clearTall : TAIL.clearWide) * h * (1 - dropEase(u, TAIL.peak)));
+    sl.p.addScaledVector(up, clear * h * (1 - dropEase(u, TAIL.peak)));
   });
 }
 

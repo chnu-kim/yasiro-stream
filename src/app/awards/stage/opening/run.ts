@@ -7,8 +7,9 @@ export interface OpeningRun {
   pair: [number, number] | null;
   /** DOM 카드 그림 자리를 이음 시점 카메라 앞 월드 자리로 바꾼 것 */
   cards: [Slot, Slot] | null;
-  /** DOM 카드 그림 상자 크기(px). 있으면 날아온 판이 상자 비율·cover 잘림까지 맞춘다 */
-  boxes?: [{ w: number; h: number }, { w: number; h: number }] | null;
+  /** DOM 카드 그림 상자 크기·위쪽 자리(px, 화면 기준). 있으면 날아온 판이 상자 비율·cover 잘림까지 맞추고,
+   *  y로 화면 위 가장자리 바로 바깥의 출발 높이를 정한다 */
+  boxes?: [{ w: number; h: number; y: number }, { w: number; h: number; y: number }] | null;
   /** DOM 카드 그림 밝기 상한(--lift, 0.75~1). 내려오는 판이 같은 밝기로 그린다 */
   lifts?: (() => [number, number]) | null;
 }

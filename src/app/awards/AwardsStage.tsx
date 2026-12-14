@@ -294,8 +294,8 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       const view = { w: window.innerWidth, h: window.innerHeight };
       run.cards = [o4.mod.cardSlot(rects[0], view, cam), o4.mod.cardSlot(rects[1], view, cam)];
       run.boxes = [
-        { w: rects[0].w, h: rects[0].h },
-        { w: rects[1].w, h: rects[1].h },
+        { w: rects[0].w, h: rects[0].h, y: rects[0].y },
+        { w: rects[1].w, h: rects[1].h, y: rects[1].y },
       ];
       run.lifts = () => [rects[0].lift?.() ?? 1, rects[1].lift?.() ?? 1];
     },
