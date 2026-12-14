@@ -9,6 +9,8 @@ export interface OpeningRun {
   cards: [Slot, Slot] | null;
   /** DOM 카드 그림 상자 크기(px). 있으면 날아온 판이 상자 비율·cover 잘림까지 맞춘다 */
   boxes?: [{ w: number; h: number }, { w: number; h: number }] | null;
+  /** DOM 카드 그림 밝기 상한(--lift, 0.75~1). 내려오는 판이 같은 밝기로 그린다 */
+  lifts?: (() => [number, number]) | null;
 }
 
 export interface Opening {

@@ -26,7 +26,7 @@ export interface OpeningApi {
   /** 첫 판 두 편(대진이 오면) */
   setPair(ids: [string, string]): void;
   /** 대결 화면 카드 그림 자리(px, 화면 기준) */
-  setCards(rects: { x: number; y: number; w: number; h: number }[]): void;
+  setCards(rects: { x: number; y: number; w: number; h: number; lift?: () => number }[]): void;
   /** 오프닝 시계(초). 대진이 늦으면 와이드에서 느려진다 */
   time(): number;
   handoffAt: number;
@@ -236,15 +236,21 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
   let eff = 0;
   let running = false;
   /** 대진(카드 자리)이 늦으면 와이드에서 시계를 늦춘다(두 판이 날아오기 직전에서 기다림). 카드가 오면 그 자리에서 이어 간다 */
-  const HOLD = O.holdAt;
+  // 이음·고르기·대기·멈춤 시각은 기기(화면 비율)마다 다르다(O5app timesFor). 시작할 때 다시 잰다
+  let tm = O.timesFor(k);
   let shift = 0;
   return {
-    handoffAt: O.handoffAt,
-    pickableAt: O.pickableAt,
+    get handoffAt() {
+      return tm.handoffAt;
+    },
+    get pickableAt() {
+      return tm.pickableAt;
+    },
     mountAt: O.mountAt,
     veil: { black: O.times.veilBlack, end: O.times.veilEnd },
     begin() {
       o4.mod.beginO5App(k);
+      tm = O.timesFor(k);
       run.pair = null;
       run.cards = null;
       shift = 0;
@@ -257,9 +263,9 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
       let veilLast = -1;
       rested = false;
       k.choreograph = (t, kk) => {
-        if (!run.cards && t - shift > HOLD) {
+        if (!run.cards && t - shift > tm.holdAt) {
           // 기다리는 동안 10배 느리게(최대 0.25초 더 간다)
-          const over = t - HOLD;
+          const over = t - tm.holdAt;
           const slow = Math.min(0.25, over * 0.1);
           shift = over - slow;
         }
@@ -271,7 +277,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
           veilLast = v;
         }
         // 대결 배경이 다 가라앉으면 무대 시계를 멈춘다(정지 장면을 계속 그리지 않게. 창 크기가 바뀌면 무대가 다시 그린다)
-        if (!rested && eff >= O.restAt) {
+        if (!rested && eff >= tm.restAt) {
           rested = true;
           window.setTimeout(() => stage()?.setPaused(true), 0);
         }
@@ -291,6 +297,7 @@ function makeApi(k: OpeningKit, o4: O4, posters: readonly { id: string }[], stag
         { w: rects[0].w, h: rects[0].h },
         { w: rects[1].w, h: rects[1].h },
       ];
+      run.lifts = () => [rects[0].lift?.() ?? 1, rects[1].lift?.() ?? 1];
     },
     time: () => (running ? eff : 0),
     abort() {
