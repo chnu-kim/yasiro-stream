@@ -52,6 +52,9 @@ export interface StageOptions {
   /** 결과 장면을 우승작 없이 미리 만든다(결승 대결 동안). 그림·셰이더 예열까지 끝내고 숨은 채 기다리다가
    *  setHero로 우승작을 받으면 시계를 출발시킨다. 결과 화면이 붙을 때 무대를 새로 만드는 멈춤·검은 구간을 없앤다 */
   awaitHero?: boolean;
+  /** awaitHero 무대: 우승작이 될 수 있는 게임(결승 두 편). 미리 읽어 GPU에 올리고 밝기를 재 둔다.
+   *  setHero가 그중 하나면 결과 화면이 붙는 순간 할 일이 없다(붙은 뒤 읽으면 텍스처 업로드·밉맵·밝기 측정이 결승 이음 도중에 멈춤으로 보였다, 2026-12-15 운영 녹화) */
+  heroCandidates?: StageItem[];
   /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 없으면 기본 글자 높이로 계산 */
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각(초). 0 이하 = 연출 시작 전) */
@@ -1092,6 +1095,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     canvas.style.visibility = 'hidden';
     try {
       applyHeroFrame();
+      // 결승 후보 그림을 건 채로 예열한다(셰이더 첫 사용·텍스처 바인딩이 결과 화면이 붙는 순간이 아니라 여기서). 끝나면 빈 그림으로 되돌린다
+      const warmMap = heroMat.map;
+      const warmTex = heroReady.values().next().value;
+      if (warmTex !== undefined) heroMat.map = warmTex.tex;
       applyLights(99); // 모든 효과가 켜진 상태로 컴파일·예열해 프로그램을 빠짐없이 만든다
       layoutWall(1, -1, 99, 0);
       // 합성기의 렌더 타깃에 그릴 때와 같은 셰이더로 컴파일한다(화면에 바로 그리는 셰이더는 색 공간·톤매핑이 달라 쓰이지 않는다).
@@ -1104,6 +1111,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       await compiling;
       if (disposed) return;
       composer.render();
+      heroMat.map = warmMap;
     } catch {
       // 예열 실패는 무시하고 그대로 진행(첫 프레임이 조금 늦을 뿐)
     }
@@ -1146,7 +1154,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   // ── 포스터·트로피 읽기(다 읽거나 실패하면 연출 시계 출발) ──
   // 벽 그림·트로피·확장은 예열(prepare)을, 우승작 그림은 시계 출발(go)을 막는다
-  let pending = items.length + 1 + (ext?.ready ? 1 : 0);
+  const heroCandidates = opts.awaitHero === true ? (opts.heroCandidates ?? []) : [];
+  let pending = items.length + 1 + (ext?.ready ? 1 : 0) + heroCandidates.length;
   const settled = () => {
     pending -= 1;
     if (pending === 0) void prepare();
@@ -1188,40 +1197,71 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   if (ext?.ready) ext.ready.then(settled, settled);
 
+  /** 우승작 그림 텍스처를 준비한다: 자르기(포스터는 3:4 칸을 채우고(cover), 현장 사진은 가운데 16:9 창(hqdefault 위아래 검은 띠와 둘레 테두리 줄을 뺀다)),
+   *  GPU 업로드, 적응형 밝기(모바일은 그림이 화면의 큰 몫이라 목표를 낮춘다, 결과 3차 심사 1의 8. 화면에 보이는 부분(창)만 잰다) */
+  function readyHeroTexture(tex: THREE.Texture, photo: boolean): { tex: THREE.Texture; lift: number } {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const img = tex.image as { width?: number; height?: number };
+    const c = photo ? photoWindow(img.width ?? 0, img.height ?? 0) : coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
+    tex.repeat.set(c.repeatX, c.repeatY);
+    tex.offset.set(c.offsetX, c.offsetY);
+    tex.anisotropy = 8;
+    renderer.initTexture(tex);
+    disposables.push(tex);
+    return { tex, lift: measureLift(tex.image as CanvasImageSource, compact ? COMPACT_HERO_TARGETS : CARD_TARGETS, c) };
+  }
+  /** 준비한 그림을 포스터에 건다 */
+  function applyHeroTexture(ready: { tex: THREE.Texture; lift: number }) {
+    heroMat.map = ready.tex;
+    heroMat.needsUpdate = true;
+    heroLift = ready.lift;
+    // 멈춤·동작 줄이기 중이면 바로(서서히 나타날 프레임이 없다)
+    heroArrivedAt = started && !reduced && !paused ? lastT : 0;
+    opts.onHeroImage?.(true, heroArrivedAt);
+    if (started && (reduced || paused)) renderStill();
+  }
+  /** 못 읽으면 그림 없는 우승작과 같다: 포스터 자리에 빛만, 글자는 ResultScreen이 그 빛 자리로 */
+  function heroImageFailed() {
+    hero.visible = false;
+    if (heroShadow) heroShadow.visible = false;
+    opts.onHeroImage?.(false);
+  }
+
+  /** 결승 후보 그림 미리 읽기(awaitHero). 실패한 후보는 넣지 않는다(setHero가 그때 다시 읽는다) */
+  const heroReady = new Map<string, { tex: THREE.Texture; lift: number }>();
+  for (const cand of heroCandidates) {
+    loader.load(
+      cand.url,
+      (tex) => {
+        if (disposed) return tex.dispose();
+        heroReady.set(cand.id, readyHeroTexture(tex, cand.photo === true));
+        settled();
+      },
+      undefined,
+      () => settled(),
+    );
+  }
+
   /** 우승작 그림 읽기. 다 읽거나 실패하면 시계 출발을 막지 않는다(heroSettled) */
   function loadHero(item: StageItem) {
+    const pre = heroReady.get(item.id);
+    if (pre !== undefined) {
+      applyHeroTexture(pre);
+      return;
+    }
     heroWaiting = true;
     heroTimer = window.setTimeout(heroSettled, HERO_WAIT_MS);
     loader.load(
       item.url,
       (tex) => {
         if (disposed) return tex.dispose();
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const img = tex.image as { width?: number; height?: number };
-        // 포스터는 3:4 칸을 채우고(cover), 현장 사진은 가운데 16:9 창(hqdefault 위아래 검은 띠와 둘레 테두리 줄을 뺀다)을 16:9 액자에
-        const c = heroPhoto ? photoWindow(img.width ?? 0, img.height ?? 0) : coverCrop(img.width ?? 0, img.height ?? 0, TILE_W / TILE_H);
-        tex.repeat.set(c.repeatX, c.repeatY);
-        tex.offset.set(c.offsetX, c.offsetY);
-        tex.anisotropy = 8;
-        renderer.initTexture(tex);
-        heroMat.map = tex;
-        heroMat.needsUpdate = true;
-        // 모바일은 그림이 화면의 큰 몫이라 목표를 낮춘다(결과 3차 심사 1의 8). 화면에 보이는 부분(창)만 잰다
-        heroLift = measureLift(tex.image as CanvasImageSource, compact ? COMPACT_HERO_TARGETS : CARD_TARGETS, c);
-        disposables.push(tex);
-        // 멈춤·동작 줄이기 중이면 바로(서서히 나타날 프레임이 없다)
-        heroArrivedAt = started && !reduced && !paused ? lastT : 0;
-        opts.onHeroImage?.(true, heroArrivedAt);
-        if (started && (reduced || paused)) renderStill();
+        applyHeroTexture(readyHeroTexture(tex, heroPhoto));
         heroSettled();
       },
       undefined,
       () => {
         if (disposed) return;
-        // 못 읽으면 그림 없는 우승작과 같다: 포스터 자리에 빛만, 글자는 ResultScreen이 그 빛 자리로
-        hero.visible = false;
-        if (heroShadow) heroShadow.visible = false;
-        opts.onHeroImage?.(false);
+        heroImageFailed();
         heroSettled();
       },
     );
