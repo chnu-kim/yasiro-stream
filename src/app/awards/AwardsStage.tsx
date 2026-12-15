@@ -6,7 +6,7 @@ import { orbitItems, stageTextureUrl } from '@/lib/awards/orbit';
 import type { AwardEntry } from '@/lib/awards/types';
 import NomineeOrbit from './NomineeOrbit';
 import type { ResultFrame } from '@/lib/awards/result';
-import type { Stage, StageContext, StageIntro } from './stage/createStage';
+import type { Stage, StageContext, StageIntro, StageItem } from './stage/createStage';
 import type { OpeningKit } from './stage/opening';
 import type { OpeningRun } from './stage/opening/O5app';
 import styles from './awards.module.css';
@@ -37,6 +37,91 @@ export interface OpeningApi {
   veil: { black: number; end: number };
   /** 대진 실패: 입장 대기 장면으로 */
   abort(): void;
+}
+
+/** 결과 무대 미리 만들기(결승 대결 동안). 결과 화면이 붙는 순간 무대를 새로 만들면 화면이 약 0.5초 멈추고 검게 비었다
+ *  (2026-12-15 운영 녹화). 우승작 없이 화면 밖에서 만들어 그림·셰이더 예열까지 끝내 두고, 결과 화면의 AwardsStage가 캔버스째 넘겨받아
+ *  우승작만 넣는다. 한 번에 하나, 쓰지 않으면 dropResultStage로 정리한다 */
+interface Prebuilt {
+  canvas: HTMLCanvasElement;
+  host: HTMLDivElement;
+  stage: Promise<Stage | null>;
+  /** 넘겨받은 쪽이 채운다(무대 콜백은 만들 때 정해지므로 여기를 거친다) */
+  cb: { onReady?: () => void; onHeroImage?: (ok: boolean, at?: number) => void };
+  disposed: boolean;
+}
+let prebuilt: Prebuilt | null = null;
+
+function stageItems(entries: readonly AwardEntry[]): StageItem[] {
+  return orbitItems(entries, MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) }));
+}
+
+/** 결과 화면과 같은 연출 방식(ResultScreen: 동작 줄이기면 완성 장면, 아니면 짧은 연출) */
+function resultIntro(): StageIntro {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'short';
+}
+
+export function prebuildResultStage(entries: readonly AwardEntry[]): void {
+  if (prebuilt !== null) return;
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  // 결과 화면 무대 자리(.ceremony: 화면 전체, 최소 높이 560px)와 같은 크기로, 보이지 않게
+  host.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:max(100dvh,560px);opacity:0;pointer-events:none;z-index:-1;overflow:hidden';
+  const canvas = document.createElement('canvas');
+  canvas.className = styles.stageCanvas;
+  host.appendChild(canvas);
+  document.body.appendChild(host);
+  const cb: Prebuilt['cb'] = {};
+  const self: Prebuilt = {
+    canvas,
+    host,
+    cb,
+    disposed: false,
+    stage: import('./stage/createStage')
+      .then(({ createStage }) => {
+        if (self.disposed) return null;
+        return createStage(canvas, {
+          items: stageItems(entries),
+          intro: resultIntro(),
+          reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+          compact: window.matchMedia('(max-width: 640px)').matches,
+          awaitHero: true,
+          onReady: () => cb.onReady?.(),
+          onHeroImage: (ok, at) => cb.onHeroImage?.(ok, at),
+        });
+      })
+      .catch(() => null),
+  };
+  prebuilt = self;
+}
+
+function killPrebuilt(p: Prebuilt): void {
+  p.disposed = true;
+  void p.stage.then((st) => st?.dispose());
+  p.host.remove();
+}
+
+/** 넘겨받은 무대의 캔버스를 host로 옮기고 콜백을 잇는다 */
+function adoptPrebuilt(p: Prebuilt, host: HTMLElement, cb: Prebuilt['cb']): void {
+  host.appendChild(p.canvas);
+  p.host.remove();
+  p.cb.onReady = cb.onReady;
+  p.cb.onHeroImage = cb.onHeroImage;
+}
+
+/** 미리 만든 결과 무대를 버린다(처음으로 돌아감 등) */
+export function dropResultStage(): void {
+  const p = prebuilt;
+  if (p === null) return;
+  prebuilt = null;
+  killPrebuilt(p);
+}
+
+/** 결과 화면이 미리 만든 무대를 가져간다(없으면 null) */
+function takeResultStage(): Prebuilt | null {
+  const p = prebuilt;
+  prebuilt = null;
+  return p;
 }
 
 export default function AwardsStage({
@@ -94,7 +179,9 @@ export default function AwardsStage({
   const frameRef = useRef(heroFrame);
   const openingRef = useRef(onOpening);
   const postersRef = useRef(posters);
+  const heroItemRef = useRef(heroItem);
   useEffect(() => {
+    heroItemRef.current = heroItem;
     readyRef.current = onReady;
     heroImageRef.current = onHeroImage;
     frameRef.current = heroFrame;
@@ -103,9 +190,46 @@ export default function AwardsStage({
   });
   // 첫 값만 쓴다(연출 방식이 중간에 바뀌어 장면을 다시 만들지 않게)
   const [introMode] = useState(intro);
+  // 결과 화면: 결승 동안 미리 만든 무대가 있으면 캔버스째 넘겨받는다(한 번만. 다시 마운트되면 새로 만든다)
+  const [adopted] = useState(() => (hero === undefined ? null : takeResultStage()));
+  const hostRef = useRef<HTMLDivElement>(null);
+  const adoptUsed = useRef(false);
   const [withOpening] = useState(() => onOpening !== undefined && hero === undefined);
 
+  // 넘겨받은 결과 무대: 캔버스를 이 자리로 옮기고 우승작을 넣는다. 정리는 한 틱 미룬다
+  // (개발 모드의 effect 두 번 실행에서 넘겨받은 무대를 버리지 않게: 바로 다시 붙으면 취소된다)
+  const killTimer = useRef(0);
   useEffect(() => {
+    if (adopted === null) return;
+    const host = hostRef.current;
+    if (host === null) return;
+    window.clearTimeout(killTimer.current);
+    if (!adoptUsed.current) {
+      adoptUsed.current = true;
+      adoptPrebuilt(adopted, host, { onReady: () => readyRef.current(), onHeroImage: (ok, at) => heroImageRef.current?.(ok, at) });
+      void adopted.stage.then((st) => {
+        if (adopted.disposed) return;
+        if (st === null) {
+          setFailed(true);
+          heroImageRef.current?.(false);
+          readyRef.current();
+          return;
+        }
+        stageRef.current = st;
+        if (frameRef.current) st.setHeroFrame(frameRef.current);
+        st.setHero(heroItemRef.current ?? null);
+      });
+    }
+    return () => {
+      killTimer.current = window.setTimeout(() => {
+        killPrebuilt(adopted);
+        stageRef.current = null;
+      }, 0);
+    };
+  }, [adopted]);
+
+  useEffect(() => {
+    if (adopted !== null) return;
     const canvas = canvasRef.current;
     if (canvas === null) return;
     let disposed = false;
@@ -156,7 +280,7 @@ export default function AwardsStage({
       stageRef.current?.dispose();
       stageRef.current = null;
     };
-  }, [items, introMode, heroItem, withOpening]);
+  }, [adopted, items, introMode, heroItem, withOpening]);
 
   useEffect(() => {
     stageRef.current?.setLaunch(launching);
@@ -188,6 +312,7 @@ export default function AwardsStage({
       </div>
     );
   }
+  if (adopted !== null) return <div ref={hostRef} className={styles.stageCanvas} aria-hidden="true" />;
   return <canvas ref={canvasRef} className={styles.stageCanvas} aria-hidden="true" />;
 }
 

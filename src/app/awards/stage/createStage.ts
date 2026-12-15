@@ -47,6 +47,9 @@ export interface StageOptions {
    *  단 가운데 포스터가 주인공, 링이 포스터 위를 감싸 허리에서 끝나고, 링 꼭대기에 작은 트로피가 앉는다.
    *  흑백 ×0.55에서 0.9초에 색·적응형 밝기로 돌아온다. null = 그림 없는 게임(포스터 없이 같은 자리에 빛만, 카메라는 그대로) */
   hero?: StageItem | null;
+  /** 결과 장면을 우승작 없이 미리 만든다(결승 대결 동안). 그림·셰이더 예열까지 끝내고 숨은 채 기다리다가
+   *  setHero로 우승작을 받으면 시계를 출발시킨다. 결과 화면이 붙을 때 무대를 새로 만드는 멈춤·검은 구간을 없앤다 */
+  awaitHero?: boolean;
   /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 없으면 기본 글자 높이로 계산 */
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각(초). 0 이하 = 연출 시작 전) */
@@ -101,6 +104,8 @@ export interface Stage {
   setReducedMotion(on: boolean): void;
   /** 결과 화면 배치가 바뀌면(창 크기·글자 높이) 카메라·링·트로피를 다시 맞춘다 */
   setHeroFrame(frame: ResultFrame): void;
+  /** awaitHero로 만든 무대에 우승작을 넣는다(한 번만). null = 그림 없는 게임. 벽에서는 그 게임을 뺀다 */
+  setHero(hero: StageItem | null): void;
   /** 실험용: 무대 시각 t의 한 장을 그린다(멈춘 상태에서 정지 프레임 찍기) */
   renderAt(t: number): void;
   dispose(): void;
@@ -249,13 +254,14 @@ const ramp = (t: number, at: number, dur: number) => {
 
 export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stage {
   const compact = opts.compact;
+  const heroMode = opts.hero !== undefined || opts.awaitHero === true;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
   // 데스크톱은 배율 1 화면에서도 1.5배로 그려 줄인다(슈퍼샘플링): MSAA는 윤곽만 다듬고 무광 금 위의 가는 하이라이트
   // (기둥 나선·깃 구슬) 반짝임은 못 다듬었다(11-27 "안티앨리어싱이 없는 것 같다"). 정지 장면 위주라 비용(픽셀 약 2.25배)을 감당한다
   const dpr = window.devicePixelRatio || 1;
   // 결과 장면은 2배: 링 꼭대기의 작은 트로피(72~84px) 윤곽이 계단으로 보였다(결과 3차 심사 1의 5·9). 트로피만 따로 그리는 대신
   // 거의 멈춘 장면이라 화면 전체를 2배로 그린다
-  renderer.setPixelRatio(opts.hero !== undefined ? 2 : compact ? Math.min(dpr, 1.5) : Math.min(Math.max(dpr, 1.5), 2));
+  renderer.setPixelRatio(heroMode ? 2 : compact ? Math.min(dpr, 1.5) : Math.min(Math.max(dpr, 1.5), 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = BRIGHTNESS.exposure;
   // 불투명 검정: 페이지 배경의 CSS 조명이 비치지 않게. --gala-bg(#0F0C09)를 넣으면 후처리(OutputPass)를 거치며 갈색으로 떠서 검정을 쓴다
@@ -276,7 +282,6 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   let timeline = STAGE_TIMELINES[reduced ? 'none' : opts.intro];
   const intro: StageIntro = reduced ? 'none' : opts.intro;
   const ringDraw = RING_DRAW[intro];
-  const heroMode = opts.hero !== undefined;
   const arcSpan = heroMode ? HERO_ARC_SPAN : ARC_SPAN;
   /** 링 중심·반지름(월드). 입장은 트로피 뒤 고정, 결과는 포스터 가운데(applyHeroFrame이 정한다) */
   const ringCenter = new THREE.Vector3(0, GLOBE_Y, -2.4);
@@ -288,7 +293,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   // ── 재질 ──
   const marble = track(new THREE.MeshPhysicalMaterial({ color: 0x0b0907, metalness: 0.2, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.1 }));
   // 결과 장면: 단 계단 모서리마다 조명판이 비쳐 글자 아래에 가로 줄무늬가 생겼다(결과 3차 심사 1의 3, 모바일 '밴딩'). 반사를 줄인다
-  if (opts.hero !== undefined) marble.envMapIntensity = 0.25;
+  if (heroMode) marble.envMapIntensity = 0.25;
   /** 빛을 내는 선(단상 금선·빛기둥·헤일로). 색 배율로 켜고 끈다 */
   const glow = () => track(new THREE.MeshBasicMaterial({ color: 0x000000, fog: true }));
 
@@ -304,7 +309,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const floorTint = new THREE.Mesh(
     floorGeo,
     track(
-      opts.hero !== undefined
+      heroMode
         ? new THREE.MeshBasicMaterial({ color: 0x050403, transparent: !compact, opacity: compact ? 1 : 0.9 })
         : new THREE.MeshStandardMaterial({ color: 0x0a0807, roughness: 0.5, metalness: 0.2, transparent: true, opacity: compact ? 1 : 0.82 }),
     ),
@@ -467,6 +472,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   const rowDrift = Array.from({ length: wallRows }, () => ({ offset: 0, speed: 1 }));
   /** 게임별 포스터 텍스처(읽히는 대로 채운다) */
   const itemTex: (THREE.Texture | null)[] = items.map(() => null);
+  /** 띠가 차례로 보이는 게임(items 번호). 결과 장면은 우승작을 받으면 그 게임을 뺀다(주인공이 벽에 한 번 더 나왔다, 결과 3차 심사 1의 6) */
+  let wallOrder = items.map((_, i) => i);
   const wall = new THREE.Group();
   wall.position.set(0, 0, 14);
   for (let row = 0; row < wallRows; row++) {
@@ -524,17 +531,31 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   let heroBacking: THREE.Mesh | null = null;
   /** 우승작 칸 가운데 높이(월드). 3:4 포스터는 heroY, 'wide' 사진 칸은 단 위에 낮게 선다 */
   let heroCY = heroY;
-  const heroPhoto = opts.hero?.photo === true;
+  let heroPhoto = opts.hero?.photo === true;
+  const photoBack = heroMode ? track(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b0a0e) })) : null;
+  /** 우승작이 현장 사진인지에 맞춰 그림 면(16:9 액자/3:4)·뒤판을 고른다(awaitHero 무대는 우승작을 받은 뒤 다시 고른다) */
+  const setHeroPhoto = (photo: boolean) => {
+    heroPhoto = photo;
+    if (heroFace) {
+      heroFace.geometry.dispose();
+      heroFace.geometry = new THREE.PlaneGeometry(heroW, photo ? heroW / PHOTO_ASPECT : heroH);
+    }
+    if (heroBacking && photoBack) heroBacking.material = photo ? photoBack : stoneBlack;
+  };
   if (heroMode) {
     // 현장 사진은 3:4 칸 가운데 16:9 액자(대결 카드와 같은 규칙). 칸은 거의 검은 면(빛을 받지 않는 재질: 위 조명이 칸을 회색으로 띄우지 않게)
-    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(heroW, heroPhoto ? heroW / PHOTO_ASPECT : heroH)), heroMat);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(heroW, heroPhoto ? heroW / PHOTO_ASPECT : heroH), heroMat);
+    disposables.push({ dispose: () => face.geometry.dispose() });
     heroFace = face;
     face.position.z = 0.03;
+    // 그림이 오기 전에도 map이 있는 셰이더로 컴파일·예열해 둔다(그림이 도착할 때 다시 컴파일하며 멈추지 않게). 색은 그림이 올 때까지 0이라 보이지 않는다
+    const blank = track(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1));
+    // 색 공간도 그림과 같게(셰이더가 색 공간마다 따로 만들어져, 다르면 그림이 올 때 다시 컴파일하며 약 0.8초 멈췄다)
+    blank.colorSpace = THREE.SRGBColorSpace;
+    blank.needsUpdate = true;
+    heroMat.map = blank;
     // 뒤판: 검은 돌(빛줄기·벽이 그림 가장자리로 비치지 않게). 사진 칸은 #0b0a0e 면(대결 카드 사진 칸과 같은 색)
-    const backing = new THREE.Mesh(
-      track(new THREE.BoxGeometry(heroW, heroH, 0.05)),
-      heroPhoto ? track(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b0a0e) })) : stoneBlack,
-    );
+    const backing = new THREE.Mesh(track(new THREE.BoxGeometry(heroW, heroH, 0.05)), heroPhoto && photoBack ? photoBack : stoneBlack);
     hero.add(backing, face);
     heroBacking = backing;
     hero.position.set(0, heroY, HERO_Z);
@@ -788,7 +809,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       d.speed += ((r === hoveredRow ? 0 : flow) - d.speed) * Math.min(1, driftDt * 2.5);
       d.offset += (r % 2 === 0 ? 1 : -1) * DRIFT_SPEED * d.speed * driftDt;
     }
-    const n = items.length;
+    const n = wallOrder.length;
     const rowBase = Math.ceil(n / wallRows);
     for (let i = 0; i < wallTiles.length; i++) {
       const w = wallTiles[i];
@@ -796,7 +817,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       const p = w.col + rowDrift[w.row].offset;
       const wrap = Math.floor(p / ROW_TILES);
       w.x = p - wrap * ROW_TILES - 1;
-      const item = n === 0 ? -1 : (((w.row * rowBase + w.col - wrap * ROW_TILES) % n) + n) % n;
+      const item = n === 0 ? -1 : wallOrder[(((w.row * rowBase + w.col - wrap * ROW_TILES) % n) + n) % n];
       if (item !== w.item) {
         w.item = item;
         const next = item >= 0 ? itemTex[item] : null;
@@ -1057,22 +1078,36 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     composer.render();
   }
 
-  /** 그림을 다 읽었거나 기다림이 끝나면: 셰이더 컴파일 → 예열(보이지 않게 한 번 그림) → 시계 출발(한 번만) */
-  let beginning = false;
-  async function begin() {
-    if (started || beginning || disposed) return;
-    beginning = true;
+  /** 그림을 다 읽었거나 기다림이 끝나면: 셰이더 컴파일 → 예열(보이지 않게 한 번 그림). 끝나면 go(한 번만) */
+  let preparing = false;
+  let prepared = false;
+  async function prepare() {
+    if (prepared || preparing || disposed) return;
+    preparing = true;
     canvas.style.visibility = 'hidden';
     try {
       applyHeroFrame();
       applyLights(99); // 모든 효과가 켜진 상태로 컴파일·예열해 프로그램을 빠짐없이 만든다
       layoutWall(1, -1, 99, 0);
-      await renderer.compileAsync(scene, camera);
+      // 합성기의 렌더 타깃에 그릴 때와 같은 셰이더로 컴파일한다(화면에 바로 그리는 셰이더는 색 공간·톤매핑이 달라 쓰이지 않는다).
+      // compile은 보이는 물체를 시야와 상관없이 모두 돈다: 예열 그림(composer.render)은 시야 밖 물체(결과 장면의 포스터·링·트로피)를
+      // 건너뛰어 첫 프레임에서 약 0.6초 컴파일하며 멈췄다(2026-12-15 로컬 녹화)
+      const prevTarget = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      const compiling = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(prevTarget);
+      await compiling;
       if (disposed) return;
       composer.render();
     } catch {
       // 예열 실패는 무시하고 그대로 진행(첫 프레임이 조금 늦을 뿐)
     }
+    prepared = true;
+    go();
+  }
+  /** 예열이 끝나고 우승작이 정해졌으면(그림을 다 읽었거나 HERO_WAIT_MS가 지남) 시계 출발. 그 전에는 캔버스를 숨겨 둔다(예열 장면이 비치지 않게) */
+  function go() {
+    if (started || !prepared || !heroKnown || heroWaiting || disposed) return;
     canvas.style.visibility = '';
     started = true;
     start = performance.now();
@@ -1105,24 +1140,23 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   if (ext) disposables.push(ext);
 
   // ── 포스터·트로피 읽기(다 읽거나 실패하면 연출 시계 출발) ──
-  let pending = items.length + 1 + (opts.hero ? 1 : 0) + (ext?.ready ? 1 : 0);
+  // 벽 그림·트로피·확장은 예열(prepare)을, 우승작 그림은 시계 출발(go)을 막는다
+  let pending = items.length + 1 + (ext?.ready ? 1 : 0);
   const settled = () => {
     pending -= 1;
-    if (pending === 0) void begin();
+    if (pending === 0) void prepare();
   };
   /** 우승작 그림이 도착한 무대 시각(초). null = 아직, 0 이하 = 연출 시계 출발 전에 도착 */
   let heroArrivedAt: number | null = null;
-  /** 결과 장면에서 우승작 그림을 기다리는 중(벽 기다림 PRELOAD_MAX_MS가 지나도 연출을 미룬다) */
-  let heroWaiting = opts.hero ? true : false;
+  /** 우승작이 정해졌는가(awaitHero 무대는 setHero 전까지 false) */
+  let heroKnown = opts.awaitHero !== true;
+  /** 결과 장면에서 우승작 그림을 기다리는 중(벽 기다림 PRELOAD_MAX_MS가 지나도 연출을 미룬다. 최대 HERO_WAIT_MS) */
+  let heroWaiting = false;
+  let heroTimer = 0;
   const heroSettled = () => {
     heroWaiting = false;
-    settled();
-    if (wantBegin) void begin();
-  };
-  let wantBegin = false;
-  const beginAfterPreload = () => {
-    if (heroWaiting) wantBegin = true;
-    else void begin();
+    window.clearTimeout(heroTimer);
+    go();
   };
   items.forEach((item, i) => {
     void loadTexture(item.url).then((tex) => {
@@ -1147,10 +1181,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
 
   if (ext?.ready) ext.ready.then(settled, settled);
 
-  if (opts.hero) {
+  /** 우승작 그림 읽기. 다 읽거나 실패하면 시계 출발을 막지 않는다(heroSettled) */
+  function loadHero(item: StageItem) {
+    heroWaiting = true;
+    heroTimer = window.setTimeout(heroSettled, HERO_WAIT_MS);
     loader.load(
-      opts.hero.url,
+      item.url,
       (tex) => {
+        if (disposed) return tex.dispose();
         tex.colorSpace = THREE.SRGBColorSpace;
         const img = tex.image as { width?: number; height?: number };
         // 포스터는 3:4 칸을 채우고(cover), 현장 사진은 가운데 16:9 창(hqdefault 위아래 검은 띠와 둘레 테두리 줄을 뺀다)을 16:9 액자에
@@ -1172,6 +1210,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       },
       undefined,
       () => {
+        if (disposed) return;
         // 못 읽으면 그림 없는 우승작과 같다: 포스터 자리에 빛만, 글자는 ResultScreen이 그 빛 자리로
         hero.visible = false;
         if (heroShadow) heroShadow.visible = false;
@@ -1180,6 +1219,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       },
     );
   }
+  if (opts.hero) loadHero(opts.hero);
 
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -1237,12 +1277,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   document.addEventListener('visibilitychange', resume);
 
   resize();
-  const preloadTimer = window.setTimeout(beginAfterPreload, PRELOAD_MAX_MS);
-  const heroTimer = window.setTimeout(() => {
-    heroWaiting = false;
-    if (wantBegin) void begin();
-  }, HERO_WAIT_MS);
-  if (pending === 0) void begin();
+  const preloadTimer = window.setTimeout(() => void prepare(), PRELOAD_MAX_MS);
+  if (pending === 0) void prepare();
 
   return {
     setLaunch(on) {
@@ -1260,8 +1296,14 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       confettiBurst = true;
       const done = timeline.call + 2.4;
       if (!started) {
+        // 아직 출발 전이면 완성 장면으로 바로 출발한다(그림·우승작 그림을 더 기다리지 않는다)
         timeline = STAGE_TIMELINES.none;
-        void begin();
+        if (heroKnown) {
+          heroWaiting = false;
+          window.clearTimeout(heroTimer);
+        }
+        void prepare();
+        go();
         return;
       }
       start = Math.min(start, performance.now() - done * 1000);
@@ -1297,6 +1339,20 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     setHeroFrame(frame) {
       heroFrame = frame;
       if (started && (reduced || paused)) renderStill();
+    },
+    setHero(item) {
+      if (heroKnown || disposed) return;
+      heroKnown = true;
+      if (item === null) {
+        hero.visible = false;
+        if (heroShadow) heroShadow.visible = false;
+      } else {
+        const ix = items.findIndex((it) => it.id === item.id);
+        if (ix >= 0) wallOrder = wallOrder.filter((i) => i !== ix);
+        if ((item.photo === true) !== heroPhoto) setHeroPhoto(item.photo === true);
+        loadHero(item);
+      }
+      go();
     },
     renderAt(t) {
       lastT = t;
