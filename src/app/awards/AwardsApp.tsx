@@ -6,11 +6,11 @@ import { DEFAULT_THIRD_PLACE, defaultDivision, DIVISIONS, divisionEntries } from
 import { PAGE_TITLE } from '@/lib/awards/labels';
 import { canRetrySubmit, classifyDraw, classifySubmit, drawFailureMessage, type DrawFailure, type SubmitStatus } from '@/lib/awards/client';
 import { focusHeadingAfter, INITIAL_SCREEN, reduce } from '@/lib/awards/flow';
-import { currentMatch } from '@/lib/awards/tournament';
+import { currentMatch, totalMatches } from '@/lib/awards/tournament';
 import { restoreRun, SAVED_RUN_KEY, serializeRun, type RestoredRun } from '@/lib/awards/resume';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import { awardsApi } from './awardsApi';
-import type { OpeningApi } from './AwardsStage';
+import { dropResultStage, prebuildResultStage, type OpeningApi } from './AwardsStage';
 import MatchScreen from './MatchScreen';
 import ResultScreen from './ResultScreen';
 import SetupScreen from './SetupScreen';
@@ -27,6 +27,8 @@ const LAUNCH_MS = 1500;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 /** 오프닝(시작하기 → 첫 판, stage/opening/O5app): 키트가 아직 준비 중이면 이만큼 기다리고, 그래도 안 되면 지금 출발로 */
 const OPENING_WAIT_MS = 4000;
+/** 마지막 판이 뜬 뒤 결과 무대를 미리 만들기 시작하는 때. 라운드 라벨(ROUND_BEAT_MS)·카드 등장이 끝난 뒤라 만드는 동안의 멈춤이 움직임에 걸리지 않는다 */
+const RESULT_PREBUILD_MS = 1500;
 
 // 저장된 대진은 브라우저에만 있어 서버 렌더와 첫 화면이 달라질 수 있다. 하이드레이션이 끝난 뒤에만 AwardsGame을
 // 그리고, AwardsGame은 첫 렌더에서 localStorage를 읽어 바로 이어 할 화면으로 시작한다(설정 화면이 깜빡이지 않게).
@@ -161,6 +163,19 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
     if (backdropOff) openingApi.current?.abort();
   }, [backdropOff]);
   const stageOpening = backdropOff ? null : opening;
+
+  // 결과 무대 미리 만들기: 마지막 판(이 판을 고르면 결과)이 뜨면 화면 밖에서 결과 무대를 만들어 두고(우승작은 비워 둔다),
+  // 결과 화면이 넘겨받는다(AwardsStage prebuildResultStage). 처음으로 돌아가거나 어워즈를 떠나면 버린다
+  useEffect(() => {
+    if (screen.kind === 'setup') {
+      dropResultStage();
+      return;
+    }
+    if (screen.kind !== 'play' || screen.run.picks.length !== totalMatches(screen.run) - 1) return;
+    const t = window.setTimeout(() => prebuildResultStage(nominees), RESULT_PREBUILD_MS);
+    return () => window.clearTimeout(t);
+  }, [screen, nominees]);
+  useEffect(() => dropResultStage, []);
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
   // 가짜 409로 성공 문구를 덮어쓰지 않게). 응답이 늦게 와도 지금 token의 것만 반영한다.
