@@ -149,6 +149,11 @@ export function championshipsText(championships: number): string {
   return `우승 ${championships}`;
 }
 
+/** "4승 0패". 순위 화면 보조 숫자(우승 수가 같을 때 승−패로 가른다, 2026-12-15 사용자 결정) */
+export function recordText(wins: number, losses: number): string {
+  return `${wins}승 ${losses}패`;
+}
+
 /** 우승 1회 게임 묶음의 머리 */
 export const ONCE_LABEL = "한 번씩 우승한 게임";
 

@@ -500,8 +500,9 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     expect(page.division).toBe("2026");
     expect(page.rankings.runs).toBe(1);
     expect(page.rankings.byChampionships.map((r) => r.id)).toEqual(["b"]);
-    // 화면용 표: 한 판뿐이라 b는 우승 1회 묶음(이름만)
-    expect(page.board).toEqual({ groups: [], once: ["b"] });
+    // 화면용 표: 우승 1회도 순위에 든다(승−패가 같은 게임이 없으니 단독 1위). 승·패는 records로 함께 온다
+    const won = page.rankings.byChampionships[0];
+    expect(page.board).toEqual({ groups: [{ rank: 1, championships: 1, diff: won.wins - won.losses, ids: ["b"] }], once: [], records: { b: { wins: won.wins, losses: won.losses } } });
     expect(page.entries.map((e) => e.id)).toEqual(["b"]);
     // 번호는 전체 목록 기준(보이는 7개: a 007, h 006, b 005, …)
     expect(page.entries.map((e) => [e.id, e.no])).toEqual([["b", "005"]]);
@@ -511,7 +512,7 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
     expect(text).not.toContain(FAKE_ADMIN_ID);
 
     const empty = await loadAwardsRankingsPage(deps(), `__Host-session=${ADMIN}`, "alltime");
-    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, board: { groups: [], once: [] }, entries: [] });
+    expect(empty).toMatchObject({ kind: "ok", division: "alltime", rankings: { runs: 0, byChampionships: [], byWinRate: [] }, board: { groups: [], once: [], records: {} }, entries: [] });
 
     for (const cookie of [null, `__Host-session=${USER}`, `__Host-session=${EXPIRED}`]) {
       expect(await loadAwardsRankingsPage(deps(), cookie, "2026")).toEqual({ kind: "denied" });

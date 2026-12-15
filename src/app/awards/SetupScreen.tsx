@@ -17,6 +17,7 @@ import {
   thirdPlaceNote,
 } from '@/lib/awards/labels';
 import { sizeOptions, thirdPlaceAvailable } from '@/lib/awards/options';
+import { INTRO_SEEN_KEY, INTRO_SEEN_TAB_KEY, pickEntranceIntro } from '@/lib/awards/intro';
 import type { AwardEntry, Division, SizeChoice } from '@/lib/awards/types';
 import AwardsStage, { type OpeningApi } from './AwardsStage';
 import type { StageIntro } from './stage/createStage';
@@ -25,11 +26,27 @@ import styles from './awards.module.css';
 // 입장 화면: 시상식장에 들어와 심사위원으로 위촉되는 흐름. 화면 전체가 3D 무대(AwardsStage)이고,
 // 조명이 켜지면 제목 → 자막 한 줄(올해 후보 수) → "심사 시작하기"·"지금까지의 심사 결과" 버튼이 차례로 나온다.
 // "심사 시작하기"를 누르면 심사위원 위촉장 모달(<dialog>)에서 부문·대진·3·4위전을 고르고 "시작하기"로 출발한다(2026-11-27 사용자 요청).
-// 두 번째 방문부터는 짧은 연출(SEEN_KEY), 동작 줄이기면 완성된 장면. 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
+// 두 번째 방문부터는 짧은 연출, 같은 탭에서 다시 들어오면(순위 페이지에서 돌아가기 등)·동작 줄이기면 완성된 장면(lib/awards/intro pickEntranceIntro). 건너뛰기: 첫 방문은 건너뛰기 버튼(2초 뒤 나타남)과 Esc만(무심코 눌러 오프닝을 놓치지 않게,
 // 2026-11-27 사용자 결정), 재방문은 아무 곳이나 누르거나 아무 키나 눌러도 건너뛴다.
 // 시작하면 오프닝(stage/opening/O5app)이 돌고 첫 판 카드로 이어진다. 오프닝을 못 쓰면(준비 늦음·동작 줄이기) 카메라가 고리 안으로 날아들고(launching)
 // 화면이 암전된 뒤 대결 화면이 열린다(대진 요청·고르기는 AwardsApp).
-const SEEN_KEY = 'yasiro-awards-intro-seen';
+
+/** 연출을 본 표시. 저장소를 못 읽으면(사생활 보호 모드 등) 본 적 없음으로, 못 쓰면 다음에도 같은 연출이다 */
+function readFlag(storage: () => Storage, key: string): boolean {
+  try {
+    return storage().getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(storage: () => Storage, key: string): void {
+  try {
+    storage().setItem(key, '1');
+  } catch {
+    // 위 설명대로 무시한다
+  }
+}
 
 /** 연출 방식별 자막·버튼 시각(초, 무대 시계 출발 기준). 무대 시간표(stage/createStage STAGE_TIMELINES)와 맞물린다:
  *  제목 = title(6.2), 자막 한 줄은 그 뒤(7.2). captions[i] = i번째 줄이 나오는 시각, 마지막 줄은 남는다. 시간값은 판단 시작값 */
@@ -90,14 +107,13 @@ export default function SetupScreen({
   const lines = ceremonyLines(nominees.length);
 
   // 연출 방식은 처음 한 번 정한다
-  const [intro] = useState<StageIntro>(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'none';
-    try {
-      return window.localStorage.getItem(SEEN_KEY) === '1' ? 'short' : 'full';
-    } catch {
-      return 'full';
-    }
-  });
+  const [intro] = useState<StageIntro>(() =>
+    pickEntranceIntro({
+      reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      seenInTab: readFlag(() => window.sessionStorage, INTRO_SEEN_TAB_KEY),
+      seenBefore: readFlag(() => window.localStorage, INTRO_SEEN_KEY),
+    }),
+  );
   const cues = CUES[intro];
 
   // 무대 시계가 출발한 뒤 경과 시간(초)을 큐 단위로 올린다. 건너뛰면 끝 시각으로
@@ -120,11 +136,8 @@ export default function SetupScreen({
   const finished = elapsed >= cues.cta;
   useEffect(() => {
     if (!finished) return;
-    try {
-      window.localStorage.setItem(SEEN_KEY, '1');
-    } catch {
-      // 저장 못 하면 다음에도 긴 연출이다
-    }
+    writeFlag(() => window.localStorage, INTRO_SEEN_KEY);
+    writeFlag(() => window.sessionStorage, INTRO_SEEN_TAB_KEY);
   }, [finished]);
 
   const skip = () => {

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { championshipsText, emptyRankingText, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
+import { championshipsText, emptyRankingText, RANKINGS_FAILURE_TEXT, rankText, recordText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
 import type { CSSProperties } from 'react';
@@ -9,7 +9,7 @@ import OnceList from './OnceList';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
 
-// 집계 순위(서버 렌더, 3차 시안). 화면은 우승 횟수 하나만: 1위 포스터 → 2위 이하 표 → 우승 1회 이름 단락(길면 접힘, OnceList).
+// 집계 순위(서버 렌더). 순서는 우승 횟수 → 승−패 → 공동이고, 이름 옆에 "N승 M패"를 작게 보인다: 1위 → 2위 이하 표 → 표에 못 든 우승 1회 이름 단락(길면 접힘, OnceList).
 // 승률 목록은 API(GET /api/awards/rankings)에 남기고 여기서는 쓰지 않는다. 순서 규칙은 lib/awards/rankings.ts championBoard.
 // 부문 전환은 ?division= 링크라 새로고침·공유해도 같은 부문이 열린다.
 // board null = 순위를 읽지 못함(0013 미적용 등). 다시 읽으려면 페이지를 새로 연다.
@@ -31,9 +31,12 @@ export default function RankingsView({
   const first = groups[0]?.group.rank === 1 ? groups[0] : null;
   const rest = first === null ? groups : groups.slice(1);
   const once = known(board?.once ?? []);
+  const records = board?.records ?? {};
+  const rec = (id: string) => (records[id] === undefined ? '' : recordText(records[id].wins, records[id].losses));
 
   return (
-    <div className={styles.inner}>
+    // data-short: 1위 묶음·표·1회 목록이 적으면 기둥을 화면 세로 가운데로(CSS)
+    <div className={styles.inner} data-short={groups.length + once.length <= 8 || undefined}>
       <header>
         <h1 className={styles.title}>{RANKINGS_PAGE_TITLE}</h1>
         {runs !== null && <p className={styles.meta}>{runsSummaryText(runs)}</p>}
@@ -64,15 +67,18 @@ export default function RankingsView({
         <p className={styles.note}>{emptyRankingText(runs ?? 0, 'championships')}</p>
       ) : (
         <>
-          {first !== null && <Winner group={first.group} games={first.games} />}
+          {first !== null && <Winner group={first.group} games={first.games} rec={rec} />}
           {rest.length > 0 && (
             <ol className={styles.table} aria-label="우승 횟수">
               {rest.flatMap(({ group, games }) =>
-                games.map((e) => (
-                  <li key={e.id} className={styles.row}>
+                games.map((e, i) => (
+                  <li key={e.id} className={styles.row} data-cont={i > 0 || undefined}>
                     <RankCell group={group} />
                     <span className={styles.name}>{e.name}</span>
-                    <span className={styles.wins}>{championshipsText(group.championships)}</span>
+                    <span className={styles.wins}>
+                      {championshipsText(group.championships)}
+                      <span className={styles.rec}> · {rec(e.id)}</span>
+                    </span>
                   </li>
                 )),
               )}
@@ -94,17 +100,18 @@ export default function RankingsView({
 }
 
 /** 1위 묶음. 모양은 lib/awards/rankings.ts winnerLayout:
- *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다) + 빛 웅덩이. 이름 → "1위 · 우승 N"
+ *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다). 명조 이름 → "1위 · 우승 N · N승 M패"
  *  - posters(공동 둘·셋): 묶음 라벨 "공동 1위 · 우승 N"을 포스터 줄 위에 한 번, 각 포스터 아래는 이름만. 링 없음
  *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록을 금 링 하나로 두른다(단독과 같은 말투, 4차 결정 4-4).
  *    링 지름·글자 크기는 이름 수·길이로 정한다(lib namesRing, 데스크톱·모바일 따로)
  *  그림이 없는 칸: 단독은 상자 없이 그림 자리에 이름 글자만, 공동은 아주 옅은 판 + 캡션 줄 이름(RankPoster) */
-function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry[] }) {
+function Winner({ group, games, rec }: { group: RankGroup; games: readonly AwardEntry[]; rec: (id: string) => string }) {
   const layout = winnerLayout(games.length);
   const label = rankText(1, layout !== 'solo');
   const line = (
     <p className={styles.winLine} data-place={layout === 'solo' ? 'below' : 'above'}>
       <strong>{label}</strong> · {championshipsText(group.championships)}
+      {layout === 'solo' && <span className={styles.rec}> · {rec(games[0].id)}</span>}
     </p>
   );
   return (
@@ -113,13 +120,16 @@ function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry
       {layout === 'names' ? (
         <ul className={styles.coNames} {...namesRingProps(games.map((e) => e.name))}>
           {games.map((e) => (
-            <li key={e.id}>{e.name}</li>
+            <li key={e.id}>
+              {e.name}
+              <span className={styles.coRec}>{rec(e.id)}</span>
+            </li>
           ))}
         </ul>
       ) : (
         <div className={styles.stage} data-layout={layout} data-count={games.length}>
           {games.map((e) => (
-            <RankPoster key={e.id} entry={e} shared={layout === 'posters'} />
+            <RankPoster key={e.id} entry={e} shared={layout === 'posters'} record={layout === 'posters' ? rec(e.id) : undefined} />
           ))}
         </div>
       )}
