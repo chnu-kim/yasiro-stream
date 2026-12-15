@@ -9,7 +9,7 @@ import OnceList from './OnceList';
 import RankPoster from './RankPoster';
 import styles from './rankings.module.css';
 
-// 집계 순위(서버 렌더, 3차 시안). 화면은 우승 횟수 하나만: 1위 포스터 → 2위 이하 표 → 우승 1회 이름 단락(길면 접힘, OnceList).
+// 집계 순위(서버 렌더). 순서는 우승 횟수 → 승−패 → 공동이고, 이름 옆에 "N승 M패"를 작게 보인다: 1위 → 2위 이하 표 → 표에 못 든 우승 1회 이름 단락(길면 접힘, OnceList).
 // 승률 목록은 API(GET /api/awards/rankings)에 남기고 여기서는 쓰지 않는다. 순서 규칙은 lib/awards/rankings.ts championBoard.
 // 부문 전환은 ?division= 링크라 새로고침·공유해도 같은 부문이 열린다.
 // board null = 순위를 읽지 못함(0013 미적용 등). 다시 읽으려면 페이지를 새로 연다.
@@ -18,14 +18,11 @@ export default function RankingsView({
   runs,
   board,
   entries,
-  proto = null,
 }: {
   division: Division;
   runs: number | null;
   board: ChampionBoard | null;
   entries: readonly AwardEntry[];
-  /** TEMP(시안): a = 빼기, b = 결과 문법 */
-  proto?: 'a' | 'b' | null;
 }) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   // entries에 없는 게임(순위를 읽은 뒤 숨긴 게임 등)은 그리지 않는다
@@ -38,6 +35,7 @@ export default function RankingsView({
   const rec = (id: string) => (records[id] === undefined ? '' : recordText(records[id].wins, records[id].losses));
 
   return (
+    // data-short: 1위 묶음·표·1회 목록이 적으면 기둥을 화면 세로 가운데로(CSS)
     <div className={styles.inner} data-short={groups.length + once.length <= 8 || undefined}>
       <header>
         <h1 className={styles.title}>{RANKINGS_PAGE_TITLE}</h1>
@@ -74,7 +72,7 @@ export default function RankingsView({
             <ol className={styles.table} aria-label="우승 횟수">
               {rest.flatMap(({ group, games }) =>
                 games.map((e, i) => (
-                  <li key={e.id} className={styles.row} data-cont={(proto !== null && i > 0) || undefined}>
+                  <li key={e.id} className={styles.row} data-cont={i > 0 || undefined}>
                     <RankCell group={group} />
                     <span className={styles.name}>{e.name}</span>
                     <span className={styles.wins}>
@@ -102,7 +100,7 @@ export default function RankingsView({
 }
 
 /** 1위 묶음. 모양은 lib/awards/rankings.ts winnerLayout:
- *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다) + 빛 웅덩이. 이름 → "1위 · 우승 N"
+ *  - solo: 포스터 한 장 + 금 링(포스터 대각선보다 크게, 모서리까지 감싼다). 명조 이름 → "1위 · 우승 N · N승 M패"
  *  - posters(공동 둘·셋): 묶음 라벨 "공동 1위 · 우승 N"을 포스터 줄 위에 한 번, 각 포스터 아래는 이름만. 링 없음
  *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록을 금 링 하나로 두른다(단독과 같은 말투, 4차 결정 4-4).
  *    링 지름·글자 크기는 이름 수·길이로 정한다(lib namesRing, 데스크톱·모바일 따로)
