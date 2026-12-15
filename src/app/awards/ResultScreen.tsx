@@ -22,7 +22,7 @@ import styles from './awards.module.css';
 // 사이트 푸터를 숨긴다(data-hide-footer, 한 장면이라 스크롤하지 않는다). nav 흐림은 awards/layout.tsx가 맡는다.
 const CUES: Record<StageIntro, { name: number; cta: number }> = {
   full: { name: 1.1, cta: 1.7 },
-  short: { name: 1.1, cta: 1.7 },
+  short: { name: 2.0, cta: 2.6 },
   none: { name: 0, cta: 0 },
 };
 /** 이 글자 수를 넘는 이름은 한 단계 작게(두 줄이 되어도 덩어리가 무겁지 않게) */

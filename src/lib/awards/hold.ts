@@ -19,7 +19,7 @@ export const CHOSEN_LABEL_OVERLAP_MS = 20;
 /** 동작 줄이기: 가운데로 옮기기·꺼짐 없이 고른 카드를 잠깐만 보이고 바로 넘어간다 */
 export const CHOSEN_REDUCED_MS = 300;
 /** 결승에서 고른 카드가 혼자 서 있는 시간(옮기기 + 머묾 + 꺼짐 + 비움을 이전 비율로 늘인 값, 결과로 넘어가기 전) */
-export const CHOSEN_ALONE_FINAL_MS = 1360;
+export const CHOSEN_ALONE_FINAL_MS = 400; // 시안 B: 고른 뒤 바로 무대로
 /** 라운드가 바뀌는 첫 판에서 카드보다 먼저 라운드 라벨만 보이는 시간. 라벨은 이 시간 끝에 다 꺼진다 */
 export const ROUND_BEAT_MS = 600;
 /** 라벨이 꺼지는 끝과 카드가 떠오르는 시작이 겹치는 시간. 카드·머리말은 ROUND_BEAT_MS - 이 값에 뜨기 시작한다(빈 프레임 0) */

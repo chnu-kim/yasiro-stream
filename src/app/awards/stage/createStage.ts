@@ -212,7 +212,7 @@ const HERO_BEAM_Z = HERO_Z - 1.4;
 /** 결과 링이 남기는 각도: 위 반원 남짓. 끝(붓끝)이 포스터 허리에서 사라진다(배치 lib/awards/result가 같은 값으로 링 끝 높이를 잰다) */
 const HERO_ARC_SPAN = RESULT_ARC_SPAN;
 /** 포스터 공개(흑백 ×0.55 → 색·적응형 밝기)가 시작하는 시각과 길이. 이름(HTML)은 1.1초(ResultScreen CUES) */
-const HERO_AT = 0.2;
+const HERO_AT = 0.9; // 시안 B: 벽이 구역별로 꺼진 뒤 포스터
 const HERO_REVEAL = 0.9;
 /** 공개 전 밝기 배율(리포트 3-3) */
 const HERO_PRE = 0.55;
@@ -224,6 +224,8 @@ const HERO_BEAMS = { narrow: 0.3, wash: 0.4, back: 0.5, compact: 0.55 };
 const HERO_WALL_DRIFT = 0.06;
 /** 공개 뒤 벽 밝기 배율 */
 const HERO_WALL_DIM = 0.5;
+/** 시안 B: 결과 장면 첫 벽 밝기 배율(구역별로 꺼지기 전) */
+const B_WALL_BOOST = 3.2;
 /** 공개 뒤 벽 칸을 이만큼 키워 칸 사이 틈을 메운다(칸 간격 가로 약 2.17 / 칸 폭 2.1, 줄 간격 3.05 / 칸 높이 2.8) */
 const HERO_WALL_CLOSE = { x: 0.06, y: 0.12 };
 /** 공개 뒤 벽 흐림(밉맵 LOD 치우침, 1 = 반 해상도) */
@@ -830,14 +832,18 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
       // 양 끝 어둠 속에서 넘어간다
       const edge = smooth(-1, 0.4, w.x) * smooth(wallCols, wallCols - 1.4, w.x);
       const centerDist = Math.abs(w.x - (wallCols - 1) / 2);
-      const on = ramp(t, tl.wall + centerDist * 0.06 + w.row * 0.04, WALL_RAMP[intro]); // 제목·꽃가루와 한꺼번에 터지지 않게 천천히
+      const on = heroMode && intro !== 'none' ? ramp(t, 0, 0.25) : ramp(t, tl.wall + centerDist * 0.06 + w.row * 0.04, WALL_RAMP[intro]); // 제목·꽃가루와 한꺼번에 터지지 않게 천천히
       // 트로피 뒤 가운데(화면 폭 약 35%)는 비워 실루엣이 포스터 격자에 잘리지 않게
       // (결과 장면은 포스터 뒤를 더 비운다)
       const center = (heroMode ? 0.45 : 0.62) + (heroMode ? 0.55 : 0.38) * smooth(1.5, 3.2, centerDist);
       const breath = 0.5 + 0.5 * Math.sin(t * 0.8 - w.x * 0.42 + w.row * 0.3);
       // 결과 장면은 공개 뒤 벽을 HERO_WALL_DIM배로(벽 포스터 제목이 읽혀 오래 보면 피곤했다, 결과 3차 심사 1의 6)
       const dim = 1 - (1 - HERO_WALL_DIM) * still;
-      const level = gains.wall * on * edge * BRIGHTNESS.wallMax * center * dim * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
+      // 시안 B: 결과 장면은 처음에 벽(올해 후보들)이 낮은 밝기로 보이다가 구역(세 칸 × 줄)마다 다른 때에 꺼지고 우승작만 남는다
+      const zone = Math.floor((w.col + 1) / 3) * 7 + w.row * 3;
+      const zoneAt = 0.25 + ((zone * 0.37) % 1) * 0.55;
+      const lead = heroMode && intro !== 'none' ? 1 + (B_WALL_BOOST - 1) * (1 - smooth(zoneAt, zoneAt + 0.35, t)) : 1;
+      const level = gains.wall * on * edge * BRIGHTNESS.wallMax * center * dim * lead * (0.55 + 0.45 * (1 - 0.9 * still) * breath);
       // 켜지기 전 칸은 그리지 않는다(검은 칸이 안개에 물들어 회색 네모로 비쳤다)
       w.mesh.visible = ((on > 0.002 && edge > 0.002) || w.pop > 0.002);
       w.pop += ((i === hovered ? 1 : 0) - w.pop) * Math.min(1, dt * 10);
