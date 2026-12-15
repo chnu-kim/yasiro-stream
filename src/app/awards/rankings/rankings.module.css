@@ -651,15 +651,25 @@
     margin-top: 36px;
   }
 
+  /* 모바일: "우승 N · N승 M패"를 이름 아래 둘째 줄로(오른쪽 칸에 두면 이름이 세 줄로 접혔다) */
   .row {
-    grid-template-columns: 68px 1fr auto;
+    grid-template-columns: 68px 1fr;
     column-gap: 12px;
     min-height: 60px;
     padding: 10px 0;
   }
 
+  .rank {
+    grid-row: span 2;
+  }
+
   .name {
     font-size: 16px;
+  }
+
+  .wins {
+    font-size: 13px;
+    margin-top: 2px;
   }
 
   .ones {
@@ -668,5 +678,138 @@
 
   .back {
     margin-top: 28px;
+  }
+}
+
+/* 승·패 보조 숫자("4승 0패", 우승 수가 같을 때 승−패로 가른다). 한 단계 낮은 회색 */
+.rec {
+  color: var(--gala-dim);
+}
+
+.coRec,
+.capRec {
+  display: block;
+  margin-top: 2px;
+  font-family: 'Noto Sans KR', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--gala-dim);
+}
+
+/* ===== TEMP(시안): data-proto a = 빼기, b = 결과 문법. 고른 쪽만 남기고 지운다 ===== */
+/* 공통: 내용이 짧으면 기둥을 화면 세로 가운데로(아래 3분의 2가 비던 것), 묶음 둘째 줄부터 순위 칸 비움, 빛 웅덩이 없음 */
+.page[data-proto]:has(.inner[data-short]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.page[data-proto] .inner[data-short] {
+  width: 100%;
+  margin: auto;
+}
+
+.page[data-proto] .stage::before,
+.page[data-proto] .coNames::before {
+  display: none;
+}
+
+.page[data-proto] .row[data-cont] .rank,
+.page[data-proto] .row[data-cont] .co {
+  color: transparent;
+}
+
+/* A: 기록 한 장. 1위도 작게, 줄 낮게, 1회 목록 한 줄 */
+.page[data-proto='a'] .stage[data-layout='solo'] {
+  --pw: 200px;
+  padding-top: 0;
+}
+
+/* A: 단독 1위의 금 링을 뺀다(빼기 안. 공동 넷 이상 이름 링은 11-28 결정이라 남긴다) */
+.page[data-proto='a'] .stage[data-layout='solo']::after {
+  display: none;
+}
+
+.page[data-proto='a'] .stage[data-layout='solo'] .winName {
+  margin-top: 16px;
+}
+
+.page[data-proto='a'] .row {
+  min-height: 48px;
+  padding: 8px 4px;
+}
+
+.page[data-proto='a'] .name {
+  font-size: 17px;
+}
+
+.page[data-proto='a'] .names {
+  grid-template-columns: minmax(0, 360px);
+  justify-content: center;
+  text-align: center;
+}
+
+/* B: 결과 화면 문법. 제목은 작게, 1위 이름을 명조로 가장 크게, 표 이름도 명조 */
+.page[data-proto='b'] .title {
+  font-size: 30px;
+}
+
+.page[data-proto='b'] .stage[data-layout='solo'] {
+  --pw: 260px;
+}
+
+.page[data-proto='b'] .stage[data-layout='solo'] .winName {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+}
+
+.page[data-proto='b'] .stage[data-layout='posters'] .winName {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.page[data-proto='b'] .row {
+  grid-template-columns: 104px 1fr auto;
+}
+
+.page[data-proto='b'] .rank {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 800;
+  font-size: 20px;
+}
+
+.page[data-proto='b'] .name {
+  font-family: 'Nanum Myeongjo', serif;
+  font-weight: 400;
+  font-size: 20px;
+}
+
+@media (max-width: 640px) {
+  .page[data-proto='b'] .title {
+    font-size: 24px;
+  }
+
+  .page[data-proto='b'] .stage[data-layout='solo'] {
+    --pw: 186px;
+  }
+
+  .page[data-proto='b'] .stage[data-layout='solo'] .winName {
+    font-size: 30px;
+  }
+
+  .page[data-proto='b'] .row {
+    grid-template-columns: 92px 1fr;
+  }
+
+  .page[data-proto='b'] .rank {
+    font-size: 18px;
+  }
+
+  .page[data-proto='b'] .name {
+    font-size: 18px;
   }
 }

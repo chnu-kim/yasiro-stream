@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { championshipsText, emptyRankingText, RANKINGS_FAILURE_TEXT, rankText, runsSummaryText } from '@/lib/awards/client';
+import { championshipsText, emptyRankingText, RANKINGS_FAILURE_TEXT, rankText, recordText, runsSummaryText } from '@/lib/awards/client';
 import { DIVISIONS, DIVISION_LABEL, rankingsHref } from '@/lib/awards/entries';
 import { RANKINGS_PAGE_TITLE } from '@/lib/awards/labels';
 import type { CSSProperties } from 'react';
@@ -18,11 +18,14 @@ export default function RankingsView({
   runs,
   board,
   entries,
+  proto = null,
 }: {
   division: Division;
   runs: number | null;
   board: ChampionBoard | null;
   entries: readonly AwardEntry[];
+  /** TEMP(시안): a = 빼기, b = 결과 문법 */
+  proto?: 'a' | 'b' | null;
 }) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   // entries에 없는 게임(순위를 읽은 뒤 숨긴 게임 등)은 그리지 않는다
@@ -31,9 +34,11 @@ export default function RankingsView({
   const first = groups[0]?.group.rank === 1 ? groups[0] : null;
   const rest = first === null ? groups : groups.slice(1);
   const once = known(board?.once ?? []);
+  const records = board?.records ?? {};
+  const rec = (id: string) => (records[id] === undefined ? '' : recordText(records[id].wins, records[id].losses));
 
   return (
-    <div className={styles.inner}>
+    <div className={styles.inner} data-short={groups.length + once.length <= 8 || undefined}>
       <header>
         <h1 className={styles.title}>{RANKINGS_PAGE_TITLE}</h1>
         {runs !== null && <p className={styles.meta}>{runsSummaryText(runs)}</p>}
@@ -64,15 +69,18 @@ export default function RankingsView({
         <p className={styles.note}>{emptyRankingText(runs ?? 0, 'championships')}</p>
       ) : (
         <>
-          {first !== null && <Winner group={first.group} games={first.games} />}
+          {first !== null && <Winner group={first.group} games={first.games} rec={rec} />}
           {rest.length > 0 && (
             <ol className={styles.table} aria-label="우승 횟수">
               {rest.flatMap(({ group, games }) =>
-                games.map((e) => (
-                  <li key={e.id} className={styles.row}>
+                games.map((e, i) => (
+                  <li key={e.id} className={styles.row} data-cont={(proto !== null && i > 0) || undefined}>
                     <RankCell group={group} />
                     <span className={styles.name}>{e.name}</span>
-                    <span className={styles.wins}>{championshipsText(group.championships)}</span>
+                    <span className={styles.wins}>
+                      {championshipsText(group.championships)}
+                      <span className={styles.rec}> · {rec(e.id)}</span>
+                    </span>
                   </li>
                 )),
               )}
@@ -99,12 +107,13 @@ export default function RankingsView({
  *  - names(공동 넷 이상): 포스터 없이 라벨 아래 명조 이름 목록을 금 링 하나로 두른다(단독과 같은 말투, 4차 결정 4-4).
  *    링 지름·글자 크기는 이름 수·길이로 정한다(lib namesRing, 데스크톱·모바일 따로)
  *  그림이 없는 칸: 단독은 상자 없이 그림 자리에 이름 글자만, 공동은 아주 옅은 판 + 캡션 줄 이름(RankPoster) */
-function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry[] }) {
+function Winner({ group, games, rec }: { group: RankGroup; games: readonly AwardEntry[]; rec: (id: string) => string }) {
   const layout = winnerLayout(games.length);
   const label = rankText(1, layout !== 'solo');
   const line = (
     <p className={styles.winLine} data-place={layout === 'solo' ? 'below' : 'above'}>
       <strong>{label}</strong> · {championshipsText(group.championships)}
+      {layout === 'solo' && <span className={styles.rec}> · {rec(games[0].id)}</span>}
     </p>
   );
   return (
@@ -113,13 +122,16 @@ function Winner({ group, games }: { group: RankGroup; games: readonly AwardEntry
       {layout === 'names' ? (
         <ul className={styles.coNames} {...namesRingProps(games.map((e) => e.name))}>
           {games.map((e) => (
-            <li key={e.id}>{e.name}</li>
+            <li key={e.id}>
+              {e.name}
+              <span className={styles.coRec}>{rec(e.id)}</span>
+            </li>
           ))}
         </ul>
       ) : (
         <div className={styles.stage} data-layout={layout} data-count={games.length}>
           {games.map((e) => (
-            <RankPoster key={e.id} entry={e} shared={layout === 'posters'} />
+            <RankPoster key={e.id} entry={e} shared={layout === 'posters'} record={layout === 'posters' ? rec(e.id) : undefined} />
           ))}
         </div>
       )}

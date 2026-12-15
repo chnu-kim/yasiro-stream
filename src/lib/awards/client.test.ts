@@ -11,6 +11,7 @@ import {
   onceMoreText,
   rankingStatsText,
   rankText,
+  recordText,
   RANKINGS_FAILURE_TEXT,
   runsSummaryText,
   submitStatusText,
@@ -140,6 +141,7 @@ describe("순위 화면 문구(3차)", () => {
     expect(rankText(1, false)).toBe("1위");
     expect(rankText(2, true)).toBe("공동 2위");
     expect(championshipsText(3)).toBe("우승 3");
+    expect(recordText(4, 0)).toBe("4승 0패");
     expect(ONCE_LABEL).toBe("한 번씩 우승한 게임");
     expect(onceMoreText(21)).toBe("그 밖에 21편 보기");
     expect(ONCE_LESS_LABEL).toBe("접기");

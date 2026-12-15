@@ -62,56 +62,68 @@ describe("rankTally", () => {
 describe("championBoard", () => {
   const names: Record<string, string> = { a: "사이하테역", b: "데스게임 보고서", c: "서브노티카 2", d: "브레드와 프레드", e: "아오오니2", f: "프랫폴" };
   const nameOf = (id: string) => names[id];
+  const rec = (rows: TallyRow[]) => Object.fromEntries(rows.filter((r) => r.championships > 0 && names[r.id]).map((r) => [r.id, { wins: r.wins, losses: r.losses }]));
 
-  it("같은 우승 수는 같은 번호(경기식 순위), 묶음 안은 가나다, 우승 1회는 이름만 가나다", () => {
-    const rows = [row("d", 1, 1, 0), row("c", 2, 4, 0), row("a", 3, 6, 0), row("b", 2, 4, 1), row("f", 1, 1, 0), row("e", 1, 1, 0), row("z", 0, 0, 1)];
+  it("우승 → 승−패 순, 둘 다 같으면 공동(경기식 순위). 우승 1회도 순위에 든다", () => {
+    const rows = [row("d", 1, 2, 0), row("c", 2, 7, 1), row("a", 3, 6, 0), row("b", 2, 6, 0), row("f", 1, 4, 0), row("e", 1, 3, 1), row("z", 0, 0, 1)];
     expect(championBoard(rows, nameOf)).toEqual({
       groups: [
-        { rank: 1, championships: 3, ids: ["a"] },
-        { rank: 2, championships: 2, ids: ["b", "c"] },
+        { rank: 1, championships: 3, diff: 6, ids: ["a"] },
+        // 7승 1패와 6승 0패는 둘 다 +6이라 공동
+        { rank: 2, championships: 2, diff: 6, ids: ["b", "c"] },
+        { rank: 4, championships: 1, diff: 4, ids: ["f"] },
+        // 3승 1패와 2승 0패는 둘 다 +2
+        { rank: 5, championships: 1, diff: 2, ids: ["d", "e"] },
       ],
-      once: ["d", "e", "f"],
+      once: [],
+      records: rec(rows),
     });
   });
 
-  it("공동 1위, 그다음 순위는 묶음 크기만큼 건너뛴다", () => {
-    const rows = [row("c", 4, 0, 0), row("a", 4, 0, 0), row("b", 2, 0, 0)];
+  it("운영 5판 모양: 4승 0패 둘이 공동 1위, 2승 0패 셋이 공동 3위", () => {
+    const rows = [row("a", 1, 4, 0), row("b", 1, 4, 0), row("c", 1, 2, 0), row("d", 1, 2, 0), row("e", 1, 2, 0)];
     expect(championBoard(rows, nameOf).groups).toEqual([
-      { rank: 1, championships: 4, ids: ["a", "c"] },
-      { rank: 3, championships: 2, ids: ["b"] },
+      { rank: 1, championships: 1, diff: 4, ids: ["b", "a"] },
+      { rank: 3, championships: 1, diff: 2, ids: ["d", "c", "e"] },
     ]);
   });
 
   it("목록에 없는 게임(이름 없음)과 우승 0회는 뺀다. 이름이 같으면 id 순", () => {
     const same = (id: string) => (id === "x" ? undefined : "같은 이름");
-    const rows = [row("q", 2, 0, 0), row("x", 5, 0, 0), row("p", 2, 0, 0), row("r", 2, 0, 0), row("o", 0, 3, 0), row("s", 1, 0, 0), row("n", 1, 0, 0), row("m", 1, 0, 0)];
-    expect(championBoard(rows, same)).toEqual({ groups: [{ rank: 1, championships: 2, ids: ["p", "q", "r"] }], once: ["m", "n", "s"] });
+    const rows = [row("q", 2, 0, 0), row("x", 5, 0, 0), row("p", 2, 0, 0), row("r", 2, 0, 0), row("o", 0, 3, 0)];
+    const board = championBoard(rows, same);
+    expect(board.groups).toEqual([{ rank: 1, championships: 2, diff: 0, ids: ["p", "q", "r"] }]);
+    expect(Object.keys(board.records).sort()).toEqual(["p", "q", "r"]);
   });
 
   it("라틴·한글이 섞여도 localeCompare('ko') 하나로 정한다(id 순이 아님)", () => {
     const mixed: Record<string, string> = { a1: "가나", z9: "Apple", m5: "나비" };
     const rows = [row("z9", 1, 0, 0), row("m5", 1, 0, 0), row("a1", 1, 0, 0)];
     const expected = ["a1", "m5", "z9"].sort((x, y) => mixed[x].localeCompare(mixed[y], "ko"));
-    expect(championBoard(rows, (id) => mixed[id]).once).toEqual(expected);
+    expect(championBoard(rows, (id) => mixed[id]).groups[0].ids).toEqual(expected);
   });
 
-  it("상위 자르기는 묶음 단위: limit에 닿은 뒤의 묶음만 뺀다", () => {
-    const rows = [row("a", 5, 0, 0), row("b", 4, 0, 0), row("c", 4, 0, 0), row("d", 3, 0, 0), row("e", 2, 0, 0)];
-    // limit 2: a(1개) → b·c 묶음은 통째로(합 3개) → d부터 뺀다
-    expect(championBoard(rows, nameOf, 2).groups.map((g) => g.ids)).toEqual([["a"], ["b", "c"]]);
-    expect(championBoard(rows, nameOf).groups).toHaveLength(4);
+  it("상위 자르기는 묶음 단위. 표에 못 든 우승 1회는 once(가나다), 못 든 2회 이상은 뺀다", () => {
+    const rows = [row("a", 5, 0, 0), row("b", 4, 1, 0), row("c", 4, 1, 0), row("d", 3, 0, 0), row("f", 1, 3, 0), row("e", 1, 1, 0)];
+    // limit 2: a(1개) → b·c 묶음은 통째로(합 3개) → d는 빠지고, 우승 1회 e·f는 once로
+    const cut = championBoard(rows, nameOf, 2);
+    expect(cut.groups.map((g) => g.ids)).toEqual([["a"], ["b", "c"]]);
+    expect(cut.once).toEqual(["e", "f"]);
+    expect(Object.keys(cut.records).sort()).toEqual(["a", "b", "c", "e", "f"]);
+    const all = championBoard(rows, nameOf);
+    expect(all.groups).toHaveLength(5);
+    expect(all.once).toEqual([]);
   });
 
-  it("빈 입력, 우승 2회 이상이 없으면 묶음 없음", () => {
-    expect(championBoard([], nameOf)).toEqual({ groups: [], once: [] });
-    expect(championBoard([row("a", 1, 1, 0)], nameOf)).toEqual({ groups: [], once: ["a"] });
+  it("빈 입력", () => {
+    expect(championBoard([], nameOf)).toEqual({ groups: [], once: [], records: {} });
   });
 });
 
 describe("boardIds", () => {
   it("묶음 순서대로, 그다음 우승 1회", () => {
-    expect(boardIds({ groups: [{ rank: 1, championships: 3, ids: ["a"] }, { rank: 2, championships: 2, ids: ["c", "b"] }], once: ["d"] })).toEqual(["a", "c", "b", "d"]);
-    expect(boardIds({ groups: [], once: [] })).toEqual([]);
+    expect(boardIds({ groups: [{ rank: 1, championships: 3, diff: 3, ids: ["a"] }, { rank: 2, championships: 2, diff: 1, ids: ["c", "b"] }], once: ["d"], records: {} })).toEqual(["a", "c", "b", "d"]);
+    expect(boardIds({ groups: [], once: [], records: {} })).toEqual([]);
   });
 });
 

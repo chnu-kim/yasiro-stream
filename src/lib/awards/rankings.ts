@@ -48,23 +48,29 @@ export function rankTally(runs: number, rows: readonly TallyRow[]): Rankings {
   };
 }
 
-// ---------- 화면용 우승 횟수 표(3차 시안) ----------
-// 화면은 우승 횟수 하나만 보인다(승률 목록은 API에 남기고 화면에서 쓰지 않는다).
-// 같은 우승 수 = 같은 순위 번호(공동), 묶음 안은 이름 가나다순, 우승 1회는 순위 없이 이름만 따로, 상위 자르기는 묶음 단위.
+// ---------- 화면용 우승 횟수 표 ----------
+// 화면은 우승 횟수를 1순위로 보인다(승률 목록은 API에 남기고 화면에서 쓰지 않는다).
+// 같은 우승 수면 승−패(실제 치른 판, 3·4위전 포함)가 큰 쪽이 위, 둘 다 같으면 같은 순위 번호(공동). 묶음 안은 이름 가나다.
+// 우승 1회도 순위에 든다(2026-12-15 사용자 결정. 대진 크기로 맞춘 진출 비율은 4강이 유리해 기각, round12\final-review.md).
+// 상위 자르기는 묶음 단위이고, 표에 못 든 우승 1회 게임은 이름만 따로(once), 못 든 2회 이상은 뺀다.
 
-/** 같은 우승 수인 게임 묶음. rank는 경기식 순위(위 묶음의 게임 수 + 1: 1, 2, 2, 4…) */
+/** 우승 수·승−패가 같은 게임 묶음. rank는 경기식 순위(위 묶음의 게임 수 + 1: 1, 2, 2, 4…) */
 export interface RankGroup {
   rank: number;
   championships: number;
+  /** 승 − 패 */
+  diff: number;
   /** 2개 이상이면 공동 */
   ids: string[];
 }
 
 export interface ChampionBoard {
-  /** 우승 2회 이상. 우승 수 내림차순 */
+  /** 우승 수 내림차순 → 승−패 내림차순 */
   groups: RankGroup[];
-  /** 우승 1회. 이름 가나다순 */
+  /** 표에 못 든 우승 1회 게임. 이름 가나다순 */
   once: string[];
+  /** groups·once에 든 게임의 승·패(화면 보조 숫자 "N승 M패") */
+  records: Record<string, { wins: number; losses: number }>;
 }
 
 /** 이름 가나다순(한국어 정렬), 같은 이름이면 id */
@@ -83,23 +89,28 @@ export function championBoard(rows: readonly TallyRow[], nameOf: (id: string) =>
   const order = byName((id) => names.get(id) as string);
   const known = rows.filter((r) => names.has(r.id));
 
-  const byCount = new Map<number, string[]>();
+  const byKey = new Map<string, { championships: number; diff: number; ids: string[] }>();
   for (const r of known) {
-    if (r.championships < 2) continue;
-    const list = byCount.get(r.championships) ?? [];
-    list.push(r.id);
-    byCount.set(r.championships, list);
+    const diff = r.wins - r.losses;
+    const key = `${r.championships}|${diff}`;
+    const group = byKey.get(key) ?? { championships: r.championships, diff, ids: [] };
+    group.ids.push(r.id);
+    byKey.set(key, group);
   }
+  const sorted = [...byKey.values()].sort((a, b) => b.championships - a.championships || b.diff - a.diff);
   const groups: RankGroup[] = [];
   let above = 0;
-  for (const championships of [...byCount.keys()].sort((a, b) => b - a)) {
+  for (const g of sorted) {
     if (above >= limit) break;
-    const ids = (byCount.get(championships) as string[]).sort(order);
-    groups.push({ rank: above + 1, championships, ids });
-    above += ids.length;
+    groups.push({ rank: above + 1, championships: g.championships, diff: g.diff, ids: g.ids.sort(order) });
+    above += g.ids.length;
   }
-  const once = known.filter((r) => r.championships === 1).map((r) => r.id).sort(order);
-  return { groups, once };
+  const ranked = new Set(groups.flatMap((g) => g.ids));
+  const once = known.filter((r) => r.championships === 1 && !ranked.has(r.id)).map((r) => r.id).sort(order);
+  const shown = new Set([...ranked, ...once]);
+  const records: ChampionBoard["records"] = {};
+  for (const r of known) if (shown.has(r.id)) records[r.id] = { wins: r.wins, losses: r.losses };
+  return { groups, once, records };
 }
 
 /** 1위 묶음을 포스터로 세울 수 있는 최대 게임 수. 넘으면 포스터 없이 이름만 쌓는다
