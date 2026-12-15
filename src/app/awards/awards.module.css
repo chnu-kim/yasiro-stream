@@ -2662,3 +2662,14 @@
     opacity: 0;
   }
 }
+
+/* 시안 A(프로토): 결승에서 고른 뒤 머리말·아래 줄·카드 이름이 0.3초에 꺼지고 고른 그림만 남는다 */
+@media (prefers-reduced-motion: no-preference) {
+  .match:has(.versus[data-chosen]:not([data-more])) .matchHeader,
+  .match:has(.versus[data-chosen]:not([data-more])) .tools,
+  .versus[data-chosen]:not([data-more]) .card[data-state='chosen'] .cardName,
+  .versus[data-chosen]:not([data-more]) .card[data-state='chosen'] .cardDate {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+}

@@ -20,6 +20,7 @@ import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
+import { putHandoff } from './handoff';
 
 // 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
 // + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 사이트 푸터를 숨긴다(data-hide-footer). nav 흐림은 awards/layout.tsx가 맡는다.
@@ -121,6 +122,14 @@ export default function MatchScreen({
     setChosenAt({ pickIndex, id, moveMs: plan.moveMs, exitAtMs: plan.exitAtMs, more: nextMatch !== null, roundChange: beatNext !== null });
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
+      if (nextMatch === null) {
+        const arts = versusRef.current?.querySelectorAll<HTMLElement>('[data-card-art]') ?? [];
+        const el = arts[id === a.id ? 0 : 1];
+        if (el !== undefined) {
+          const r = el.getBoundingClientRect();
+          putHandoff({ node: el.cloneNode(true) as HTMLElement, rect: { left: r.left, top: r.top, width: r.width, height: r.height } });
+        } else putHandoff(null);
+      }
       setBeat(beatNext);
       onPick(id, pickIndex);
       // 다음 판으로 넘어갔으니 이 선택은 끝났다(되돌려 같은 판으로 돌아와도 선택이 되살아나 잠기지 않게)

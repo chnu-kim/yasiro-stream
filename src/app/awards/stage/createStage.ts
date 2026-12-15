@@ -907,7 +907,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 지도 없는 재질 색이 회색 판으로 보였다(v2 캡처, dev 중계가 느릴 때)
     const late = heroArrivedAt === null ? 0 : heroArrivedAt <= 0 ? 1 : smooth(heroArrivedAt, heroArrivedAt + HERO_LATE_FADE, t);
     // heroLift는 감마 휘도(0~255)로 정한 배율이라 선형 재질 색에는 2.2제곱으로 곱한다(그대로 곱하면 0.5가 화면에서 약 0.73로 약했다)
-    heroMat.color.setScalar(Math.pow(heroLift, 2.2) * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal) * late);
+    heroMat.color.setScalar(Math.pow(heroLift, 2.2) * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal) * late * (intro === 'none' ? 1 : smooth(1.15, 1.3, t))); // 시안 A: 넘겨받은 카드가 자리에 닿은 뒤에 켠다
   }
 
   function applyLights(t: number) {
