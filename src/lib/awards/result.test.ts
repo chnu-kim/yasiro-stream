@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   COMPACT_NAME_SHARE,
+  HANDOFF_FADE_S,
+  HANDOFF_FRESH_MS,
+  HANDOFF_LIT_AT,
+  HANDOFF_LIT_S,
+  HANDOFF_MOVE_S,
+  handoffFadeAt,
+  handoffTarget,
+  HERO_LATE_FADE_S,
+  PHOTO_CARD_SCALE,
+  photoResultScale,
+  usableHandoff,
+  type Handoff,
   MIN_POSTER,
   NAME_AFTER_ART,
   NAME_ART_LIMIT,
@@ -17,7 +29,7 @@ import {
   WIDE_PHOTO_SCALE,
   type ResultFrameInput,
 } from "./result.ts";
-import { PHOTO_ASPECT } from "./orbit.ts";
+import { PHOTO_ASPECT, PHOTO_TRIM } from "./orbit.ts";
 
 /** 머리말 양 끝 모서리에서 링까지(링 안쪽으로 떨어진 거리) */
 function kickerClearance(input: ResultFrameInput, kicker: number, kickerToPoster: number) {
@@ -272,5 +284,48 @@ describe("restRows", () => {
 
   it("결승만이면 빈 목록", () => {
     expect(restRows([])).toEqual([]);
+  });
+});
+
+describe("결승 이음", () => {
+  const h: Handoff = { id: "a", kind: "poster", lift: 0.9, from: { left: 10, top: 20, width: 300, height: 400 }, at: 1000 };
+
+  it("우승작이 같고 넘긴 지 HANDOFF_FRESH_MS 안이면 쓴다", () => {
+    expect(usableHandoff(h, "a", 1000)).toBe(h);
+    expect(usableHandoff(h, "a", 1000 + HANDOFF_FRESH_MS)).toBe(h);
+  });
+
+  it("없거나, 다른 우승작이거나, 오래됐거나, 시계가 거꾸로면 쓰지 않는다", () => {
+    expect(usableHandoff(null, "a", 1000)).toBeNull();
+    expect(usableHandoff(h, "b", 1000)).toBeNull();
+    expect(usableHandoff(h, "a", 1001 + HANDOFF_FRESH_MS)).toBeNull();
+    expect(usableHandoff(h, "a", 999)).toBeNull();
+  });
+
+  it("도착 상자는 무대 가로 가운데, 포스터 위 끝(무대 좌표 → 화면 좌표)", () => {
+    expect(handoffTarget({ posterTop: 120, posterW: 300, posterH: 400 }, { left: 0, top: 0, width: 1920 })).toEqual({ left: 810, top: 120, width: 300, height: 400 });
+    expect(handoffTarget({ posterTop: 120, posterW: 300, posterH: 400 }, { left: 5, top: -10, width: 1000 })).toEqual({ left: 355, top: 110, width: 300, height: 400 });
+  });
+
+  it("3D 포스터는 옮기기가 거의 끝난 뒤 켜진다", () => {
+    expect(HANDOFF_LIT_AT).toBeGreaterThan(HANDOFF_MOVE_S);
+    expect(HANDOFF_LIT_AT + HANDOFF_LIT_S).toBeLessThan(HANDOFF_MOVE_S + 0.3);
+  });
+
+  it("흐리기: 그림이 제때 오면 3D 포스터가 다 켜진 뒤, 늦게 오면 나타난 뒤, 못 읽으면 옮기기 끝, 아직이면 기다린다", () => {
+    const lit = HANDOFF_LIT_AT + HANDOFF_LIT_S;
+    expect(handoffFadeAt(0)).toBeCloseTo(lit + 0.6);
+    expect(handoffFadeAt(-1)).toBeCloseTo(lit + 0.6);
+    expect(handoffFadeAt(0.3)).toBeCloseTo(lit + 0.6);
+    expect(handoffFadeAt(2)).toBeCloseTo(2 + HERO_LATE_FADE_S + 0.6);
+    expect(handoffFadeAt("none")).toBe(HANDOFF_MOVE_S);
+    expect(handoffFadeAt(null)).toBeNull();
+    expect(HANDOFF_FADE_S).toBeGreaterThan(0);
+  });
+
+  it("현장 사진: 카드는 1.334배(16:9 띠로 3:4 채움), 결과는 좌우 PHOTO_TRIM.x만 잘림", () => {
+    expect(PHOTO_CARD_SCALE).toBeCloseTo(4 / 3, 2);
+    expect(photoResultScale(PHOTO_TRIM.x)).toBeCloseTo(1 / 0.95);
+    expect(photoResultScale(0)).toBe(1);
   });
 });

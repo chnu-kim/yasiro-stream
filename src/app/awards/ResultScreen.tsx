@@ -4,8 +4,22 @@ import { FastForward, Pause, Play } from 'lucide-react';
 import { rankingsHref } from '@/lib/awards/entries';
 import { DIVISION_AWARD, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
 import { photoCaption, stillMedia } from '@/lib/awards/media';
-import { orbitItems, PHOTO_ASPECT } from '@/lib/awards/orbit';
-import { PHOTO_CELL, restRows, resultFrame, revealCues, stackRestNames, type ResultFrame } from '@/lib/awards/result';
+import { orbitItems, PHOTO_ASPECT, PHOTO_TRIM } from '@/lib/awards/orbit';
+import {
+  HANDOFF_FADE_S,
+  HANDOFF_MOVE_S,
+  handoffFadeAt,
+  handoffTarget,
+  PHOTO_CARD_SCALE,
+  PHOTO_CELL,
+  photoResultScale,
+  restRows,
+  resultFrame,
+  revealCues,
+  stackRestNames,
+  type Box,
+  type ResultFrame,
+} from '@/lib/awards/result';
 import { placements } from '@/lib/awards/tournament';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { canRetrySubmit, submitStatusText, type SubmitStatus } from '@/lib/awards/client';
@@ -23,9 +37,11 @@ import { peekHandoff } from './handoff';
 // 사이트 푸터를 숨긴다(data-hide-footer, 한 장면이라 스크롤하지 않는다). nav 흐림은 awards/layout.tsx가 맡는다.
 const CUES: Record<StageIntro, { name: number; cta: number }> = {
   full: { name: 1.1, cta: 1.7 },
-  short: { name: 1.2, cta: 2.4 },
+  short: { name: 1.1, cta: 1.7 },
   none: { name: 0, cta: 0 },
 };
+/** 결승 이음(아래)일 때: 카드 그림이 포스터 자리에 닿은 뒤 이름, 그 뒤 버튼(시안 가 녹화 그대로) */
+const HANDOFF_CUES = { name: 1.2, cta: 2.4 };
 /** 이 글자 수를 넘는 이름은 한 단계 작게(두 줄이 되어도 덩어리가 무겁지 않게) */
 const LONG_NAME = 12;
 
@@ -64,7 +80,9 @@ export default function ResultScreen({
   const [hasImage, setHasImage] = useState(() => orbitItems([winner], 1).length > 0);
   /** 우승작 그림이 나타나기 시작한 무대 시각(null = 아직). 이름은 그림 뒤에 뜬다(lib/awards/result revealCues) */
   const [artAt, setArtAt] = useState<number | null>(null);
-  const cues = revealCues(CUES[intro], hasImage ? artAt : 'none');
+  const [handed] = useState(() => (intro === 'none' ? null : peekHandoff(champion.id)));
+  const handoff = handed?.handoff ?? null;
+  const cues = revealCues(handoff === null ? CUES[intro] : HANDOFF_CUES, hasImage ? artAt : 'none');
   const [elapsed, setElapsed] = useState(-1);
   const [skipKey, setSkipKey] = useState(0);
   const startedAt = useRef<number | null>(null);
@@ -139,38 +157,36 @@ export default function ResultScreen({
     return () => ro.disconnect();
   }, [hasImage, isPhoto]);
 
-  // 시안 A: 넘겨받은 카드 그림이 카드 자리에서 포스터 자리로 커진 뒤, 3D 포스터가 다 켜지면 흐려진다
-  const [handoff] = useState(() => (intro === 'none' ? null : peekHandoff()));
-  const handoffRef = useRef<HTMLDivElement>(null);
-  const [handoffTo, setHandoffTo] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // 결승 이음(2026-12-15 사용자 선택 '가'): 결승에서 고른 카드 그림이 끊기지 않고 카드 자리에서 포스터 자리로 커진다.
+  // 무대 시계가 출발하면(onReady) 옮기기 시작하고, 닿은 뒤 3D 포스터가 켜지고(createStage, StageItem.handoff), 다 켜지면 흐려진다.
+  // 시각·도착 자리는 lib/awards/result HANDOFF_*·handoffTarget·handoffFadeAt. 건너뛰면 바로 치운다
+  const [handoffTo, setHandoffTo] = useState<Box | null>(null);
   const [handoffGone, setHandoffGone] = useState(false);
+  // 결승에서 미리 디코딩해 둔 <img>(MatchScreen warmHandoffImg)를 그대로 붙인다
+  const handoffImg = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const host = handoffRef.current;
-    if (host === null || handoff === null) return;
-    const n = handoff.node.cloneNode(true) as HTMLElement;
-    n.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;margin:0;transform:none;box-shadow:none';
-    host.replaceChildren(n);
-  }, [handoff]);
-  const framed = frame === null ? null : frame;
+    const host = handoffImg.current;
+    if (host === null || handed === null) return;
+    host.replaceChildren(handed.img);
+  }, [handed]);
+  const moving = handoff !== null && elapsed >= 0;
   useEffect(() => {
-    if (handoff === null || framed === null || handoffTo !== null) return;
+    if (!moving || frame === null) return;
     const s = sectionRef.current!.getBoundingClientRect();
-    const to = { left: s.left + (s.width - framed.posterW) / 2, top: s.top + framed.posterTop, width: framed.posterW, height: framed.posterH };
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => setHandoffTo(to));
-    });
-    return () => {
-      cancelAnimationFrame(r1);
-      cancelAnimationFrame(r2);
-    };
-  }, [handoff, framed, handoffTo]);
+    const to = handoffTarget(frame, s);
+    // 출발 자리가 한 번 그려진 뒤에 바꾼다(같은 프레임에 바꾸면 transition 없이 도착 자리로 뛴다)
+    const r = requestAnimationFrame(() => setHandoffTo((prev) => (prev !== null && JSON.stringify(prev) === JSON.stringify(to) ? prev : to)));
+    return () => cancelAnimationFrame(r);
+  }, [moving, frame]);
+  const fadeAt = handoffFadeAt(hasImage ? artAt : 'none');
   useEffect(() => {
-    if (handoffTo === null) return;
-    const t = window.setTimeout(() => setHandoffGone(true), 1900);
+    if (!moving || fadeAt === null || startedAt.current === null) return;
+    const wait = Math.max(0, fadeAt * 1000 - (performance.now() - startedAt.current));
+    const t = window.setTimeout(() => setHandoffGone(true), wait);
     return () => window.clearTimeout(t);
-  }, [handoffTo]);
-  const handoffBox = handoffTo ?? handoff?.rect;
+  }, [moving, fadeAt]);
+  const handoffSkipped = handoff !== null && elapsed === Number.POSITIVE_INFINITY;
+  const handoffBox = handoffTo ?? handoff?.from;
 
   const vars = (frame === null
     ? {}
@@ -206,26 +222,35 @@ export default function ResultScreen({
         paused={paused}
         onReady={onReady}
         hero={winner}
+        heroHandoff={handoff !== null}
         heroFrame={frame}
         onHeroImage={(ok, at) => (ok ? setArtAt(at ?? 0) : setHasImage(false))}
       />
 
-      {handoff !== null && handoffBox !== undefined && (
+      {handoff !== null && handoffBox !== undefined && !handoffSkipped && (
         <div
-          ref={handoffRef}
+          className={styles.handoff}
           aria-hidden="true"
-          style={{
-            position: 'fixed',
-            zIndex: 2,
-            left: handoffBox.left,
-            top: handoffBox.top,
-            width: handoffBox.width,
-            height: handoffBox.height,
-            opacity: handoffGone ? 0 : 1,
-            pointerEvents: 'none',
-            transition: 'left 1.1s cubic-bezier(.45,0,.2,1), top 1.1s cubic-bezier(.45,0,.2,1), width 1.1s cubic-bezier(.45,0,.2,1), height 1.1s cubic-bezier(.45,0,.2,1), opacity 0.8s ease',
-          }}
-        />
+          data-kind={handoff.kind}
+          data-moving={handoffTo !== null || undefined}
+          data-gone={handoffGone || undefined}
+          style={
+            {
+              left: handoffBox.left,
+              top: handoffBox.top,
+              width: handoffBox.width,
+              height: handoffBox.height,
+              '--lift': handoff.lift,
+              '--move': `${HANDOFF_MOVE_S}s`,
+              '--fade': `${HANDOFF_FADE_S}s`,
+              '--photo-from': PHOTO_CARD_SCALE,
+              '--photo-to': photoResultScale(PHOTO_TRIM.x),
+            } as CSSProperties
+          }
+        >
+          <span ref={handoffImg} className={styles.handoffImg} />
+          <span className={styles.handoffBar} />
+        </div>
       )}
 
       <button

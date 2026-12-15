@@ -15,12 +15,45 @@ import { chosenPlan, CHOSEN_EXIT_MS, LOSER_FADE_MS, ROUND_BEAT_MS, ROUND_CARD_AT
 import { cardMedia, preloadUrl } from '@/lib/awards/media';
 import { upcomingIds } from '@/lib/awards/preload';
 import { currentMatch, pick as advance, progress } from '@/lib/awards/tournament';
+import type { Handoff } from '@/lib/awards/result';
 import type { AwardEntry, TournamentState } from '@/lib/awards/types';
 import { measureBrightness } from './artBrightness';
 import AwardCard from './AwardCard';
 import HighlightPlayer from './HighlightPlayer';
 import styles from './awards.module.css';
 import { putHandoff } from './handoff';
+
+/** 카드 그림(AwardArt)의 <img>와 종류. 포스터·현장 사진이 다 읽혔을 때만(그림 없는 카드는 넘길 그림이 없다) */
+function cardArt(versus: HTMLElement | null, index: number) {
+  const cover = versus?.querySelectorAll<HTMLElement>('[data-card-art]')[index];
+  const art = cover?.firstElementChild as HTMLElement | null | undefined;
+  const img = art?.querySelector('img');
+  if (cover === undefined || art == null || img == null || !img.complete || img.naturalWidth === 0) return null;
+  const kind = art.dataset.kind === 'photo' ? 'photo' : art.dataset.kind === undefined ? 'poster' : null;
+  return kind === null ? null : { cover, art, img, kind } as const;
+}
+
+/** 결승에서 고른 순간: 넘길 그림을 복제해 미리 디코딩해 둔다(결과 화면이 붙는 프레임에 바로 그리게.
+ *  넘길 때 복제하면 결과 화면이 붙는 멈춤 동안 현장 사진이 약 0.2초 빈 판이었다, 로컬 녹화) */
+function warmHandoffImg(versus: HTMLElement | null, index: number): HTMLImageElement | null {
+  const found = cardArt(versus, index);
+  if (found === null) return null;
+  const img = found.img.cloneNode() as HTMLImageElement;
+  img.removeAttribute('class');
+  img.removeAttribute('style');
+  img.decoding = 'sync';
+  void img.decode().catch(() => undefined);
+  return img;
+}
+
+/** 넘길 때: 가운데로 옮겨 선 카드 그림의 화면 자리·밝기 + 미리 디코딩한 그림 */
+function cardHandoff(versus: HTMLElement | null, id: string, index: number, img: HTMLImageElement | null): { handoff: Handoff; img: HTMLImageElement } | null {
+  const found = cardArt(versus, index);
+  if (found === null || img === null) return null;
+  const r = found.cover.getBoundingClientRect();
+  const lift = Number.parseFloat(found.art.style.getPropertyValue('--lift')) || 1;
+  return { handoff: { id, kind: found.kind, lift, from: { left: r.left, top: r.top, width: r.width, height: r.height }, at: performance.now() }, img };
+}
 
 // 대결 화면(3차 시안 v2): 머리말(영문 줄 · 라운드 · 안내) + 두 카드(항상 가로 2열, 사이에 VS 링과 빛 한 점)
 // + 되돌리기 · 전체 진행 · 처음으로(화면 아래 한 줄, 모바일은 엄지 영역). 사이트 푸터를 숨긴다(data-hide-footer). nav 흐림은 awards/layout.tsx가 맡는다.
@@ -120,16 +153,11 @@ export default function MatchScreen({
     const plan = chosenPlan(nextMatch === null, reduced, beatNext !== null);
     const { ms } = plan;
     setChosenAt({ pickIndex, id, moveMs: plan.moveMs, exitAtMs: plan.exitAtMs, more: nextMatch !== null, roundChange: beatNext !== null });
+    const handImg = nextMatch === null && !reduced ? warmHandoffImg(versusRef.current, id === a.id ? 0 : 1) : null;
     chosenTimer.current = window.setTimeout(() => {
       chosenTimer.current = null;
-      if (nextMatch === null) {
-        const arts = versusRef.current?.querySelectorAll<HTMLElement>('[data-card-art]') ?? [];
-        const el = arts[id === a.id ? 0 : 1];
-        if (el !== undefined) {
-          const r = el.getBoundingClientRect();
-          putHandoff({ node: el.cloneNode(true) as HTMLElement, rect: { left: r.left, top: r.top, width: r.width, height: r.height } });
-        } else putHandoff(null);
-      }
+      // 결승: 고른 카드 그림을 결과 화면에 넘긴다(그 그림이 결과 포스터 자리로 커진다). 동작 줄이기면 넘기지 않는다
+      if (nextMatch === null) putHandoff(cardHandoff(versusRef.current, id, id === a.id ? 0 : 1, handImg));
       setBeat(beatNext);
       onPick(id, pickIndex);
       // 다음 판으로 넘어갔으니 이 선택은 끝났다(되돌려 같은 판으로 돌아와도 선택이 되살아나 잠기지 않게)
