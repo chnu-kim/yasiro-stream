@@ -132,6 +132,7 @@ export default function AwardsStage({
   paused,
   onReady,
   hero,
+  heroHandoff = false,
   heroFrame,
   onHeroImage,
   onOpening,
@@ -144,6 +145,8 @@ export default function AwardsStage({
   onReady: () => void;
   /** 결과 화면: 내가 고른 우승작(단 가운데 포스터, 링 꼭대기 트로피). 없으면 입장 장면 */
   hero?: AwardEntry;
+  /** 결과 화면: 결승 카드 그림이 포스터 자리로 커져 오는 중(ResultScreen이 넘겨받음). 무대는 닿을 때까지 포스터를 켜지 않는다 */
+  heroHandoff?: boolean;
   /** 결과 화면 배치(ResultScreen이 글자 높이를 재서 정한다). 무대는 포스터를 이 자리에 맞춘다 */
   heroFrame?: ResultFrame | null;
   /** 우승작 그림: 못 읽으면 (false), 읽으면 (true, 나타나기 시작한 무대 시각). 무대를 못 띄우면 (false) */
@@ -154,8 +157,8 @@ export default function AwardsStage({
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
     const it = orbitItems([hero], 1)[0];
-    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(hero).kind === 'photo' };
-  }, [hero]);
+    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(hero).kind === 'photo', ...(heroHandoff ? { handoff: true } : {}) };
+  }, [hero, heroHandoff]);
   // 결과 장면: 우승작은 벽에 걸지 않는다(주인공이 벽에 한 번 더 나왔다, 결과 3차 심사 1의 6)
   const heroId = hero?.id;
   const items = useMemo(

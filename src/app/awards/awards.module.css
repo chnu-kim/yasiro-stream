@@ -2662,3 +2662,124 @@
     opacity: 0;
   }
 }
+
+/* ─── 결승 이음(2026-12-15 사용자 선택 '가'): 결승에서 고르면 머리말·아래 줄·고른 카드 이름이 0.3초에 꺼지고 그림만 남는다.
+   결과 화면(.handoff)이 그 그림을 넘겨받아 결과 포스터 자리로 키운다 ─── */
+@media (prefers-reduced-motion: no-preference) {
+  .match:has(.versus[data-chosen]:not([data-more])) .matchHeader,
+  .match:has(.versus[data-chosen]:not([data-more])) .tools,
+  .versus[data-chosen]:not([data-more]) .card[data-state='chosen'] .cardName,
+  .versus[data-chosen]:not([data-more]) .card[data-state='chosen'] .cardDate,
+  .versus[data-chosen]:not([data-more]) .card[data-state='chosen'] .play {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+}
+
+/* 넘겨받은 그림: 출발은 고른 카드와 같은 모습(금 테두리·금 막대·대결 그레이드), 옮기는 동안 결과 포스터 모습(모서리 0, 테두리·막대 없음,
+   위아래 그라데이션만 옅게)으로 바뀌고, 3D 포스터가 다 켜지면 흐려진다. 자리·시간은 ResultScreen이 lib/awards/result로 정한다 */
+.handoff {
+  position: fixed;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: var(--radius-md);
+  background: #111015;
+  box-shadow:
+    0 0 0 1px var(--gala-gold-hi),
+    0 40px 80px rgba(0, 0, 0, 0.7);
+  --ease-hand: cubic-bezier(0.45, 0, 0.2, 1);
+  transition:
+    left var(--move) var(--ease-hand),
+    top var(--move) var(--ease-hand),
+    width var(--move) var(--ease-hand),
+    height var(--move) var(--ease-hand),
+    border-radius var(--move) var(--ease-hand),
+    box-shadow var(--move) ease,
+    opacity var(--fade) ease;
+}
+
+.handoff[data-moving] {
+  border-radius: 0;
+  box-shadow:
+    0 0 0 1px rgba(233, 226, 210, 0),
+    0 40px 80px rgba(0, 0, 0, 0);
+}
+
+.handoff[data-gone] {
+  opacity: 0;
+}
+
+.handoffImg {
+  position: absolute;
+  inset: 0;
+}
+
+.handoffImg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(var(--lift, 1)) saturate(0.85) contrast(1.06);
+  transition:
+    filter var(--move) ease,
+    transform var(--move) var(--ease-hand);
+}
+
+.handoff[data-moving] img {
+  filter: brightness(var(--lift, 1)) saturate(1) contrast(1);
+}
+
+/* 현장 사진: 카드는 4:3 썸네일의 16:9 띠를 키워 3:4 칸을 채우고, 결과는 사진 칸(PHOTO_ASPECT)에 무대 사진 창과 같은 만큼 보인다 */
+.handoff[data-kind='photo'] img {
+  transform: scale(var(--photo-from));
+}
+
+.handoff[data-kind='photo'][data-moving] img {
+  transform: scale(var(--photo-to));
+}
+
+/* 카드 그레이드(.match .art::after)에서 결과 그레이드(.art::after)로 */
+.handoff::before,
+.handoff::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--move) ease;
+}
+
+.handoff::before {
+  background:
+    linear-gradient(180deg, rgba(255, 244, 224, 0.08), transparent 6%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent 45%);
+}
+
+.handoff::after {
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 238, 205, 0.04), transparent 32%, transparent 62%, rgba(7, 7, 10, 0.28));
+}
+
+.handoff[data-moving]::before {
+  opacity: 0;
+}
+
+.handoff[data-moving]::after {
+  opacity: 1;
+}
+
+/* 고른 카드의 금 막대(.holdBar 다 찬 모습). 옮기기 앞부분에 꺼진다 */
+.handoffBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  height: 4px;
+  background: var(--gala-gold-hi);
+  transition: opacity calc(var(--move) * 0.4) ease;
+}
+
+.handoff[data-moving] .handoffBar {
+  opacity: 0;
+}

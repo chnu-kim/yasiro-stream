@@ -33,7 +33,7 @@ describe("hold", () => {
     expect(p.exitAtMs + CHOSEN_EXIT_MS - CHOSEN_LABEL_OVERLAP_MS).toBe(p.ms);
   });
   it("chosenPlan: 결승은 혼자 서 있는 시간을 늘이고 꺼지지 않는다", () => {
-    expect(chosenPlan(true)).toEqual({ ms: 1560, moveMs: 300, exitAtMs: 1560 });
+    expect(chosenPlan(true)).toEqual({ ms: 600, moveMs: 300, exitAtMs: 600 });
   });
   it("chosenPlan: 동작 줄이기는 0.3초", () => {
     expect(chosenPlan(false, true).ms).toBe(CHOSEN_REDUCED_MS);

@@ -243,3 +243,66 @@ export function revealCues(base: RevealCues, art: number | null | "none"): Revea
   const name = Math.max(base.name, at);
   return { name, cta: name + (base.cta - base.name) };
 }
+
+// ── 결승 이음(2026-12-15 사용자 선택 '가'): 결승에서 고른 카드 그림이 끊기지 않고 결과 포스터 자리로 커진다 ──
+// 결과 화면이 그 그림(DOM)을 카드 자리에서 포스터 자리로 옮기고, 닿은 뒤에 3D 포스터를 켜고, 다 켜지면 DOM 그림을 흐린다.
+
+/** 화면 좌표 상자(CSS px) */
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** 결승에서 넘겨받는 그림. 포스터·현장 사진만(그림 없는 게임은 링이 이름을 감싸 옮길 그림이 없다) */
+export interface Handoff {
+  /** 우승작 id(결과 화면의 우승작과 같을 때만 쓴다) */
+  id: string;
+  kind: "poster" | "photo";
+  /** 카드 그림 밝기 상한(--lift) */
+  lift: number;
+  /** 고른 카드 그림의 화면 자리 */
+  from: Box;
+  /** 넘긴 때(performance.now, ms) */
+  at: number;
+}
+
+/** 넘긴 뒤 이 시간 안에 결과가 받아야 쓴다(새로고침·되돌리기 뒤의 옛 그림을 쓰지 않게) */
+export const HANDOFF_FRESH_MS = 4000;
+/** 카드 자리에서 포스터 자리로 옮기는 시간(초) */
+export const HANDOFF_MOVE_S = 1.1;
+/** 3D 포스터가 켜지는 무대 시각(초)과 길이. 옮기기가 거의 끝난 뒤(그 전에 켜면 다 큰 회색 포스터가 움직이는 그림 뒤로 비쳤다) */
+export const HANDOFF_LIT_AT = 1.15;
+export const HANDOFF_LIT_S = 0.15;
+/** DOM 그림이 흐려지는 시간(초)과, 3D 포스터가 다 켜진 뒤 흐리기 시작하기까지의 여유 */
+export const HANDOFF_FADE_S = 0.8;
+const HANDOFF_FADE_GAP = 0.6;
+/** 늦게 온 그림이 무대에서 나타나는 시간(createStage HERO_LATE_FADE와 같은 값) */
+export const HERO_LATE_FADE_S = 0.6;
+/** 카드의 현장 사진은 4:3 썸네일의 16:9 띠를 1.334배로 키워 3:4 칸을 채운다(awards.module.css .match .artShot img) */
+export const PHOTO_CARD_SCALE = 1.334;
+/** 결과 사진 칸(PHOTO_ASPECT)에 같은 썸네일을 cover로 채울 때: 16:9 띠의 좌우를 PHOTO_TRIM.x만큼 잘라 무대 사진 창(orbit photoWindow)과 맞춘다 */
+export function photoResultScale(trimX: number): number {
+  return 1 / (1 - 2 * trimX);
+}
+
+/** 넘겨받은 그림을 이 우승작에 쓸 수 있는가 */
+export function usableHandoff(h: Handoff | null, winnerId: string, now: number): Handoff | null {
+  if (h === null || h.id !== winnerId) return null;
+  return now - h.at >= 0 && now - h.at <= HANDOFF_FRESH_MS ? h : null;
+}
+
+/** 도착 상자: 결과 포스터 자리(무대 맨 위·가운데 기준 frame 값을 화면 좌표로) */
+export function handoffTarget(frame: Pick<ResultFrame, "posterTop" | "posterW" | "posterH">, stage: { left: number; top: number; width: number }): Box {
+  return { left: stage.left + (stage.width - frame.posterW) / 2, top: stage.top + frame.posterTop, width: frame.posterW, height: frame.posterH };
+}
+
+/** DOM 그림을 흐리기 시작하는 무대 시각(초). art: 'none' = 그림을 못 읽음(바로 흐림), null = 아직 안 옴(기다림),
+ *  수 = 3D 그림이 나타나기 시작한 무대 시각(0 이하 = 연출 시작 전에 이미 있음) */
+export function handoffFadeAt(art: number | null | "none"): number | null {
+  if (art === "none") return HANDOFF_MOVE_S;
+  if (art === null) return null;
+  const lit = Math.max(HANDOFF_LIT_AT + HANDOFF_LIT_S, art > 0 ? art + HERO_LATE_FADE_S : 0);
+  return lit + HANDOFF_FADE_GAP;
+}

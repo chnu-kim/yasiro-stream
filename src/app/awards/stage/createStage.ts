@@ -23,7 +23,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { coverCrop, PHOTO_ASPECT, photoWindow } from '@/lib/awards/orbit';
 import { artBrightness, CARD_TARGETS, COMPACT_HERO_TARGETS, lumaStats, type BrightnessTargets } from '@/lib/awards/brightness';
-import { RESULT_ARC_SPAN, resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
+import { HANDOFF_LIT_AT, HANDOFF_LIT_S, HERO_LATE_FADE_S, RESULT_ARC_SPAN, resultFrame, TROPHY_SINK, type ResultFrame } from '@/lib/awards/result';
 
 export interface StageItem {
   id: string;
@@ -31,6 +31,8 @@ export interface StageItem {
   url: string;
   /** 현장 사진(유튜브 썸네일). 결과 장면은 3:4 칸을 채우지 않고 가운데 16:9 액자로 둔다(대결 카드와 같은 규칙) */
   photo?: boolean;
+  /** 결과 우승작: 결승 카드 그림이 이 자리로 커져 오는 중(결과 화면이 넘겨받음). 닿을 때까지 포스터를 켜지 않는다 */
+  handoff?: boolean;
 }
 
 export type StageIntro = 'full' | 'short' | 'none';
@@ -182,7 +184,7 @@ const PRELOAD_MAX_MS = 2500;
 /** 결과 장면: 우승작 그림은 주인공이라 벽보다 오래(이 시간까지) 기다린 뒤 연출을 시작한다 */
 const HERO_WAIT_MS = 4500;
 /** 우승작 그림이 연출 뒤에 도착하면 이 시간(초)에 걸쳐 나타난다 */
-const HERO_LATE_FADE = 0.6;
+const HERO_LATE_FADE = HERO_LATE_FADE_S;
 const STEPS = 8;
 const STAGE_TOP = 1.6;
 /** 트로피(glb, 높이 3.19m)를 무대 크기(약 6.6)에 맞추는 배율 */
@@ -906,8 +908,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     // 그림이 늦게 오면(연출 시계가 이미 출발) 그때부터 HERO_LATE_FADE초에 걸쳐 나타난다. 오기 전에는 그리지 않는다(검은 뒤판만):
     // 지도 없는 재질 색이 회색 판으로 보였다(v2 캡처, dev 중계가 느릴 때)
     const late = heroArrivedAt === null ? 0 : heroArrivedAt <= 0 ? 1 : smooth(heroArrivedAt, heroArrivedAt + HERO_LATE_FADE, t);
+    // 결승 이음: 결승 카드 그림(DOM, ResultScreen)이 이 자리로 커지는 동안은 켜지 않는다. 먼저 켜면 다 큰 회색 포스터가
+    // 움직이는 그림 뒤로 비쳐 두 장으로 보였다(시안 가 1차 녹화). 시각은 lib/awards/result HANDOFF_*
+    const held = heroHandoff && intro !== 'none' ? smooth(HANDOFF_LIT_AT, HANDOFF_LIT_AT + HANDOFF_LIT_S, t) : 1;
     // heroLift는 감마 휘도(0~255)로 정한 배율이라 선형 재질 색에는 2.2제곱으로 곱한다(그대로 곱하면 0.5가 화면에서 약 0.73로 약했다)
-    heroMat.color.setScalar(Math.pow(heroLift, 2.2) * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal) * late);
+    heroMat.color.setScalar(Math.pow(heroLift, 2.2) * (HERO_PRE * smooth(-0.05, 0.3, t) + (1 - HERO_PRE) * reveal) * late * held);
   }
 
   function applyLights(t: number) {
@@ -1148,6 +1153,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
   };
   /** 우승작 그림이 도착한 무대 시각(초). null = 아직, 0 이하 = 연출 시계 출발 전에 도착 */
   let heroArrivedAt: number | null = null;
+  /** 결승 카드 그림이 결과 포스터 자리로 커져 오는 중(StageItem.handoff) */
+  let heroHandoff = opts.hero?.handoff === true;
   /** 우승작이 정해졌는가(awaitHero 무대는 setHero 전까지 false) */
   let heroKnown = opts.awaitHero !== true;
   /** 결과 장면에서 우승작 그림을 기다리는 중(벽 기다림 PRELOAD_MAX_MS가 지나도 연출을 미룬다. 최대 HERO_WAIT_MS) */
@@ -1343,6 +1350,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Stag
     setHero(item) {
       if (heroKnown || disposed) return;
       heroKnown = true;
+      heroHandoff = item?.handoff === true;
       if (item === null) {
         hero.visible = false;
         if (heroShadow) heroShadow.visible = false;
