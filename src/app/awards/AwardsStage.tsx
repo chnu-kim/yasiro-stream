@@ -56,12 +56,18 @@ function stageItems(entries: readonly AwardEntry[]): StageItem[] {
   return orbitItems(entries, MAX).map((it) => ({ id: it.id, url: stageTextureUrl(it.url) }));
 }
 
+/** 결과 장면 우승작 그림(무대 텍스처 주소·현장 사진 여부). 그림 없는 게임은 null */
+function heroStageItem(entry: AwardEntry): StageItem | null {
+  const it = orbitItems([entry], 1)[0];
+  return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(entry).kind === 'photo' };
+}
+
 /** 결과 화면과 같은 연출 방식(ResultScreen: 동작 줄이기면 완성 장면, 아니면 짧은 연출) */
 function resultIntro(): StageIntro {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'short';
 }
 
-export function prebuildResultStage(entries: readonly AwardEntry[]): void {
+export function prebuildResultStage(entries: readonly AwardEntry[], finalists: readonly AwardEntry[] = []): void {
   if (prebuilt !== null) return;
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
@@ -86,6 +92,7 @@ export function prebuildResultStage(entries: readonly AwardEntry[]): void {
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           compact: window.matchMedia('(max-width: 640px)').matches,
           awaitHero: true,
+          heroCandidates: finalists.map(heroStageItem).filter((it) => it !== null),
           onReady: () => cb.onReady?.(),
           onHeroImage: (ok, at) => cb.onHeroImage?.(ok, at),
         });
@@ -156,8 +163,8 @@ export default function AwardsStage({
 }) {
   const heroItem = useMemo(() => {
     if (hero === undefined) return undefined;
-    const it = orbitItems([hero], 1)[0];
-    return it === undefined ? null : { id: it.id, url: stageTextureUrl(it.url), photo: stillMedia(hero).kind === 'photo', ...(heroHandoff ? { handoff: true } : {}) };
+    const it = heroStageItem(hero);
+    return it === null ? null : { ...it, ...(heroHandoff ? { handoff: true } : {}) };
   }, [hero, heroHandoff]);
   // 결과 장면: 우승작은 벽에 걸지 않는다(주인공이 벽에 한 번 더 나왔다, 결과 3차 심사 1의 6)
   const heroId = hero?.id;

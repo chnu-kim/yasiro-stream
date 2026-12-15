@@ -172,9 +172,12 @@ function AwardsGame({ entries }: { entries: AwardEntry[] }) {
       return;
     }
     if (screen.kind !== 'play' || screen.run.picks.length !== totalMatches(screen.run) - 1) return;
-    const t = window.setTimeout(() => prebuildResultStage(nominees), RESULT_PREBUILD_MS);
+    // 결승 두 편의 그림도 미리 읽어 둔다(우승작이 될 그림이 결과 화면이 붙은 뒤에 도착하지 않게)
+    const final = currentMatch(screen.run);
+    const finalists = final === null ? [] : [final.a, final.b].map((id) => byId.get(id)).filter((e) => e !== undefined);
+    const t = window.setTimeout(() => prebuildResultStage(nominees, finalists), RESULT_PREBUILD_MS);
     return () => window.clearTimeout(t);
-  }, [screen, nominees]);
+  }, [screen, nominees, byId]);
   useEffect(() => dropResultStage, []);
 
   // 결과 화면에 들어가면 그 판을 한 번 제출한다. 같은 token은 ref로 막는다(개발 모드의 effect 두 번 실행이
