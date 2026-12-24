@@ -2,6 +2,6 @@
 /art/*
   Cache-Control: public, max-age=31536000, immutable
 
-# /awards 3D 무대 모델(GLB, CC0 에셋을 gltf-transform으로 압축). 모델을 고치면 다음 /stage/vN/으로 올린다(stage/createStage.ts 참고)
+# /awards 3D 무대 모델(GLB, 공식 그림을 보고 Blender에서 만든 트로피를 gltf-transform으로 압축). 모델을 고치면 다음 /stage/vN/으로 올린다(stage/createStage.ts 참고)
 /stage/*
   Cache-Control: public, max-age=31536000, immutable
