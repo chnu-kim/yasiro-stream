@@ -9,8 +9,10 @@ description: yasiro-stream /games의 운영 D1 게임 기록을 터미널에서 
 
 ## 준비
 
-- `.dev.vars`(1Password `chzzk-local-dev` 마운트)가 있는 디렉터리에서 실행한다. 키: `CHZZK_CLIENT_ID`·`CHZZK_CLIENT_SECRET`(검색), `ADMIN_CHANNEL_IDS`(수정자). 값은 출력하지 않는다.
-- `ADMIN_CHANNEL_IDS`가 `.dev.vars`에 없으면 사용자에게 1Password 환경에 추가해 달라고 한다. 관리자 채널 ID를 코드·커밋·스킬 문서에 적지 않는다(채널 주소로 실명이 드러난다).
+- 키: `CHZZK_CLIENT_ID`·`CHZZK_CLIENT_SECRET`(검색), `ADMIN_CHANNEL_IDS`(수정자). 환경 변수가 먼저, 없으면 `.dev.vars`. 값은 출력하지 않는다.
+  - Mac·Linux: 1Password `chzzk-local-dev`를 `.dev.vars`로 마운트한 레포 루트에서 `pnpm -s games:edit …`.
+  - Windows(마운트 미지원): `powershell -NoProfile -ExecutionPolicy Bypass -File work/tools/secrets/with-secrets.ps1 pnpm -s games:edit …`. 잠근 파일이 없다고 하면 `work/tools/secrets/cache-secrets.ps1`을 한 번 돌린다(1Password 인증 창 1회). `op run`을 명령마다 쓰면 매번 인증 창이 뜨니 쓰지 않는다.
+- `ADMIN_CHANNEL_IDS`가 1Password 환경에 없으면 사용자에게 1Password 환경에 추가해 달라고 한다. 관리자 채널 ID를 코드·커밋·스킬 문서에 적지 않는다(채널 주소로 실명이 드러난다).
 
 ## 절차
 

@@ -27,17 +27,27 @@ function fail(...lines: string[]): never {
   process.exit(1);
 }
 
+const SECRET_KEYS = ["CHZZK_CLIENT_ID", "CHZZK_CLIENT_SECRET", "ADMIN_CHANNEL_IDS"] as const;
+
+// 환경 변수가 있으면 그 값(Windows: op run 또는 work/tools/secrets/with-secrets.ps1), 없으면 .dev.vars(Mac·Linux: 1Password 마운트).
 function devVars(): Record<string, string> {
-  let text: string;
+  const vars: Record<string, string> = {};
+  let text = "";
   try {
     text = fs.readFileSync(".dev.vars", "utf8");
   } catch {
-    fail(".dev.vars가 없어요. 1Password 환경 chzzk-local-dev를 마운트해 주세요.");
+    // 파일이 없으면 환경 변수만 본다.
   }
-  const vars: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
     const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m !== null) vars[m[1]] = m[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+  for (const key of SECRET_KEYS) {
+    const v = process.env[key];
+    if (v !== undefined && v !== "") vars[key] = v;
+  }
+  if (SECRET_KEYS.every((key) => vars[key] === undefined)) {
+    fail("치지직·관리자 값이 없어요. 환경 변수로 넣거나(op run --environment …) 1Password 환경 chzzk-local-dev를 .dev.vars로 마운트해 주세요(Mac·Linux).");
   }
   return vars;
 }
@@ -100,7 +110,7 @@ if (rest[0] === "--find") {
   if (!parsed.ok) fail(parsed.error);
   let actor;
   try {
-    actor = opsActor(process.env.ADMIN_CHANNEL_IDS ?? devVars().ADMIN_CHANNEL_IDS);
+    actor = opsActor(devVars().ADMIN_CHANNEL_IDS);
   } catch (e) {
     fail((e as Error).message);
   }
