@@ -136,51 +136,61 @@ export function pickStep(names: readonly string[]): number {
 }
 
 /**
- * 누른 뒤 금빛 테두리 하나가 후보 위를 왼쪽부터 미끄러져 돈다: 멈춘 데서 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
- * laps 바퀴 돈 뒤 수상작 자리까지, 수상작 자리와 상관없이 run초 동안(사용자: "0에서 점점 가속하다가 감속하며 1등에 머무르는, 약 5~8초").
- * 속도: 처음 accel 동안 0에서 최고 속도까지(smoothstep), cruise 동안 최고 속도, 나머지 동안 0까지 줄어든다. 위치는 그 적분(rouletteAt).
- * 칸마다 켜고 끄던 첫 방식은 빠를 때 포스터 서넛이 함께 깜빡여 "렉 걸린 것 같다"(2026-12-29 사용자)는 말을 들었다:
- * 빛이 포스터 사이를 지나가지 않아 옮겨 간다는 느낌이 없었다. 그래서 테두리 하나가 연속으로 움직인다.
- * 수상작에 닿은 뒤 hold초 머물고 금빛으로 켜진다(12-27 거절된 「도는 조명」과 달리 테두리만, 다른 후보에서 멈추는 척 없음)
+ * 누른 뒤 힌트 3 시안의 금빛(포스터 테두리가 부드럽게 밝아졌다 사라짐)이 왼쪽 포스터부터 차례로 스쳐 간다.
+ * 처음엔 한 장씩 느리게, 점점 촘촘하게(빨라짐), 다시 느려져 수상작에서 빛이 사라지지 않고 머문 채 금빛으로 켜진다
+ * (2026-12-29 사용자: "차례대로 스치는 속도가 가속되다가 감속되면서 1위에 머무르도록", "0에서 점점 가속하다가 감속, 약 5~8초").
+ * laps 바퀴 + 수상작 자리, 수상작 자리와 상관없이 run초. 한 칸 넘어가는 시간은 start → min → end(curve 제곱 곡선, 합을 run에 맞춤).
+ * 거절된 것: 칸마다 0.06초에 켜고 끄기(빠를 때 깜빡여 "렉 걸린 것 같다"), 테두리 하나가 미끄러져 가기(원한 것이 아님)
  */
 export const PICK_ROULETTE = {
   laps: 4,
   run: 5,
-  accel: 0.3,
-  cruise: 0.15,
+  start: 0.7,
+  min: 0.08,
+  end: 0.7,
+  accel: 0.35,
+  decelFrom: 0.45,
+  curve: 2.2,
+  /** 힌트 3의 스침 한 번: 밝아지는 데 rise초, 사라지는 데 fade초(느릴 때). 빠를 때는 넘어가는 간격의 riseGaps·fadeGaps배로 줄인다 */
+  rise: 0.4,
+  fade: 0.5,
+  riseGaps: 1,
+  fadeGaps: 2,
   hold: 1.2,
   /** 금빛 뒤 숫자 줄과 다음 버튼까지 */
   numbers: 1.2,
 } as const;
 
-/** smoothstep(3x² − 2x³)을 0부터 x까지 적분한 값. x=1에서 0.5 */
-function smoothArea(x: number): number {
-  return x ** 3 - x ** 4 / 2;
-}
-
-/**
- * 누른 지 t초에 테두리가 간 거리(후보 칸 수, 0 ~ distance). 정수 k면 후보 k % count 위에 있다.
- * 0초와 run초에서 속도가 0이고, 그 사이에서 줄곧 앞으로만 간다
- */
-export function rouletteAt(t: number, distance: number): number {
+/** 진행률 u(0~1)에서 한 칸 넘어가는 시간(합을 맞추기 전) */
+function rouletteGap(u: number): number {
   const R = PICK_ROULETTE;
-  const u = Math.min(Math.max(t / R.run, 0), 1);
-  const a = R.accel;
-  const b = R.accel + R.cruise;
-  const total = a / 2 + R.cruise + (1 - b) / 2;
-  const d = u < a ? a * smoothArea(u / a) : u < b ? a / 2 + (u - a) : a / 2 + R.cruise + (1 - b) * (0.5 - smoothArea((1 - u) / (1 - b)));
-  return (distance * d) / total;
+  const up = Math.max(0, 1 - u / R.accel) ** R.curve;
+  const down = Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** R.curve;
+  return R.min + (R.start - R.min) * up + (R.end - R.min) * down;
 }
 
+export type Glint = { at: number; index: number; rise: number; fade: number | null };
+
 /**
- * 누른 뒤 시간표(초, 클릭부터). 테두리는 distance칸을 가서(laps 바퀴 + 수상작 자리) 수상작에 멈춘다.
- * winner에 수상작 금빛, done에 숫자 줄과 다음 버튼. 후보가 없으면 곧바로 금빛
+ * 누른 뒤 시간표(초, 클릭부터). glints[k]: at초에 후보 index 테두리가 rise초에 밝아지고 fade초에 사라진다.
+ * 마지막(수상작)은 fade가 null: 사라지지 않고 머문다. winner에 수상작 금빛, done에 숫자 줄과 다음 버튼
  */
-export function pickReveal(count: number, winner: number): { distance: number; winner: number; done: number } {
-  if (count <= 0) return { distance: 0, winner: 0, done: PICK_ROULETTE.numbers };
-  const distance = PICK_ROULETTE.laps * count + Math.min(Math.max(0, winner), count - 1);
-  const land = PICK_ROULETTE.run + PICK_ROULETTE.hold;
-  return { distance, winner: land, done: land + PICK_ROULETTE.numbers };
+export function pickReveal(count: number, winner: number): { glints: Glint[]; winner: number; done: number } {
+  if (count <= 0) return { glints: [], winner: 0, done: PICK_ROULETTE.numbers };
+  const R = PICK_ROULETTE;
+  const n = R.laps * count + Math.min(Math.max(0, winner), count - 1);
+  const gaps = Array.from({ length: n }, (_, k) => rouletteGap((k + 1) / n));
+  const scale = R.run / gaps.reduce((a, b) => a + b, 0);
+  const glints: Glint[] = [];
+  let t = 0;
+  for (let k = 0; k <= n; k++) {
+    const gap = k < n ? gaps[k] * scale : R.end;
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    glints.push({ at: r3(t), index: k % count, rise: r3(Math.min(R.rise, gap * R.riseGaps)), fade: k < n ? r3(Math.min(R.fade, gap * R.fadeGaps)) : null });
+    if (k < n) t += gap;
+  }
+  const land = R.run + R.hold;
+  return { glints, winner: land, done: land + R.numbers };
 }
 
 /** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_STAGE_WAIT_MS, pickReadyAt, pickReveal, pickStep, rouletteAt, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_STAGE_WAIT_MS, pickReadyAt, pickReveal, pickStep, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -13,6 +13,10 @@ import styles from './picks.module.css';
 // 선정 부문 발표(2026-12-28 확정, 1차 시안 A): 무대를 어둡게 → 부문 이름·설명 → 후보 넷을 흑백으로 하나씩 → 수상작만 색·금 테두리,
 // 나머지는 흐려짐 → 숫자 한 줄. 부문을 다 보면 수상작을 한 화면에 모은다.
 // 무대는 입장 장면을 완성된 채로(intro none) 깔고 그 위를 어둡게 덮는다.
+
+// 힌트 3 시안(exp/picks-click-drafts glint)의 테두리 금빛 그대로
+const GLINT_OFF = '0 0 0 1px rgba(217, 185, 104, 0), 0 0 0 rgba(255, 214, 120, 0)';
+const GLINT_ON = '0 0 0 2px rgba(255, 227, 160, 0.95), 0 0 40px rgba(255, 214, 120, 0.5)';
 
 function reduced(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,9 +52,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // show: 후보 등장 중 → ready: 클릭을 기다림 → push: 눌러서 다가가는 중 → winner → done
   const [phase, setPhase] = useState<'show' | 'ready' | 'push' | 'winner' | 'done'>('show');
   const [pushed, setPushed] = useState(false);
-  // 누른 뒤 후보 위를 미끄러져 도는 금빛 테두리(하나). 매 프레임 위치만 바꾸므로 state가 아니라 DOM을 직접 움직인다
+  // 누른 뒤 포스터 테두리를 스치는 금빛(힌트 3의 glint). 스침마다 Web Animation 하나, 수상작 금빛이 켜지면 모두 걷어 낸다
   const rowRef = useRef<HTMLOListElement>(null);
-  const frameRef = useRef<HTMLLIElement>(null);
+  const glintsRef = useRef<Animation[]>([]);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
   // 부문마다 같은 간격: 가장 긴 이름을 다 읽을 시간(pickStep)
@@ -76,48 +80,29 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const plan = useMemo(() => pickReveal(count, winnerAt), [count, winnerAt]);
   useEffect(() => {
     const row = rowRef.current;
-    const frame = frameRef.current;
-    if (!pushed || reduced() || row === null || frame === null || count === 0) return;
-    // 포스터 자리는 transform(다가가기)과 무관한 offset으로 잰다. 테두리도 같은 줄 안에 있어 함께 커진다
-    const spots = [...row.querySelectorAll<HTMLElement>('[data-poster]')].map((p) => {
-      let x = 0;
-      let y = 0;
-      for (let e: HTMLElement | null = p; e !== null && e !== row; e = e.offsetParent as HTMLElement | null) {
-        x += e.offsetLeft;
-        y += e.offsetTop;
-      }
-      return { x, y, w: p.offsetWidth, h: p.offsetHeight };
-    });
-    if (spots.length !== count) return;
-    // 한 줄이면 끝 칸에서 오른쪽으로 빠져나가 첫 칸 왼쪽에서 들어온다(되돌아 쓸고 가지 않게). 2×2면 다음 칸으로 곧장 간다
-    const oneRow = spots[0].y === spots[count - 1].y;
-    const pitch = count > 1 ? spots[1].x - spots[0].x : 0;
-    frame.style.width = `${spots[0].w}px`;
-    frame.style.height = `${spots[0].h}px`;
-    let raf = 0;
-    const start = performance.now();
-    const draw = (now: number) => {
-      const d = rouletteAt((now - start) / 1000, plan.distance);
-      const k = Math.floor(d);
-      const f = d - k;
-      const a = spots[k % count];
-      const b = spots[(k + 1) % count];
-      let x = a.x + (b.x - a.x) * f;
-      let y = a.y + (b.y - a.y) * f;
-      let o = 1;
-      if (oneRow && k % count === count - 1 && f > 0) {
-        // 앞 절반은 끝 칸에서 오른쪽으로 빠지며 흐려지고, 뒤 절반은 첫 칸 왼쪽에서 들어오며 짙어진다
-        x = f < 0.5 ? a.x + pitch * f : b.x - pitch * (1 - f);
-        y = a.y;
-        o = Math.abs(1 - 2 * f);
-      }
-      frame.style.transform = `translate(${x}px, ${y}px)`;
-      frame.style.opacity = String(o);
-      if (d < plan.distance) raf = requestAnimationFrame(draw);
+    if (!pushed || reduced() || row === null || count === 0) return;
+    const posters = [...row.querySelectorAll<HTMLElement>('[data-poster]')];
+    if (posters.length !== count) return;
+    const anims = glintsRef.current;
+    const ts = plan.glints.map((g) =>
+      window.setTimeout(() => {
+        const total = g.rise + (g.fade ?? 0);
+        const frames: Keyframe[] =
+          g.fade === null
+            ? [{ boxShadow: GLINT_OFF, easing: 'ease-in-out' }, { boxShadow: GLINT_ON }]
+            : [{ boxShadow: GLINT_OFF, easing: 'ease-in-out' }, { boxShadow: GLINT_ON, offset: g.rise / total, easing: 'ease-in-out' }, { boxShadow: GLINT_OFF }];
+        anims.push(posters[g.index].animate(frames, { duration: total * 1000, fill: g.fade === null ? 'forwards' : 'none' }));
+      }, g.at * 1000),
+    );
+    return () => {
+      ts.forEach((x) => window.clearTimeout(x));
+      anims.splice(0).forEach((x) => x.cancel());
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
   }, [pushed, index, count, plan]);
+  // 수상작이 금빛으로 켜지면 머물던 스침을 걷어 내 금빛(CSS)이 이어받게 한다
+  useEffect(() => {
+    if (phase === 'winner') glintsRef.current.splice(0).forEach((x) => x.cancel());
+  }, [phase]);
 
   useEffect(() => {
     if (!pushed) return;
@@ -192,7 +177,6 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 {n.winner && <span className={styles.num}>{n.line}</span>}
               </li>
             ))}
-            <li className={styles.frame} ref={frameRef} data-on={(pushed && !revealed) || undefined} aria-hidden="true" />
           </ol>
           <div className={styles.actions} data-show={phase === 'done' || undefined} inert={phase !== 'done'}>
             <button type="button" className={stage.resultAction} onClick={() => go(index + 1)}>
