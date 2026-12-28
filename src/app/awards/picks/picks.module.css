@@ -356,9 +356,10 @@
   position: absolute;
   left: 12%;
   right: 12%;
-  bottom: -18px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #e7c97a 30%, #e7c97a 70%, transparent);
+  bottom: -10px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ffe3a0 30%, #ffe3a0 70%, transparent);
+  box-shadow: 0 0 18px 4px rgba(255, 214, 120, 0.45);
   opacity: 0;
   transition: opacity 0.5s ease;
   pointer-events: none;
@@ -371,10 +372,10 @@
 @keyframes linePulse {
   0%,
   100% {
-    opacity: 0.12;
+    opacity: 0.1;
   }
   50% {
-    opacity: 0.85;
+    opacity: 1;
   }
 }
 
@@ -403,8 +404,8 @@
   }
   12% {
     box-shadow:
-      0 0 0 1px rgba(231, 201, 122, 0.85),
-      0 0 26px rgba(217, 185, 104, 0.28);
+      0 0 0 2px rgba(255, 227, 160, 0.95),
+      0 0 40px rgba(255, 214, 120, 0.5);
   }
 }
 
