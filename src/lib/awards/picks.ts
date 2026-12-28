@@ -137,26 +137,31 @@ export function pickStep(names: readonly string[]): number {
 
 /**
  * 누른 뒤 금빛 테두리가 후보를 왼쪽부터 차례로 돈다: 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
- * laps 바퀴 돈 뒤 수상작 자리까지. 한 칸 머무는 시간은 start에서 min까지 줄었다가(처음 accel 구간) decelFrom부터 end까지 는다.
- * 수상작에서는 hold초 머문 뒤 금빛으로 켜진다. hold > end라 가장 오래 머무는 칸은 늘 수상작이다
- * (속도가 0까지 떨어지는 곡선은 수상작 바로 앞 칸에서 1초 가까이 머물러 "멈추는 척"처럼 보였다, 12-27 거절된 연출)
+ * laps 바퀴 돈 뒤 수상작 자리까지, 수상작 자리와 상관없이 run초 동안(2026-12-29 사용자: "0에서 점점 가속하다가 감속하며 1등에 머무르는, 약 5~8초").
+ * 한 칸 머무는 시간은 거의 멈춘 듯한 start에서 min까지 줄었다가(처음 accel 구간) decelFrom부터 end까지 다시 는다(curve 제곱 곡선, 합을 run에 맞춤).
+ * 수상작에서는 hold초 머문 뒤 금빛으로 켜진다. hold가 어느 칸보다 길어 가장 오래 머무는 칸은 늘 수상작이다
+ * (수상작 앞 칸이 수상작보다 오래 머물면 "멈추는 척"처럼 보였다, 12-27 거절된 연출)
  */
 export const PICK_ROULETTE = {
-  laps: 3,
-  start: 0.3,
-  min: 0.08,
-  end: 0.42,
-  accel: 0.3,
-  decelFrom: 0.55,
-  hold: 0.7,
+  laps: 5,
+  run: 5,
+  start: 0.7,
+  min: 0.07,
+  end: 0.7,
+  accel: 0.35,
+  decelFrom: 0.45,
+  curve: 2.2,
+  hold: 1.2,
   /** 금빛 뒤 숫자 줄과 다음 버튼까지 */
   numbers: 1.2,
 } as const;
 
-/** 진행률 u(0~1)에서 한 칸 머무는 시간 */
+/** 진행률 u(0~1)에서 한 칸 머무는 시간(합을 맞추기 전) */
 function rouletteGap(u: number): number {
   const R = PICK_ROULETTE;
-  return R.min + (R.start - R.min) * Math.max(0, 1 - u / R.accel) ** 2 + (R.end - R.min) * Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** 2;
+  const up = Math.max(0, 1 - u / R.accel) ** R.curve;
+  const down = Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** R.curve;
+  return R.min + (R.start - R.min) * up + (R.end - R.min) * down;
 }
 
 /**
@@ -167,10 +172,12 @@ export function pickReveal(count: number, winner: number): { hops: number[]; win
   const hops: number[] = [];
   if (count > 0) {
     const n = PICK_ROULETTE.laps * count + Math.min(Math.max(0, winner), count - 1);
+    const gaps = Array.from({ length: n }, (_, k) => rouletteGap((k + 1) / n));
+    const scale = PICK_ROULETTE.run / gaps.reduce((a, b) => a + b, 0);
     let t = 0;
     hops.push(0);
-    for (let k = 1; k <= n; k++) {
-      t += rouletteGap(k / n);
+    for (const g of gaps) {
+      t += g * scale;
       hops.push(Math.round(t * 1000) / 1000);
     }
   }

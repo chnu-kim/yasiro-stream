@@ -126,6 +126,14 @@ describe("pickReveal", () => {
     expect(r.winner).toBeCloseTo(r.hops[r.hops.length - 1] + PICK_ROULETTE.hold);
     expect(r.done).toBeCloseTo(r.winner + PICK_ROULETTE.numbers);
   });
+  it("수상작 자리와 상관없이 run초에 멈추고, 누른 뒤 금빛까지 5~8초(사용자 요청)", () => {
+    for (const w of [0, 1, 2, 3]) {
+      const r = pickReveal(4, w);
+      expect(r.hops[r.hops.length - 1]).toBeCloseTo(PICK_ROULETTE.run, 2);
+      expect(r.winner).toBeGreaterThanOrEqual(5);
+      expect(r.winner).toBeLessThanOrEqual(8);
+    }
+  });
   it("한 칸 머무는 시간이 처음엔 줄고(빨라짐) 끝으로 가며 늘고(느려짐), 수상작보다 오래 머무는 칸은 없다", () => {
     const { hops } = pickReveal(4, 3);
     const gaps = hops.slice(1).map((x, i) => x - hops[i]);
