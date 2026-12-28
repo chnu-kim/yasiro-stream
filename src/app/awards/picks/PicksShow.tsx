@@ -14,6 +14,13 @@ import styles from './picks.module.css';
 // 나머지는 흐려짐 → 숫자 한 줄. 부문을 다 보면 수상작을 한 화면에 모은다.
 // 무대는 입장 장면을 완성된 채로(intro none) 깔고 그 위를 어둡게 덮는다.
 
+// 비교용(머지 금지): 클릭 뒤 수상작·숫자 줄 시각. e 더 오래·끝에서 빨라짐 / f 멈춤 뒤 숨 고르기 / g 점점 어두워짐
+const DRAFT_REVEAL: Record<string, { push: number; done: number }> = {
+  e: { push: 2.8, done: 4.0 },
+  f: { push: 2.5, done: 3.7 },
+  g: { push: 2.4, done: 3.6 },
+};
+
 function reduced(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -66,16 +73,25 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
     return () => window.clearTimeout(t);
   }, [stageReady, index, sections.length, count]);
 
+  // 비교용 시안(머지 금지): ?h=1|2|3 기다리는 동안 힌트 움직임, ?v=e|f|g 클릭 뒤 긴장감 변주
+  const [draft, setDraft] = useState<{ v?: string; h?: string }>({});
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 비교용 시안, 머지 금지
+    setDraft({ v: q.get('v') ?? undefined, h: q.get('h') ?? undefined });
+  }, []);
+  const cue = (draft.v && DRAFT_REVEAL[draft.v]) || PICK_REVEAL;
+
   useEffect(() => {
     if (!pushed) return;
     const k = reduced() ? 0 : 1000;
-    const a = window.setTimeout(() => setPhase('winner'), PICK_REVEAL.push * k);
-    const b = window.setTimeout(() => setPhase('done'), PICK_REVEAL.done * k);
+    const a = window.setTimeout(() => setPhase('winner'), cue.push * k);
+    const b = window.setTimeout(() => setPhase('done'), cue.done * k);
     return () => {
       window.clearTimeout(a);
       window.clearTimeout(b);
     };
-  }, [pushed, index]);
+  }, [pushed, index, cue]);
 
   const reveal = () => {
     if (phase !== 'ready') return;
@@ -117,6 +133,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           key={section.category}
           className={styles.show}
           data-push={pushed || undefined}
+          data-v={draft.v}
+          data-h={draft.h}
+          data-ready={phase === 'ready' || phase === 'push' || undefined}
           style={{ '--push-for': `${PICK_REVEAL.push}s` } as CSSProperties}
         >
           <header className={styles.head}>

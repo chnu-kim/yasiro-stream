@@ -322,3 +322,222 @@
     font-size: 13px;
   }
 }
+
+/* ══ 비교용 시안(exp/picks-click-drafts, 머지 금지) ══ */
+
+/* 힌트 ?h=1: 기다리는 동안 후보 줄이 숨 쉬듯 아주 조금 커졌다 작아짐(누른 뒤 다가가는 동안도 이어지고, 수상작이 정해지면 멈춤) */
+@keyframes breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.015;
+  }
+}
+
+.show[data-h='1'][data-ready] .row {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+
+.show[data-h='1'][data-ready][data-push] .row {
+  animation:
+    pushIn var(--push-for) cubic-bezier(0.45, 0, 0.75, 1) forwards,
+    breathe 2.6s ease-in-out infinite;
+}
+
+/* 힌트 ?h=2: 후보 줄 아래 가는 금빛 선이 밝아졌다 어두워짐을 되풀이, 누르면 사라짐 */
+.show[data-h='2'] .row {
+  position: relative;
+}
+
+.show[data-h='2'] .row::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e7c97a 30%, #e7c97a 70%, transparent);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.show[data-h='2'][data-ready]:not([data-push]) .row::after {
+  animation: linePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes linePulse {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* 힌트 ?h=3: 포스터 테두리에 금빛이 왼쪽부터 차례로 한 번씩 스침을 되풀이, 누르면 멈춤 */
+.show[data-h='3'][data-ready]:not([data-push]) .nominee .poster {
+  animation: glint 3.2s ease-in-out infinite;
+}
+
+.show[data-h='3'][data-ready]:not([data-push]) .nominee:nth-child(2) .poster {
+  animation-delay: 0.4s;
+}
+
+.show[data-h='3'][data-ready]:not([data-push]) .nominee:nth-child(3) .poster {
+  animation-delay: 0.8s;
+}
+
+.show[data-h='3'][data-ready]:not([data-push]) .nominee:nth-child(4) .poster {
+  animation-delay: 1.2s;
+}
+
+@keyframes glint {
+  0%,
+  28%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(217, 185, 104, 0);
+  }
+  12% {
+    box-shadow:
+      0 0 0 1px rgba(231, 201, 122, 0.85),
+      0 0 26px rgba(217, 185, 104, 0.28);
+  }
+}
+
+/* 긴장감 변주 공통(?v=e|f|g): 더 밝은 금빛 + 보이는 빛줄기 + 짧은 밝아짐 */
+.show:is([data-v='e'], [data-v='f'], [data-v='g']) .nominee[data-state='win'] .poster {
+  transition-duration: 0.3s;
+  animation: flareStrong 1.6s ease-out forwards;
+}
+
+@keyframes flareStrong {
+  0% {
+    box-shadow: 0 0 0 1px #d9b968, 0 0 0 rgba(255, 214, 120, 0);
+  }
+  14% {
+    box-shadow: 0 0 0 2px #fff0c4, 0 0 150px rgba(255, 214, 120, 0.9);
+  }
+  100% {
+    box-shadow: 0 0 0 1px #d9b968, 0 0 48px rgba(217, 185, 104, 0.35);
+  }
+}
+
+.show:is([data-v='e'], [data-v='f'], [data-v='g']) .nominee[data-state='win'] .poster::after {
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 244, 214, 0.85) 50%, transparent 62%);
+  animation: sheen 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) 0.05s forwards;
+}
+
+.show:is([data-v='e'], [data-v='f'], [data-v='g']) .nominee[data-state='win'] .poster::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(255, 236, 190, 1);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  animation: lift 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes lift {
+  15% {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* e: 누른 뒤 더 오래(2.8초)·더 깊이(1.10배) 다가가고 끝으로 갈수록 빨라짐 */
+.show[data-v='e'][data-push] .row {
+  animation: pushInDeep 2.8s cubic-bezier(0.7, 0, 0.95, 0.55) forwards;
+}
+
+@keyframes pushInDeep {
+  to {
+    transform: scale(var(--push-deep, 1.1));
+  }
+}
+
+.show[data-v='e'][data-push] .head {
+  animation:
+    rise 0.9s ease 0.3s forwards,
+    headBack 2.8s ease forwards;
+}
+
+/* f: 2초 다가가다 멈추고 후보 넷이 함께 어두워짐 → 0.5초 숨 고르기 → 수상작이 빠르게 켜짐 */
+.show[data-v='f'][data-push] .row {
+  animation: pushIn 2s cubic-bezier(0.45, 0, 0.55, 1) forwards;
+}
+
+.show[data-v='f'][data-push] .head {
+  animation:
+    rise 0.9s ease 0.3s forwards,
+    headBack 2s ease forwards;
+}
+
+.show[data-v='f'][data-push] .nominee:not([data-state]) .poster {
+  animation: hush 0.4s ease 2s forwards;
+}
+
+.show[data-v='f'] .nominee[data-state='lose'] .poster {
+  filter: grayscale(1) brightness(0.35);
+}
+
+@keyframes hush {
+  to {
+    filter: grayscale(1) brightness(0.35);
+  }
+}
+
+/* g: 다가가는 2.4초 동안 후보 넷과 무대가 함께 조금씩 어두워져 금빛 대비가 커짐 */
+.show[data-v='g'][data-push] .row {
+  animation: pushIn 2.4s cubic-bezier(0.45, 0, 0.75, 1) forwards;
+}
+
+.show[data-v='g'][data-push] .head {
+  animation:
+    rise 0.9s ease 0.3s forwards,
+    headBack 2.4s ease forwards;
+}
+
+.show[data-v='g'][data-push] .nominee:not([data-state]) .poster {
+  animation: sink 2.4s ease-in forwards;
+}
+
+@keyframes sink {
+  to {
+    filter: grayscale(1) brightness(0.42);
+  }
+}
+
+.show[data-v='g'] .nominee[data-state='lose'] .poster {
+  filter: grayscale(1) brightness(0.42);
+}
+
+.show[data-v='g'][data-push]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #000;
+  opacity: 0;
+  animation: stageSink 2.4s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes stageSink {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 700px) {
+  .show[data-v] .row {
+    --push-deep: 1.04;
+  }
+}
