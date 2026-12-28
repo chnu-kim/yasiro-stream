@@ -237,3 +237,122 @@
     font-size: 13px;
   }
 }
+
+/* ── 시안(exp 브랜치 전용) ── */
+
+/* a: 스플래툰 결과처럼 빈 시간 동안 후보 줄로 천천히 다가감 */
+.show[data-v='a'] .row {
+  animation: pushIn 3.2s cubic-bezier(0.45, 0, 0.75, 1) 2.4s forwards;
+}
+
+@keyframes pushIn {
+  to {
+    transform: scale(1.07);
+  }
+}
+
+.show[data-v='a'] .head {
+  animation:
+    rise 0.9s ease 0.3s forwards,
+    headBack 3.2s ease 2.4s forwards;
+}
+
+@keyframes headBack {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* b: Kahoot 시상대처럼 넷이 함께 어두워졌다가 한 자리만 빛을 받음 */
+.show[data-v='b'] .nominee:not([data-state]) .poster {
+  animation: lightsDown 0.9s ease 3.6s forwards;
+}
+
+.show[data-v='b'] .nominee:not([data-state]) .name {
+  animation: nameDown 0.9s ease 3.6s forwards;
+}
+
+@keyframes lightsDown {
+  to {
+    filter: grayscale(1) brightness(0.22);
+  }
+}
+
+@keyframes nameDown {
+  to {
+    opacity: 0.3;
+  }
+}
+
+.show[data-v='b'] .nominee[data-state='lose'] .poster {
+  filter: grayscale(1) brightness(0.22);
+}
+
+.show[data-v='b'] .nominee {
+  position: relative;
+}
+
+.show[data-v='b'] .nominee::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  width: 260%;
+  height: 125%;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse 34% 60% at 50% 18%, rgba(255, 233, 180, 0.2), rgba(255, 233, 180, 0) 70%),
+    linear-gradient(180deg, rgba(255, 236, 190, 0) 0%, rgba(255, 236, 190, 0.14) 100%);
+  clip-path: polygon(44% 0, 56% 0, 78% 100%, 22% 100%);
+  filter: blur(14px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 45%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 45%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: opacity 0.5s ease;
+}
+
+.show[data-v='b'] .nominee[data-state='win']::before {
+  opacity: 1;
+}
+
+.show[data-v='b'] .nominee[data-state='win'] .poster {
+  transition-duration: 0.45s;
+}
+
+/* c: 오버워치 카드처럼 빨리 정하고, 그 순간 수상작에 금빛이 한 번 번졌다가 금테로 가라앉음 */
+.show[data-v='c'] .nominee[data-state='win'] .poster {
+  transition-duration: 0.35s;
+  animation: flare 1.4s ease-out forwards;
+}
+
+@keyframes flare {
+  0% {
+    box-shadow: 0 0 0 1px #d9b968, 0 0 0 rgba(255, 214, 120, 0);
+  }
+  18% {
+    box-shadow: 0 0 0 2px #ffe3a0, 0 0 110px rgba(255, 214, 120, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 1px #d9b968, 0 0 48px rgba(217, 185, 104, 0.35);
+  }
+}
+
+.show[data-v='c'] .nominee[data-state='win'] .poster::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 240, 200, 0.55) 50%, transparent 60%);
+  transform: translateX(-70%);
+  animation: sheen 0.9s ease-out 0.05s forwards;
+  pointer-events: none;
+}
+
+@keyframes sheen {
+  to {
+    transform: translateX(70%);
+  }
+}

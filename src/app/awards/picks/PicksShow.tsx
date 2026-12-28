@@ -14,6 +14,12 @@ import styles from './picks.module.css';
 // 나머지는 흐려짐 → 숫자 한 줄. 부문을 다 보면 수상작을 한 화면에 모은다.
 // 무대는 입장 장면을 완성된 채로(intro none) 깔고 그 위를 어둡게 덮는다.
 
+const DRAFT_CUES: Record<string, { winner: number; done: number }> = {
+  a: { winner: 5.6, done: 6.8 },
+  b: { winner: 5.0, done: 6.2 },
+  c: { winner: 3.6, done: 4.8 },
+};
+
 function reduced(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -46,18 +52,24 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   }, []);
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<'show' | 'winner' | 'done'>('show');
+  // 시안 비교용(exp 브랜치 전용): ?v=a 다가가기, b 암전 뒤 한 자리 조명, c 빨리 정하고 금빛
+  const [variant, setVariant] = useState('');
+  useEffect(() => {
+    setVariant(new URLSearchParams(window.location.search).get('v') ?? '');
+  }, []);
+  const cues = DRAFT_CUES[variant] ?? PICK_CUES;
 
   useEffect(() => {
     if (index >= sections.length) return;
     // 동작 줄이기면 곧바로 끝 장면(타이머 0)
     const k = reduced() ? 0 : 1000;
-    const a = window.setTimeout(() => setPhase('winner'), PICK_CUES.winner * k);
-    const b = window.setTimeout(() => setPhase('done'), PICK_CUES.done * k);
+    const a = window.setTimeout(() => setPhase('winner'), cues.winner * k);
+    const b = window.setTimeout(() => setPhase('done'), cues.done * k);
     return () => {
       window.clearTimeout(a);
       window.clearTimeout(b);
     };
-  }, [index, sections.length]);
+  }, [index, sections.length, cues]);
 
   const go = (i: number) => {
     setPhase('show');
@@ -76,7 +88,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
       <div className={styles.dim} aria-hidden="true" />
 
       {section !== undefined ? (
-        <div key={section.category} className={styles.show}>
+        <div key={`${section.category}-${variant}`} className={styles.show} data-v={variant || undefined}>
           <header className={styles.head}>
             <h1 className={styles.title}>{section.title}</h1>
             <p className={styles.sub}>{section.description}</p>
