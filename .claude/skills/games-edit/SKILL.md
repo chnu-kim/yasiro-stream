@@ -14,6 +14,8 @@ description: yasiro-stream /games의 운영 D1 게임 기록을 터미널에서 
   - Windows(마운트 미지원): `powershell -NoProfile -ExecutionPolicy Bypass -File work/tools/secrets/with-secrets.ps1 pnpm -s games:edit …`. 잠근 파일이 없다고 하면 `work/tools/secrets/cache-secrets.ps1`을 한 번 돌린다(1Password 인증 창 1회). `op run`을 명령마다 쓰면 매번 인증 창이 뜨니 쓰지 않는다.
 - `ADMIN_CHANNEL_IDS`가 1Password 환경에 없으면 사용자에게 1Password 환경에 추가해 달라고 한다. 관리자 채널 ID를 코드·커밋·스킬 문서에 적지 않는다(채널 주소로 실명이 드러난다).
 
+먼저 `docs/agent/games.md`를 읽는다(규칙·배포 순서. 2026-12-28 CLAUDE.md에서 옮김).
+
 ## 절차
 
 1. 대상 찾기: `pnpm -s games:edit --find "키워드"` (숨긴 게임 포함, 다시보기 수·하이라이트 수·version 표시). 이름이 비슷한 항목을 모두 확인한다.
@@ -45,7 +47,7 @@ description: yasiro-stream /games의 운영 D1 게임 기록을 터미널에서 
 
 - `update.patch`: 키 없음 = 그대로, `null` = 비우기. `vods`를 주면 전체 교체.
 - `update.patch.posterUrl`: 포스터만 바꾼다(카테고리 없는 게임에 Steam 라이브러리 캡슐 붙이기 등). `null`은 포스터만 지우고 categoryId는 남긴다. `category`와 같이 주면 posterUrl이 이긴다. 호스트는 `isPosterUrl`(pstatic.net 또는 `shared.akamai.steamstatic.com`·`cdn.cloudflare.steamstatic.com`)만. 요약은 "포스터 바뀜". 치지직 카테고리가 있는 게임은 카테고리 포스터를 그대로 둔다: 코드는 막지 않으므로, 미리보기에 `주의: <id>는 치지직 카테고리(…)가 있어요.` 줄(뒤는 "카테고리 포스터를 덮어써요" 또는 "--apply 전에 확인해 주세요")이 보이면 그 작업을 빼고 다시 미리보기한 뒤 `--apply`한다.
-- Steam 포스터를 운영에 처음 넣을 때는 Steam 호스트를 허용하는 코드가 배포된 뒤에, 그 코드가 머지된 체크아웃에서 실행한다(옛 코드는 그 게임의 수정·export를 거부한다. CLAUDE.md '/games' 포스터 항목).
+- Steam 포스터를 운영에 처음 넣을 때는 Steam 호스트를 허용하는 코드가 배포된 뒤에, 그 코드가 머지된 체크아웃에서 실행한다(옛 코드는 그 게임의 수정·export를 거부한다. docs/agent/games.md 포스터 항목).
 - `move-vods`: `dates`·`urls`가 없으면 전부 옮긴다. 대상에 이미 있는 영상은 중복으로 넣지 않는다. `hideFrom`이면 원래 게임을 숨긴다.
 - `highlight`: 그 게임의 다시보기 중 URL(형식 무관, 같은 영상 ID)이 같은 한 편의 하이라이트 시작 시각을 넣거나(`"1:23:45"`·`"83:20"`·`"45"`·`"1h23m45s"`·초 숫자) 지운다(`null`). 24시간 미만. 요약은 '하이라이트 바뀜'. /awards 대결 카드가 이 시각부터 재생한다.
 - `update.patch.lastPlayed`·`add.input.lastPlayed`: 마지막 플레이 `"YYYY-MM-DD"` | `null`(patch만. 지우면 첫 플레이로 대신한다). **마지막 플레이의 정본이다**(#60): 다시보기 날짜로 계산하지 않으므로, 다시보기를 넣을 때(`add`·`update.patch.vods`·`move-vods`) 그 날이 지금 마지막 플레이보다 늦으면 같은 작업의 patch에 `lastPlayed`도 함께 넣는다. 빠뜨리면 미리보기에 `주의: <id> 다시보기 날짜(…)가 마지막 플레이(…)보다 늦어요. lastPlayed도 바꿀지 확인해 주세요.` 줄이 붙는다(자동으로 바꾸지 않는다. move-vods는 이어서 대상 게임에 `update` `lastPlayed`를 넣는다). `add`에서 비우면 첫 플레이 날짜로 저장한다. 첫 플레이보다 이르면 검증 실패. 요약은 "마지막 플레이 바뀜". `--find` 출력의 `last_played`가 저장값이다. **원격에 0014(`games.last_played`)가 적용되기 전에는 이 코드의 `games:edit`를 쓰지 않는다**(운영 사본을 올리다 실패하거나 원격 UPDATE가 "no such column"으로 실패한다).

@@ -34,6 +34,10 @@ const cases = [
   ['게이트: 에이전트 조사 결과를 대조 없이 전달하면 막힘', run('reply-gate', { transcript_path: transcript([user('조사해'), user('[Subagent hand-back] 결과'), said('결과입니다')]) }), (r) => r.out.includes('research-verify')],
   ['게이트: 대조 스킬 연 뒤에는 통과', run('reply-gate', { transcript_path: transcript([user('조사해'), skill('research-verify'), user('[Subagent hand-back] 결과'), said('결과입니다')]) }), (r) => r.out === ''],
   ['게이트: 두 번째 멈춤(stop_hook_active)은 통과', run('reply-gate', { stop_hook_active: true, transcript_path: transcript([user('문구'), said(draft)]) }), (r) => r.out === ''],
+  ['문서: awards 코드를 문서 안 읽고 고치면 막힘', run('doc-guard', { tool_input: { file_path: `${root}/src/lib/awards/result.ts` }, transcript_path: transcript([user('고쳐')]) }), (r) => r.code === 2],
+  ['문서: awards 문서를 읽었으면 통과', run('doc-guard', { tool_input: { file_path: `${root}/src/lib/awards/result.ts` }, transcript_path: transcript([user('고쳐'), { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: `${root}/docs/agent/awards.md`.replace(/\//g, '\\') } }] } }]) }), (r) => r.code === 0],
+  ['문서: games 문서만 읽고 awards 고치면 막힘', run('doc-guard', { tool_input: { file_path: `${root}/src/app/awards/page.tsx` }, transcript_path: transcript([user('고쳐'), { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: `${root}/docs/agent/games.md` } }] } }]) }), (r) => r.code === 2],
+  ['문서: 관계없는 파일은 통과', run('doc-guard', { tool_input: { file_path: `${root}/src/lib/json.ts` }, transcript_path: transcript([user('고쳐')]) }), (r) => r.code === 0],
 ];
 let fail = 0;
 for (const [name, r, ok] of cases) { const pass = ok(r); if (!pass) fail++; console.log(`${pass ? '통과' : '실패'}  ${name}${pass ? '' : `  (exit ${r.code}, out ${JSON.stringify(r.out)}, err ${JSON.stringify(r.err)})`}`); }
