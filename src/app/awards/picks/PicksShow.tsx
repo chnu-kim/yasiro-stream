@@ -19,6 +19,9 @@ const DRAFT_CUES: Record<string, { winner: number; done: number }> = {
   b: { winner: 5.0, done: 6.2 },
   c: { winner: 3.6, done: 4.8 },
   d: { winner: 4.6, done: 5.8 },
+  e: { winner: 5.2, done: 6.4 },
+  f: { winner: 4.9, done: 6.1 },
+  g: { winner: 4.8, done: 6.0 },
 };
 
 function reduced(): boolean {
