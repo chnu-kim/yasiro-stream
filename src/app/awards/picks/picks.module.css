@@ -247,7 +247,7 @@
 
 @keyframes pushIn {
   to {
-    transform: scale(1.07);
+    transform: scale(var(--push, 1.07));
   }
 }
 
@@ -429,7 +429,7 @@
 
 @keyframes pushInDeep {
   to {
-    transform: scale(1.1);
+    transform: scale(var(--push-deep, 1.1));
   }
 }
 
@@ -504,5 +504,13 @@
 @keyframes stageSink {
   to {
     opacity: 0.45;
+  }
+}
+
+/* 휴대폰(2×2): 다가가면 수상작이 화면 끝에 닿고 왼쪽 칸이 잘렸다 */
+@media (max-width: 700px) {
+  .show[data-v] .row {
+    --push: 1.03;
+    --push-deep: 1.04;
   }
 }
