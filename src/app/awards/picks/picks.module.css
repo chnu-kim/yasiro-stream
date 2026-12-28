@@ -210,7 +210,11 @@
 .nominee[data-state='win'] .num,
 .summaryItem .num {
   opacity: 1;
-  /* 정리 화면은 칸이 좁아(1280px에서 153px) 한 줄로 두면 옆 칸 숫자와 겹쳤다. 줄바꿈은 numPart 사이에서만 */
+}
+
+/* 정리 화면은 칸이 좁아(1280px에서 153px) 한 줄로 두면 옆 칸 숫자와 겹쳤다. 줄바꿈은 numPart 사이에서만.
+   발표 화면 숫자 줄은 한 줄 그대로(위 규칙과 묶었더니 「배」만 다음 줄로 떨어졌다) */
+.summaryItem .num {
   white-space: normal;
 }
 
