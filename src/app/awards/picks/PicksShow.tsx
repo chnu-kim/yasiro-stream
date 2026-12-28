@@ -18,6 +18,7 @@ const DRAFT_CUES: Record<string, { winner: number; done: number }> = {
   a: { winner: 5.6, done: 6.8 },
   b: { winner: 5.0, done: 6.2 },
   c: { winner: 3.6, done: 4.8 },
+  d: { winner: 4.6, done: 5.8 },
 };
 
 function reduced(): boolean {
@@ -52,7 +53,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   }, []);
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<'show' | 'winner' | 'done'>('show');
-  // 시안 비교용(exp 브랜치 전용): ?v=a 다가가기, b 암전 뒤 한 자리 조명, c 빨리 정하고 금빛
+  // 시안 비교용(exp 브랜치 전용): ?v=a 다가가기, b 암전 뒤 한 자리 조명, c 빨리 정하고 금빛, d = a + c
   const [variant, setVariant] = useState('');
   useEffect(() => {
     setVariant(new URLSearchParams(window.location.search).get('v') ?? '');
