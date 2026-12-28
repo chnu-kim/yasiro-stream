@@ -66,7 +66,11 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const revealed = phase !== 'show';
 
   return (
-    <section className={stage.ceremony} data-result="" data-ceremony="">
+    <section
+      className={section === undefined ? `${stage.ceremony} ${styles.summaryStage}` : stage.ceremony}
+      data-result=""
+      data-ceremony=""
+    >
       <AwardsStage entries={entries} intro="none" launching={false} skipKey={0} paused={false} onReady={() => {}} />
       <div className={styles.dim} aria-hidden="true" />
 
@@ -128,7 +132,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
             <button type="button" className={stage.resultAction} onClick={() => go(0)}>
               처음부터
             </button>
-            <Link href="/awards" className={stage.resultAction}>
+            <Link href="/awards" className={`${stage.resultAction} ${styles.primary}`}>
               어워즈로 돌아가기
             </Link>
           </div>

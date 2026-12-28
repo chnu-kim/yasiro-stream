@@ -157,6 +157,23 @@
   text-align: center;
 }
 
+/* 정리 화면에서만 무대를 흐리고 더 어둡게(2026-12-28 사용자 선택 B). 가운데 칸 글자 뒤로 트로피 받침·밝은 원판이 비쳤다.
+   근거: 복잡한 배경 위 글자는 블러 + 반투명 층이 가장 잘 읽혔다(Sawyer 외 2020, work/awards/research/summary/research.md) */
+.summaryStage canvas {
+  filter: blur(7px) brightness(0.55);
+  transition: filter 1s ease;
+}
+
+/* 주 행동(어워즈로 돌아가기, 2026-12-28 사용자 선택): 입장 화면 .ctaButton과 같은 규칙, 금 채움 없이 테두리를 밝히고 굵게 */
+.primary {
+  border-color: rgba(233, 226, 210, 0.56);
+  font-weight: 600;
+}
+
+.primary:hover {
+  border-color: rgba(233, 226, 210, 0.8);
+}
+
 .actions {
   display: flex;
   gap: var(--space-3);
