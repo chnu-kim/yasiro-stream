@@ -110,12 +110,30 @@ export function buildPickSections(
  */
 export const PICK_CUES = {
   head: 0.3,
-  /** 첫 후보 등장, 그 뒤 하나씩 step 간격 */
+  /** 첫 후보 등장, 그 뒤 하나씩 pickStep 간격 */
   nominee: 1.4,
+  /** 간격의 바탕(이름을 읽는 시간을 이 위에 더한다) */
   step: 0.35,
+  /** 한국어 한 어절을 읽는 시간: 성인 65명 묵독 평균 202.3 어절/분(PMC5469923) → 60/202.3 ≈ 0.30초 */
+  perWord: 0.3,
   /** 후보 하나가 떠오르는 길이 */
   enter: 0.8,
 } as const;
+
+/** 이름의 어절 수(띄어쓰기로 나눈 덩어리) */
+export function wordCount(name: string): number {
+  const t = name.trim();
+  return t === "" ? 0 : t.split(/\s+/).length;
+}
+
+/**
+ * 후보 사이 간격(초). 부문마다 같은 간격으로, 가장 긴 이름을 다 읽을 시간을 준다(2026-12-29 사용자 결정, 조사 work/awards/research/timing).
+ * = step + 가장 긴 이름의 어절 수 × perWord. 예: 비명(가장 긴 이름 「우리, 찰떡일까?」 2어절) 0.95초
+ */
+export function pickStep(names: readonly string[]): number {
+  const words = Math.max(0, ...names.map(wordCount));
+  return Math.round((PICK_CUES.step + words * PICK_CUES.perWord) * 100) / 100;
+}
 
 /** 클릭한 때부터(초): 후보 줄로 다가감(합친 시안: 다가가기 + 금빛) → push에 수상작 금빛 → done에 숫자 줄과 다음 버튼 */
 export const PICK_REVEAL = {
@@ -126,7 +144,7 @@ export const PICK_REVEAL = {
 /** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */
 export const PICK_STAGE_WAIT_MS = 6000;
 
-/** 후보 count개가 다 떠오른 시각 = 클릭을 받기 시작하는 때 */
-export function pickReadyAt(count: number): number {
-  return PICK_CUES.nominee + Math.max(0, count - 1) * PICK_CUES.step + PICK_CUES.enter;
+/** 클릭을 받기 시작하는 때: 마지막 후보도 같은 간격만큼 보여 준 뒤(떠오르기보다 짧지는 않게) */
+export function pickReadyAt(count: number, step: number): number {
+  return PICK_CUES.nominee + Math.max(0, count - 1) * step + Math.max(PICK_CUES.enter, step);
 }

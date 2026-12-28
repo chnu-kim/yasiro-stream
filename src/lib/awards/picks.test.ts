@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PICK_CUES, PICK_REVEAL, pickReadyAt, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_REVEAL, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -89,11 +89,31 @@ describe("buildPickSections", () => {
   });
 });
 
+describe("wordCount", () => {
+  it("띄어쓰기로 나눈 어절 수", () => {
+    expect(wordCount("앙빅")).toBe(1);
+    expect(wordCount(" 우리, 찰떡일까? ")).toBe(2);
+    expect(wordCount("이용약관에  동의하고 싶어")).toBe(3);
+    expect(wordCount("  ")).toBe(0);
+  });
+});
+
+describe("pickStep", () => {
+  it("부문에서 가장 긴 이름을 읽을 시간만큼 간격을 늘린다", () => {
+    expect(pickStep(["앙빅", "포지택스", "우리, 찰떡일까?", "프랫폴"])).toBe(0.95);
+    expect(pickStep(["이용약관에 동의하고 싶어", "넷마블 윷놀이"])).toBe(1.25);
+    expect(pickStep([])).toBe(PICK_CUES.step);
+  });
+});
+
 describe("pickReadyAt", () => {
-  it("마지막 후보가 다 떠오른 뒤에 클릭을 받는다", () => {
-    expect(pickReadyAt(4)).toBeCloseTo(PICK_CUES.nominee + 3 * PICK_CUES.step + PICK_CUES.enter);
-    expect(pickReadyAt(1)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
-    expect(pickReadyAt(0)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
+  it("마지막 후보도 같은 간격만큼 보여 준 뒤 클릭을 받는다", () => {
+    expect(pickReadyAt(4, 0.95)).toBeCloseTo(PICK_CUES.nominee + 3 * 0.95 + 0.95);
+    expect(pickReadyAt(1, 1.25)).toBeCloseTo(PICK_CUES.nominee + 1.25);
+  });
+  it("간격이 떠오르기보다 짧으면 다 떠오를 때까지 기다린다", () => {
+    expect(pickReadyAt(4, 0.35)).toBeCloseTo(PICK_CUES.nominee + 3 * 0.35 + PICK_CUES.enter);
+    expect(pickReadyAt(0, 0.35)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
   });
 });
 

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, pickStep, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -50,6 +50,8 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const [pushed, setPushed] = useState(false);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
+  // 부문마다 같은 간격: 가장 긴 이름을 다 읽을 시간(pickStep)
+  const step = section === undefined ? PICK_CUES.step : pickStep(section.nominees.map((n) => n.name));
   // 무대(3D)가 준비되기 전에는 검게 가려 두고 발표도 시작하지 않는다(무대가 후보 등장 도중 한 번에 켜졌다).
   // 무대가 끝내 소식이 없어도 PICK_STAGE_WAIT_MS 뒤에는 시작한다
   const [stageReady, setStageReady] = useState(false);
@@ -62,9 +64,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // 동작 줄이기면 등장 없이 곧바로 기다리고, 누르면 곧바로 끝 장면(타이머 0)
   useEffect(() => {
     if (!stageReady || index >= sections.length) return;
-    const t = window.setTimeout(() => setPhase('ready'), reduced() ? 0 : pickReadyAt(count) * 1000);
+    const t = window.setTimeout(() => setPhase('ready'), reduced() ? 0 : pickReadyAt(count, step) * 1000);
     return () => window.clearTimeout(t);
-  }, [stageReady, index, sections.length, count]);
+  }, [stageReady, index, sections.length, count, step]);
 
   useEffect(() => {
     if (!pushed) return;
@@ -129,7 +131,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 key={n.id}
                 className={styles.nominee}
                 data-state={revealed ? (n.winner ? 'win' : 'lose') : undefined}
-                style={{ animationDelay: `${PICK_CUES.nominee + i * PICK_CUES.step}s`, animationDuration: `${PICK_CUES.enter}s` }}
+                style={{ animationDelay: `${PICK_CUES.nominee + i * step}s`, animationDuration: `${PICK_CUES.enter}s` }}
               >
                 <span className={styles.poster} aria-hidden="true">
                   <AwardArt entry={entryOf(n.id, n.name)} />
