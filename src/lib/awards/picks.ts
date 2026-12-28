@@ -136,53 +136,51 @@ export function pickStep(names: readonly string[]): number {
 }
 
 /**
- * 누른 뒤 금빛 테두리가 후보를 왼쪽부터 차례로 돈다: 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
- * laps 바퀴 돈 뒤 수상작 자리까지, 수상작 자리와 상관없이 run초 동안(2026-12-29 사용자: "0에서 점점 가속하다가 감속하며 1등에 머무르는, 약 5~8초").
- * 한 칸 머무는 시간은 거의 멈춘 듯한 start에서 min까지 줄었다가(처음 accel 구간) decelFrom부터 end까지 다시 는다(curve 제곱 곡선, 합을 run에 맞춤).
- * 수상작에서는 hold초 머문 뒤 금빛으로 켜진다. hold가 어느 칸보다 길어 가장 오래 머무는 칸은 늘 수상작이다
- * (수상작 앞 칸이 수상작보다 오래 머물면 "멈추는 척"처럼 보였다, 12-27 거절된 연출)
+ * 누른 뒤 금빛 테두리 하나가 후보 위를 왼쪽부터 미끄러져 돈다: 멈춘 데서 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
+ * laps 바퀴 돈 뒤 수상작 자리까지, 수상작 자리와 상관없이 run초 동안(사용자: "0에서 점점 가속하다가 감속하며 1등에 머무르는, 약 5~8초").
+ * 속도: 처음 accel 동안 0에서 최고 속도까지(smoothstep), cruise 동안 최고 속도, 나머지 동안 0까지 줄어든다. 위치는 그 적분(rouletteAt).
+ * 칸마다 켜고 끄던 첫 방식은 빠를 때 포스터 서넛이 함께 깜빡여 "렉 걸린 것 같다"(2026-12-29 사용자)는 말을 들었다:
+ * 빛이 포스터 사이를 지나가지 않아 옮겨 간다는 느낌이 없었다. 그래서 테두리 하나가 연속으로 움직인다.
+ * 수상작에 닿은 뒤 hold초 머물고 금빛으로 켜진다(12-27 거절된 「도는 조명」과 달리 테두리만, 다른 후보에서 멈추는 척 없음)
  */
 export const PICK_ROULETTE = {
-  laps: 5,
+  laps: 4,
   run: 5,
-  start: 0.7,
-  min: 0.07,
-  end: 0.7,
-  accel: 0.35,
-  decelFrom: 0.45,
-  curve: 2.2,
+  accel: 0.3,
+  cruise: 0.15,
   hold: 1.2,
   /** 금빛 뒤 숫자 줄과 다음 버튼까지 */
   numbers: 1.2,
 } as const;
 
-/** 진행률 u(0~1)에서 한 칸 머무는 시간(합을 맞추기 전) */
-function rouletteGap(u: number): number {
-  const R = PICK_ROULETTE;
-  const up = Math.max(0, 1 - u / R.accel) ** R.curve;
-  const down = Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** R.curve;
-  return R.min + (R.start - R.min) * up + (R.end - R.min) * down;
+/** smoothstep(3x² − 2x³)을 0부터 x까지 적분한 값. x=1에서 0.5 */
+function smoothArea(x: number): number {
+  return x ** 3 - x ** 4 / 2;
 }
 
 /**
- * 누른 뒤 시간표(초, 클릭부터). hops[k]에 테두리가 후보 k % count로 옮긴다(0번은 0초에 첫 후보, 마지막은 수상작).
- * winner에 수상작 금빛, done에 숫자 줄과 다음 버튼. 후보가 없으면 hops는 비고 곧바로 금빛
+ * 누른 지 t초에 테두리가 간 거리(후보 칸 수, 0 ~ distance). 정수 k면 후보 k % count 위에 있다.
+ * 0초와 run초에서 속도가 0이고, 그 사이에서 줄곧 앞으로만 간다
  */
-export function pickReveal(count: number, winner: number): { hops: number[]; winner: number; done: number } {
-  const hops: number[] = [];
-  if (count > 0) {
-    const n = PICK_ROULETTE.laps * count + Math.min(Math.max(0, winner), count - 1);
-    const gaps = Array.from({ length: n }, (_, k) => rouletteGap((k + 1) / n));
-    const scale = PICK_ROULETTE.run / gaps.reduce((a, b) => a + b, 0);
-    let t = 0;
-    hops.push(0);
-    for (const g of gaps) {
-      t += g * scale;
-      hops.push(Math.round(t * 1000) / 1000);
-    }
-  }
-  const land = hops.length === 0 ? 0 : hops[hops.length - 1] + PICK_ROULETTE.hold;
-  return { hops, winner: land, done: land + PICK_ROULETTE.numbers };
+export function rouletteAt(t: number, distance: number): number {
+  const R = PICK_ROULETTE;
+  const u = Math.min(Math.max(t / R.run, 0), 1);
+  const a = R.accel;
+  const b = R.accel + R.cruise;
+  const total = a / 2 + R.cruise + (1 - b) / 2;
+  const d = u < a ? a * smoothArea(u / a) : u < b ? a / 2 + (u - a) : a / 2 + R.cruise + (1 - b) * (0.5 - smoothArea((1 - u) / (1 - b)));
+  return (distance * d) / total;
+}
+
+/**
+ * 누른 뒤 시간표(초, 클릭부터). 테두리는 distance칸을 가서(laps 바퀴 + 수상작 자리) 수상작에 멈춘다.
+ * winner에 수상작 금빛, done에 숫자 줄과 다음 버튼. 후보가 없으면 곧바로 금빛
+ */
+export function pickReveal(count: number, winner: number): { distance: number; winner: number; done: number } {
+  if (count <= 0) return { distance: 0, winner: 0, done: PICK_ROULETTE.numbers };
+  const distance = PICK_ROULETTE.laps * count + Math.min(Math.max(0, winner), count - 1);
+  const land = PICK_ROULETTE.run + PICK_ROULETTE.hold;
+  return { distance, winner: land, done: land + PICK_ROULETTE.numbers };
 }
 
 /** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */

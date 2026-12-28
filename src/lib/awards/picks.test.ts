@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PICK_CUES, PICK_ROULETTE, pickReveal, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_ROULETTE, pickReveal, rouletteAt, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -118,36 +118,39 @@ describe("pickReadyAt", () => {
 });
 
 describe("pickReveal", () => {
-  it("세 바퀴 돈 뒤 수상작에서 멈추고, 머문 뒤 금빛 → 숫자 줄", () => {
+  it("바퀴를 돈 뒤 수상작 자리까지 가고, run초에 닿아 hold초 머문 뒤 금빛 → 숫자 줄(누른 뒤 금빛까지 5~8초)", () => {
     const r = pickReveal(4, 1);
-    expect(r.hops).toHaveLength(PICK_ROULETTE.laps * 4 + 1 + 1);
-    expect((r.hops.length - 1) % 4).toBe(1);
-    expect(r.hops[0]).toBe(0);
-    expect(r.winner).toBeCloseTo(r.hops[r.hops.length - 1] + PICK_ROULETTE.hold);
+    expect(r.distance).toBe(PICK_ROULETTE.laps * 4 + 1);
+    expect(r.distance % 4).toBe(1);
+    expect(r.winner).toBeCloseTo(PICK_ROULETTE.run + PICK_ROULETTE.hold);
+    expect(r.winner).toBeGreaterThanOrEqual(5);
+    expect(r.winner).toBeLessThanOrEqual(8);
     expect(r.done).toBeCloseTo(r.winner + PICK_ROULETTE.numbers);
   });
-  it("수상작 자리와 상관없이 run초에 멈추고, 누른 뒤 금빛까지 5~8초(사용자 요청)", () => {
-    for (const w of [0, 1, 2, 3]) {
-      const r = pickReveal(4, w);
-      expect(r.hops[r.hops.length - 1]).toBeCloseTo(PICK_ROULETTE.run, 2);
-      expect(r.winner).toBeGreaterThanOrEqual(5);
-      expect(r.winner).toBeLessThanOrEqual(8);
-    }
-  });
-  it("한 칸 머무는 시간이 처음엔 줄고(빨라짐) 끝으로 가며 늘고(느려짐), 수상작보다 오래 머무는 칸은 없다", () => {
-    const { hops } = pickReveal(4, 3);
-    const gaps = hops.slice(1).map((x, i) => x - hops[i]);
-    const mid = Math.floor(gaps.length / 2);
-    expect(gaps[0]).toBeGreaterThan(gaps[mid]);
-    expect(gaps[gaps.length - 1]).toBeGreaterThan(gaps[mid]);
-    for (const g of gaps) {
-      expect(g).toBeGreaterThan(0);
-      expect(g).toBeLessThan(PICK_ROULETTE.hold);
-    }
-  });
   it("수상작 자리를 범위 안으로 맞추고, 후보가 없으면 곧바로 금빛", () => {
-    expect((pickReveal(4, 9).hops.length - 1) % 4).toBe(3);
-    expect((pickReveal(4, -1).hops.length - 1) % 4).toBe(0);
-    expect(pickReveal(0, 0)).toEqual({ hops: [], winner: 0, done: PICK_ROULETTE.numbers });
+    expect(pickReveal(4, 9).distance % 4).toBe(3);
+    expect(pickReveal(4, -1).distance % 4).toBe(0);
+    expect(pickReveal(0, 0)).toEqual({ distance: 0, winner: 0, done: PICK_ROULETTE.numbers });
+  });
+});
+
+describe("rouletteAt", () => {
+  const D = 17;
+  const R = PICK_ROULETTE.run;
+  it("0초에 첫 후보, run초에 수상작 자리에 닿고 그 뒤로는 머문다", () => {
+    expect(rouletteAt(0, D)).toBe(0);
+    expect(rouletteAt(-1, D)).toBe(0);
+    expect(rouletteAt(R, D)).toBeCloseTo(D);
+    expect(rouletteAt(R + 3, D)).toBeCloseTo(D);
+  });
+  it("줄곧 앞으로만 가고(멈추는 척 없음), 멈춘 데서 빨라졌다 느려진다", () => {
+    const dt = 0.01;
+    const v = (t: number) => (rouletteAt(t + dt, D) - rouletteAt(t, D)) / dt;
+    for (let i = 0; i < R / dt - 1; i++) expect(rouletteAt((i + 1) * dt, D)).toBeGreaterThan(rouletteAt(i * dt, D));
+    const peak = v(R * (PICK_ROULETTE.accel + PICK_ROULETTE.cruise / 2));
+    expect(v(0)).toBeLessThan(peak * 0.02);
+    expect(v(R - dt)).toBeLessThan(peak * 0.02);
+    expect(v(R * 0.1)).toBeLessThan(v(R * 0.2));
+    expect(v(R * 0.7)).toBeGreaterThan(v(R * 0.9));
   });
 });

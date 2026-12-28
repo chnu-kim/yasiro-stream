@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_STAGE_WAIT_MS, pickReadyAt, pickReveal, pickStep, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_STAGE_WAIT_MS, pickReadyAt, pickReveal, pickStep, rouletteAt, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -48,8 +48,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // show: 후보 등장 중 → ready: 클릭을 기다림 → push: 눌러서 다가가는 중 → winner → done
   const [phase, setPhase] = useState<'show' | 'ready' | 'push' | 'winner' | 'done'>('show');
   const [pushed, setPushed] = useState(false);
-  // 누른 뒤 금빛 테두리가 지금 머문 후보(pickReveal hops), 없으면 null
-  const [spot, setSpot] = useState<number | null>(null);
+  // 누른 뒤 후보 위를 미끄러져 도는 금빛 테두리(하나). 매 프레임 위치만 바꾸므로 state가 아니라 DOM을 직접 움직인다
+  const rowRef = useRef<HTMLOListElement>(null);
+  const frameRef = useRef<HTMLLIElement>(null);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
   // 부문마다 같은 간격: 가장 긴 이름을 다 읽을 시간(pickStep)
@@ -74,9 +75,48 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const winnerAt = section === undefined ? 0 : section.nominees.findIndex((n) => n.winner);
   const plan = useMemo(() => pickReveal(count, winnerAt), [count, winnerAt]);
   useEffect(() => {
-    if (!pushed || reduced()) return;
-    const ts = plan.hops.map((t, k) => window.setTimeout(() => setSpot(k % count), t * 1000));
-    return () => ts.forEach((t) => window.clearTimeout(t));
+    const row = rowRef.current;
+    const frame = frameRef.current;
+    if (!pushed || reduced() || row === null || frame === null || count === 0) return;
+    // 포스터 자리는 transform(다가가기)과 무관한 offset으로 잰다. 테두리도 같은 줄 안에 있어 함께 커진다
+    const spots = [...row.querySelectorAll<HTMLElement>('[data-poster]')].map((p) => {
+      let x = 0;
+      let y = 0;
+      for (let e: HTMLElement | null = p; e !== null && e !== row; e = e.offsetParent as HTMLElement | null) {
+        x += e.offsetLeft;
+        y += e.offsetTop;
+      }
+      return { x, y, w: p.offsetWidth, h: p.offsetHeight };
+    });
+    if (spots.length !== count) return;
+    // 한 줄이면 끝 칸에서 오른쪽으로 빠져나가 첫 칸 왼쪽에서 들어온다(되돌아 쓸고 가지 않게). 2×2면 다음 칸으로 곧장 간다
+    const oneRow = spots[0].y === spots[count - 1].y;
+    const pitch = count > 1 ? spots[1].x - spots[0].x : 0;
+    frame.style.width = `${spots[0].w}px`;
+    frame.style.height = `${spots[0].h}px`;
+    let raf = 0;
+    const start = performance.now();
+    const draw = (now: number) => {
+      const d = rouletteAt((now - start) / 1000, plan.distance);
+      const k = Math.floor(d);
+      const f = d - k;
+      const a = spots[k % count];
+      const b = spots[(k + 1) % count];
+      let x = a.x + (b.x - a.x) * f;
+      let y = a.y + (b.y - a.y) * f;
+      let o = 1;
+      if (oneRow && k % count === count - 1 && f > 0) {
+        // 앞 절반은 끝 칸에서 오른쪽으로 빠지며 흐려지고, 뒤 절반은 첫 칸 왼쪽에서 들어오며 짙어진다
+        x = f < 0.5 ? a.x + pitch * f : b.x - pitch * (1 - f);
+        y = a.y;
+        o = Math.abs(1 - 2 * f);
+      }
+      frame.style.transform = `translate(${x}px, ${y}px)`;
+      frame.style.opacity = String(o);
+      if (d < plan.distance) raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
   }, [pushed, index, count, plan]);
 
   useEffect(() => {
@@ -110,7 +150,6 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const go = (i: number) => {
     setPhase('show');
     setPushed(false);
-    setSpot(null);
     setIndex(i);
   };
   const revealed = phase === 'winner' || phase === 'done';
@@ -138,22 +177,22 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
             <h1 className={styles.title}>{section.title}</h1>
             <p className={styles.sub}>{section.description}</p>
           </header>
-          <ol className={styles.row}>
+          <ol className={styles.row} ref={rowRef}>
             {section.nominees.map((n, i) => (
               <li
                 key={n.id}
                 className={styles.nominee}
                 data-state={revealed ? (n.winner ? 'win' : 'lose') : undefined}
-                data-spot={spot === i || undefined}
                 style={{ animationDelay: `${PICK_CUES.nominee + i * step}s`, animationDuration: `${PICK_CUES.enter}s` }}
               >
-                <span className={styles.poster} aria-hidden="true">
+                <span className={styles.poster} data-poster aria-hidden="true">
                   <AwardArt entry={entryOf(n.id, n.name)} />
                 </span>
                 <span className={styles.name}>{n.name}</span>
                 {n.winner && <span className={styles.num}>{n.line}</span>}
               </li>
             ))}
+            <li className={styles.frame} ref={frameRef} data-on={(pushed && !revealed) || undefined} aria-hidden="true" />
           </ol>
           <div className={styles.actions} data-show={phase === 'done' || undefined} inert={phase !== 'done'}>
             <button type="button" className={stage.resultAction} onClick={() => go(index + 1)}>
