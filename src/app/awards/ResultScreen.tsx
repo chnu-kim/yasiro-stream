@@ -312,9 +312,12 @@ export default function ResultScreen({
             <Link href={rankingsHref(run.division)} className={styles.resultAction}>
               {RESULTS_LINK_LABEL}
             </Link>
-            <Link href="/awards/picks" className={styles.resultAction}>
-              {PICKS_LINK_LABEL}
-            </Link>
+            {/* 선정 부문은 2026년 방송 기록이라 올해의 게임 결과에만(2026-12-29 사용자 선택) */}
+            {run.division === '2026' && (
+              <Link href="/awards/picks" className={styles.resultAction}>
+                {PICKS_LINK_LABEL}
+              </Link>
+            )}
           </div>
           <p className={styles.resultNote} aria-live="polite" data-kind={submit?.kind}>
             <span key={note}>{note}</span>
