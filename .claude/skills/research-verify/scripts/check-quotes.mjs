@@ -26,7 +26,7 @@ for (const { url, quotes } of items) {
   }
   for (const q of quotes) {
     const hit = text.includes(squash(q));
-    hit ? ok++ : bad++;
+    if (hit) ok++; else bad++;
     console.log(`${hit ? '있음' : '없음'}  ${q}  ← ${url}`);
   }
 }
