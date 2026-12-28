@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_REVEAL, pickReadyAt, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -45,32 +45,62 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
     return () => document.documentElement.removeAttribute('data-awards-app');
   }, []);
   const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<'show' | 'winner' | 'done'>('show');
+  // show: 후보 등장 중 → ready: 클릭을 기다림 → push: 눌러서 다가가는 중 → winner → done
+  const [phase, setPhase] = useState<'show' | 'ready' | 'push' | 'winner' | 'done'>('show');
+  const [pushed, setPushed] = useState(false);
+  const section = sections[index];
+  const count = section?.nominees.length ?? 0;
 
+  // 후보가 다 서면 1등은 진행하는 사람이 연다(2026-12-29 사용자 결정: 화면 아무 곳 클릭·스페이스·엔터).
+  // 동작 줄이기면 등장 없이 곧바로 기다리고, 누르면 곧바로 끝 장면(타이머 0)
   useEffect(() => {
     if (index >= sections.length) return;
-    // 동작 줄이기면 곧바로 끝 장면(타이머 0)
+    const t = window.setTimeout(() => setPhase('ready'), reduced() ? 0 : pickReadyAt(count) * 1000);
+    return () => window.clearTimeout(t);
+  }, [index, sections.length, count]);
+
+  useEffect(() => {
+    if (!pushed) return;
     const k = reduced() ? 0 : 1000;
-    const a = window.setTimeout(() => setPhase('winner'), PICK_CUES.winner * k);
-    const b = window.setTimeout(() => setPhase('done'), PICK_CUES.done * k);
+    const a = window.setTimeout(() => setPhase('winner'), PICK_REVEAL.push * k);
+    const b = window.setTimeout(() => setPhase('done'), PICK_REVEAL.done * k);
     return () => {
       window.clearTimeout(a);
       window.clearTimeout(b);
     };
-  }, [index, sections.length]);
+  }, [pushed, index]);
+
+  const reveal = () => {
+    if (phase !== 'ready') return;
+    setPhase('push');
+    setPushed(true);
+  };
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      setPhase('push');
+      setPushed(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase]);
 
   const go = (i: number) => {
     setPhase('show');
+    setPushed(false);
     setIndex(i);
   };
-  const section = sections[index];
-  const revealed = phase !== 'show';
+  const revealed = phase === 'winner' || phase === 'done';
 
   return (
     <section
       className={section === undefined ? `${stage.ceremony} ${styles.summaryStage}` : stage.ceremony}
       data-result=""
       data-ceremony=""
+      onClick={reveal}
+      style={phase === 'ready' ? { cursor: 'pointer' } : undefined}
     >
       <AwardsStage entries={entries} intro="none" launching={false} skipKey={0} paused={false} onReady={() => {}} />
       <div className={styles.dim} aria-hidden="true" />
@@ -79,8 +109,8 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
         <div
           key={section.category}
           className={styles.show}
-          data-push
-          style={{ '--push-at': `${PICK_CUES.push}s`, '--push-for': `${PICK_CUES.winner - PICK_CUES.push}s` } as CSSProperties}
+          data-push={pushed || undefined}
+          style={{ '--push-for': `${PICK_REVEAL.push}s` } as CSSProperties}
         >
           <header className={styles.head}>
             <h1 className={styles.title}>{section.title}</h1>
@@ -92,7 +122,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 key={n.id}
                 className={styles.nominee}
                 data-state={revealed ? (n.winner ? 'win' : 'lose') : undefined}
-                style={{ animationDelay: `${PICK_CUES.nominee + i * PICK_CUES.step}s` }}
+                style={{ animationDelay: `${PICK_CUES.nominee + i * PICK_CUES.step}s`, animationDuration: `${PICK_CUES.enter}s` }}
               >
                 <span className={styles.poster} aria-hidden="true">
                   <AwardArt entry={entryOf(n.id, n.name)} />

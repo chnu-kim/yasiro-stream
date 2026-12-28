@@ -116,9 +116,9 @@
   transform: scale(1.08);
 }
 
-/* 발표 중 빈 시간: 후보 줄로 천천히 다가가고 머리말은 물러남(시작·길이는 PICK_CUES가 --push-at·--push-for로 넘김) */
+/* 진행자가 누른 뒤: 후보 줄로 천천히 다가가고 머리말은 물러남(누르면 data-push가 붙고, 길이는 PICK_REVEAL.push가 --push-for로 넘김) */
 .show[data-push] .row {
-  animation: pushIn var(--push-for) cubic-bezier(0.45, 0, 0.75, 1) var(--push-at) forwards;
+  animation: pushIn var(--push-for) cubic-bezier(0.45, 0, 0.75, 1) forwards;
 }
 
 @keyframes pushIn {
@@ -130,7 +130,7 @@
 .show[data-push] .head {
   animation:
     rise 0.9s ease 0.3s forwards,
-    headBack var(--push-for) ease var(--push-at) forwards;
+    headBack var(--push-for) ease forwards;
 }
 
 @keyframes headBack {

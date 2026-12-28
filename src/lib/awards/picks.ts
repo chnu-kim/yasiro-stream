@@ -105,17 +105,25 @@ export function buildPickSections(
 }
 
 /**
- * 발표 시간표(초, 부문 화면이 붙은 때부터). 어둡게 → 머리말 → 후보 넷 차례 → 후보 줄로 다가감 → 수상작 금빛 → 숫자 줄.
- * 다가가기는 push부터 winner까지 이어진다(2026-12-29 사용자가 고른 합친 시안: 다가가기 + 금빛)
+ * 발표 시간표(초, 부문 화면이 붙은 때부터). 어둡게 → 머리말 → 후보 넷 차례 → 클릭을 기다림.
+ * 1등은 진행하는 사람이 화면을 눌러 연다(2026-12-29 사용자 결정, 후보가 다 선 뒤 멈춤). 그 뒤는 PICK_REVEAL
  */
 export const PICK_CUES = {
   head: 0.3,
   /** 첫 후보 등장, 그 뒤 하나씩 step 간격 */
   nominee: 1.4,
   step: 0.35,
-  /** 후보 줄로 천천히 다가가기 시작 */
-  push: 2.4,
-  winner: 4.6,
-  /** 숫자 줄과 다음 버튼 */
-  done: 5.8,
+  /** 후보 하나가 떠오르는 길이 */
+  enter: 0.8,
 } as const;
+
+/** 클릭한 때부터(초): 후보 줄로 다가감(합친 시안: 다가가기 + 금빛) → push에 수상작 금빛 → done에 숫자 줄과 다음 버튼 */
+export const PICK_REVEAL = {
+  push: 2.2,
+  done: 3.4,
+} as const;
+
+/** 후보 count개가 다 떠오른 시각 = 클릭을 받기 시작하는 때 */
+export function pickReadyAt(count: number): number {
+  return PICK_CUES.nominee + Math.max(0, count - 1) * PICK_CUES.step + PICK_CUES.enter;
+}

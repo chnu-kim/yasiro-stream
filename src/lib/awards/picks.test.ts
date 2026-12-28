@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PICK_CUES, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_REVEAL, pickReadyAt, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -89,12 +89,17 @@ describe("buildPickSections", () => {
   });
 });
 
-describe("PICK_CUES", () => {
-  it("다가가기는 셋째와 넷째 후보 등장 사이에 시작하고, 수상작 → 숫자 줄 순서로 이어진다", () => {
-    const lastNominee = PICK_CUES.nominee + 3 * PICK_CUES.step;
-    expect(PICK_CUES.push).toBeLessThanOrEqual(lastNominee);
-    expect(PICK_CUES.push).toBeGreaterThan(PICK_CUES.nominee + 2 * PICK_CUES.step);
-    expect(PICK_CUES.winner).toBeGreaterThan(PICK_CUES.push);
-    expect(PICK_CUES.done).toBeGreaterThan(PICK_CUES.winner);
+describe("pickReadyAt", () => {
+  it("마지막 후보가 다 떠오른 뒤에 클릭을 받는다", () => {
+    expect(pickReadyAt(4)).toBeCloseTo(PICK_CUES.nominee + 3 * PICK_CUES.step + PICK_CUES.enter);
+    expect(pickReadyAt(1)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
+    expect(pickReadyAt(0)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
+  });
+});
+
+describe("PICK_REVEAL", () => {
+  it("클릭 뒤 다가가기 → 수상작 → 숫자 줄 순서", () => {
+    expect(PICK_REVEAL.push).toBeGreaterThan(0);
+    expect(PICK_REVEAL.done).toBeGreaterThan(PICK_REVEAL.push);
   });
 });
