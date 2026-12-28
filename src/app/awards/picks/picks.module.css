@@ -146,6 +146,10 @@
   opacity: 1;
 }
 
+.numPart {
+  white-space: nowrap;
+}
+
 .summaryCat {
   margin-bottom: 10px;
   font: 800 17px / 1.2 'Nanum Myeongjo', serif;
@@ -192,7 +196,8 @@
   /* 수상작 다섯: 세 칸씩 두 줄. 숫자 줄은 칸 안에서 줄을 바꾼다 */
   .summary {
     max-width: none;
-    row-gap: 16px;
+    /* 윗줄 숫자 줄과 아랫줄 부문 이름이 붙어 어느 칸 것인지 헷갈렸다 */
+    row-gap: 32px;
     column-gap: 10px;
   }
 

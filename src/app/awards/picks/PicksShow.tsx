@@ -17,6 +17,22 @@ function reduced(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// 숫자 줄은 「 · 」 앞에서만 줄을 바꾼다(좁은 정리 화면에서 「3.7배」만 다음 줄로 떨어졌다)
+function NumLine({ line }: { line: string }) {
+  const [head, ...rest] = line.split(' · ');
+  return (
+    <>
+      <span className={styles.numPart}>{head}</span>
+      {rest.map((r) => (
+        <span key={r}>
+          {' '}
+          <span className={styles.numPart}>· {r}</span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 export default function PicksShow({ sections, entries }: { sections: PickSection[]; entries: AwardEntry[] }) {
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   // 그림은 2026 후보가 아니어도(드물게 첫·마지막 플레이가 비어 부문 밖인 게임) 이름 칸으로 그린다
@@ -101,7 +117,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                       <AwardArt entry={entryOf(n.id, n.name)} />
                     </span>
                     <span className={styles.name}>{n.name}</span>
-                    <span className={styles.num}>{n.line}</span>
+                    <span className={styles.num}>
+                      <NumLine line={n.line} />
+                    </span>
                   </li>
                 )),
             )}
