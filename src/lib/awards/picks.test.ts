@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -86,5 +86,15 @@ describe("buildPickSections", () => {
     const s = buildPickSections(rows, {}, nameOf);
     expect(s).toHaveLength(1);
     expect(s[0]!.nominees).toEqual([{ id: "c", name: "다리", winner: true, line: "34번 방송 (총 1시간)" }]);
+  });
+});
+
+describe("PICK_CUES", () => {
+  it("다가가기는 셋째와 넷째 후보 등장 사이에 시작하고, 수상작 → 숫자 줄 순서로 이어진다", () => {
+    const lastNominee = PICK_CUES.nominee + 3 * PICK_CUES.step;
+    expect(PICK_CUES.push).toBeLessThanOrEqual(lastNominee);
+    expect(PICK_CUES.push).toBeGreaterThan(PICK_CUES.nominee + 2 * PICK_CUES.step);
+    expect(PICK_CUES.winner).toBeGreaterThan(PICK_CUES.push);
+    expect(PICK_CUES.done).toBeGreaterThan(PICK_CUES.winner);
   });
 });

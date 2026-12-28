@@ -104,13 +104,18 @@ export function buildPickSections(
   return sections;
 }
 
-/** 발표 시간표(초, 부문 화면이 붙은 때부터). 시안 A: 어둡게 → 머리말 → 후보 넷 차례 → 수상작 색 → 숫자 줄 */
+/**
+ * 발표 시간표(초, 부문 화면이 붙은 때부터). 어둡게 → 머리말 → 후보 넷 차례 → 후보 줄로 다가감 → 수상작 금빛 → 숫자 줄.
+ * 다가가기는 push부터 winner까지 이어진다(2026-12-29 사용자가 고른 합친 시안: 다가가기 + 금빛)
+ */
 export const PICK_CUES = {
   head: 0.3,
   /** 첫 후보 등장, 그 뒤 하나씩 step 간격 */
   nominee: 1.4,
   step: 0.35,
-  winner: 5.6,
+  /** 후보 줄로 천천히 다가가기 시작 */
+  push: 2.4,
+  winner: 4.6,
   /** 숫자 줄과 다음 버튼 */
-  done: 6.8,
+  done: 5.8,
 } as const;

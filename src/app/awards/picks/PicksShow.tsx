@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
 import { PICK_CUES, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
@@ -76,7 +76,12 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
       <div className={styles.dim} aria-hidden="true" />
 
       {section !== undefined ? (
-        <div key={section.category} className={styles.show}>
+        <div
+          key={section.category}
+          className={styles.show}
+          data-push
+          style={{ '--push-at': `${PICK_CUES.push}s`, '--push-for': `${PICK_CUES.winner - PICK_CUES.push}s` } as CSSProperties}
+        >
           <header className={styles.head}>
             <h1 className={styles.title}>{section.title}</h1>
             <p className={styles.sub}>{section.description}</p>
