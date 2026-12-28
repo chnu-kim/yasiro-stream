@@ -123,6 +123,9 @@ export const PICK_REVEAL = {
   done: 3.4,
 } as const;
 
+/** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */
+export const PICK_STAGE_WAIT_MS = 6000;
+
 /** 후보 count개가 다 떠오른 시각 = 클릭을 받기 시작하는 때 */
 export function pickReadyAt(count: number): number {
   return PICK_CUES.nominee + Math.max(0, count - 1) * PICK_CUES.step + PICK_CUES.enter;

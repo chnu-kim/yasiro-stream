@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_REVEAL, pickReadyAt, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -50,14 +50,21 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const [pushed, setPushed] = useState(false);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
+  // 무대(3D)가 준비되기 전에는 검게 가려 두고 발표도 시작하지 않는다(무대가 후보 등장 도중 한 번에 켜졌다).
+  // 무대가 끝내 소식이 없어도 PICK_STAGE_WAIT_MS 뒤에는 시작한다
+  const [stageReady, setStageReady] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setStageReady(true), PICK_STAGE_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // 후보가 다 서면 1등은 진행하는 사람이 연다(2026-12-29 사용자 결정: 화면 아무 곳 클릭·스페이스·엔터).
   // 동작 줄이기면 등장 없이 곧바로 기다리고, 누르면 곧바로 끝 장면(타이머 0)
   useEffect(() => {
-    if (index >= sections.length) return;
+    if (!stageReady || index >= sections.length) return;
     const t = window.setTimeout(() => setPhase('ready'), reduced() ? 0 : pickReadyAt(count) * 1000);
     return () => window.clearTimeout(t);
-  }, [index, sections.length, count]);
+  }, [stageReady, index, sections.length, count]);
 
   useEffect(() => {
     if (!pushed) return;
@@ -102,10 +109,10 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
       onClick={reveal}
       style={phase === 'ready' ? { cursor: 'pointer' } : undefined}
     >
-      <AwardsStage entries={entries} intro="none" launching={false} skipKey={0} paused={false} onReady={() => {}} />
-      <div className={styles.dim} aria-hidden="true" />
+      <AwardsStage entries={entries} intro="none" launching={false} skipKey={0} paused={false} onReady={() => setStageReady(true)} />
+      <div className={styles.dim} data-wait={!stageReady || undefined} aria-hidden="true" />
 
-      {section !== undefined ? (
+      {!stageReady ? null : section !== undefined ? (
         <div
           key={section.category}
           className={styles.show}
