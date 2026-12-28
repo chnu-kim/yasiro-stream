@@ -1,0 +1,116 @@
+// 어워즈 선정 부문(방송 기록으로 정하는 부문, D1 award_picks 0015·award_pick_means 0017): 부문별 후보 넷 → 수상작 → 숫자 한 줄.
+// 발표 화면(/awards/picks)은 후보 넷을 흑백으로 세우고 수상작만 색으로 바꾼 뒤 숫자 한 줄을 보인다(2026-12-28 확정, 1차 시안 A).
+// 화면 문구(부문 이름·설명 줄·숫자 줄 꼴)는 2026-12-28 사용자가 확정한 원문 그대로다. 고치기 전에 screen-copy 스킬을 거친다.
+
+export const PICK_CATEGORIES = ["scream", "laugh", "swear", "most_played", "longest_stream"] as const;
+export type PickCategory = (typeof PICK_CATEGORIES)[number];
+
+/** 발표 순서대로의 부문 이름(큰 제목) */
+export const PICK_TITLES: Record<PickCategory, string> = {
+  scream: "비명",
+  laugh: "웃음",
+  swear: "욕",
+  most_played: "가장 많이 한 게임",
+  longest_stream: "한 방송 최장 플레이",
+};
+
+/** 제목 아래 설명 한 줄 */
+export const PICK_DESCRIPTIONS: Record<PickCategory, string> = {
+  scream: "2026년 방송에서 비명이 가장 많았던 게임",
+  laugh: "2026년 방송에서 웃음이 가장 많았던 게임",
+  swear: "2026년 방송에서 욕이 가장 많았던 게임",
+  most_played: "2026년 방송에서 가장 자주 한 게임",
+  longest_stream: "하루 동안 가장 오래 한 게임",
+};
+
+/** D1 award_picks 한 행. score: 횟수 부문은 시간당 횟수, most_played는 방송한 날 수(0016), longest_stream은 시간 */
+export interface PickRow {
+  category: PickCategory;
+  gameId: string;
+  place: number;
+  score: number;
+  hours: number;
+  count: number | null;
+  playedOn: string | null;
+}
+
+export interface PickNominee {
+  id: string;
+  name: string;
+  winner: boolean;
+  /** 숫자 한 줄(수상작 아래에만 보인다) */
+  line: string;
+}
+
+export interface PickSection {
+  category: PickCategory;
+  title: string;
+  description: string;
+  /** 이름 가나다순(순위가 미리 드러나지 않게) */
+  nominees: PickNominee[];
+}
+
+export function isPickCategory(v: unknown): v is PickCategory {
+  return typeof v === "string" && (PICK_CATEGORIES as readonly string[]).includes(v);
+}
+
+/** 평균의 몇 배인지(소수 첫째 자리). 평균이 없거나 0 이하면 null */
+export function ratioText(score: number, mean: number | undefined): string | null {
+  if (mean === undefined || !(mean > 0)) return null;
+  return (score / mean).toFixed(1);
+}
+
+/** "2026-12-17" → "12월 17일". 모양이 아니면 null */
+export function monthDay(date: string | null): string | null {
+  const m = date === null ? null : /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
+  return m === null ? null : `${Number(m[1])}월 ${Number(m[2])}일`;
+}
+
+/** 숫자 한 줄. 비명·웃음·욕 「시간당 약 40번 · 평균의 7.8배」, 가장 많이 한 게임 「45번 방송 (총 194시간)」,
+ *  한 방송 최장 「12월 17일 약 13시간 · 평균의 3.7배」. 평균이 없으면 뒤쪽 비교를 뺀다 */
+export function numberLine(row: PickRow, mean: number | undefined): string {
+  const ratio = ratioText(row.score, mean);
+  const vs = ratio === null ? "" : ` · 평균의 ${ratio}배`;
+  if (row.category === "most_played") return `${Math.round(row.score)}번 방송 (총 ${Math.round(row.hours)}시간)`;
+  if (row.category === "longest_stream") {
+    const day = monthDay(row.playedOn);
+    return `${day === null ? "" : `${day} `}약 ${Math.round(row.hours)}시간${vs}`;
+  }
+  return `시간당 약 ${Math.round(row.score)}번${vs}`;
+}
+
+/** 부문별 발표 묶음. 보이지 않는 게임(nameOf가 undefined: 숨김·삭제)은 뺀다. 수상작은 남은 후보 중 score가 가장 큰 게임이고
+ *  같으면 공동이다. 후보가 하나도 없는 부문은 뺀다. 순서는 PICK_CATEGORIES */
+export function buildPickSections(
+  rows: readonly PickRow[],
+  means: Partial<Record<PickCategory, number>>,
+  nameOf: (id: string) => string | undefined,
+): PickSection[] {
+  const sections: PickSection[] = [];
+  for (const category of PICK_CATEGORIES) {
+    const shown = rows
+      .filter((r) => r.category === category)
+      .flatMap((r) => {
+        const name = nameOf(r.gameId);
+        return name === undefined ? [] : [{ row: r, name }];
+      });
+    if (shown.length === 0) continue;
+    const top = Math.max(...shown.map((s) => s.row.score));
+    const nominees = shown
+      .map(({ row, name }) => ({ id: row.gameId, name, winner: row.score === top, line: numberLine(row, means[category]) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    sections.push({ category, title: PICK_TITLES[category], description: PICK_DESCRIPTIONS[category], nominees });
+  }
+  return sections;
+}
+
+/** 발표 시간표(초, 부문 화면이 붙은 때부터). 시안 A: 어둡게 → 머리말 → 후보 넷 차례 → 수상작 색 → 숫자 줄 */
+export const PICK_CUES = {
+  head: 0.3,
+  /** 첫 후보 등장, 그 뒤 하나씩 step 간격 */
+  nominee: 1.4,
+  step: 0.35,
+  winner: 5.6,
+  /** 숫자 줄과 다음 버튼 */
+  done: 6.8,
+} as const;

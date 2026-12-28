@@ -13,7 +13,8 @@ import { deriveAwardKeys } from "./keys.ts";
 import { ipBucket, kstDay, limitKeyHash, secondsUntilNextKstDay, SUBMIT_LIMIT_PER_DAY } from "./limit.ts";
 import { SIZE_LADDER, sizeEnabled } from "./options.ts";
 import { boardIds, championBoard, rankTally, type ChampionBoard, type Rankings } from "./rankings.ts";
-import { loadDivisionCandidates, loadPlayedDates, loadRankingRows, readLimitCount, recordRun } from "./repo.ts";
+import { buildPickSections, type PickSection } from "./picks.ts";
+import { loadDivisionCandidates, loadPicks, loadPlayedDates, loadRankingRows, readLimitCount, recordRun } from "./repo.ts";
 import { DRAW_TTL_SECONDS, signDraw, verifyDraw, type DrawClaims } from "./token.ts";
 import { MAX_PICKS, verifyRun } from "./verify.ts";
 import type { GameRecord, GamesDb, SessionState } from "../games/types.ts";
@@ -340,6 +341,30 @@ export async function loadAwardsRankingsPage(deps: AwardsDeps, cookieHeader: str
   // 번호(no)는 전체 목록 기준이라 거르기 전에 만든다
   const entries = toAwardEntries(visible).filter((e) => ranked.has(e.id));
   return { kind: "ok", division, rankings, board, entries };
+}
+
+/** 선정 부문 발표 페이지(/awards/picks). sections: 보이는 게임만 남긴 부문별 후보. entries: 3D 무대 벽에 거는 2026 후보 */
+export type AwardsPicksPageResult =
+  | { kind: "ok"; sections: PickSection[]; entries: AwardEntry[] }
+  | { kind: "denied" }
+  | { kind: "error" };
+
+/** 올해 선정 부문 연도. 발표는 2026 한 해뿐이다 */
+export const PICKS_YEAR = 2026;
+
+export async function loadAwardsPicksPage(deps: AwardsDeps, cookieHeader: string | null): Promise<AwardsPicksPageResult> {
+  try {
+    if (awardsAccess(await sessionOf(deps, cookieHeader)) !== "ok") return { kind: "denied" };
+    const visible = await listGames(deps.db, { includeHidden: false });
+    const { rows, means } = await loadPicks(deps.db, PICKS_YEAR);
+    const names = new Map(visible.map((g) => [g.id, g.name]));
+    const sections = buildPickSections(rows, means, (id) => names.get(id));
+    const entries = toAwardEntries(visible).filter((e) => e.divisions.includes("2026"));
+    return { kind: "ok", sections, entries };
+  } catch (error) {
+    unexpected(deps, error);
+    return { kind: "error" };
+  }
 }
 
 // ---------- 포스터 중계 ----------

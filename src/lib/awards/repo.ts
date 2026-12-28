@@ -6,6 +6,7 @@ import type { TallyRow } from "./rankings.ts";
 import type { DrawClaims } from "./token.ts";
 import type { PlayedDates } from "../games/played.ts";
 import type { GamesDb } from "../games/types.ts";
+import { isPickCategory, type PickCategory, type PickRow } from "./picks.ts";
 import type { Bracket, Division, GameRecordTally } from "./types.ts";
 
 export interface RecordRunInput {
@@ -137,4 +138,21 @@ export async function loadRankingRows(db: GamesDb, division: Division, visible: 
     runs: (runs.results[0] as { runs: number }).runs,
     rows: (rows.results as TallyRow[]).filter((r) => eligible.has(r.id)),
   };
+}
+
+/** 선정 부문 후보·평균(0015·0017). 알 수 없는 부문 값은 버린다(CHECK가 막지만 화면이 깨지지 않게) */
+export async function loadPicks(db: GamesDb, year: number): Promise<{ rows: PickRow[]; means: Partial<Record<PickCategory, number>> }> {
+  const [picks, means] = await db.batch([
+    db.prepare("SELECT category, game_id, place, score, hours, count, played_on FROM award_picks WHERE year = ? ORDER BY category, place").bind(year),
+    db.prepare("SELECT category, mean FROM award_pick_means WHERE year = ?").bind(year),
+  ]);
+  type Raw = { category: string; game_id: string; place: number; score: number; hours: number; count: number | null; played_on: string | null };
+  const rows = (picks.results as Raw[]).flatMap((r) =>
+    isPickCategory(r.category)
+      ? [{ category: r.category, gameId: r.game_id, place: r.place, score: r.score, hours: r.hours, count: r.count, playedOn: r.played_on }]
+      : [],
+  );
+  const out: Partial<Record<PickCategory, number>> = {};
+  for (const m of means.results as { category: string; mean: number }[]) if (isPickCategory(m.category)) out[m.category] = m.mean;
+  return { rows, means: out };
 }

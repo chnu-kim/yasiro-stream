@@ -16,6 +16,15 @@ export const START_LABEL = "심사 시작하기";
 /** 위촉장(설정 모달) 안의 출발 버튼. "심사 시작하기"를 누르면 위촉장이 열리고 여기서 시작한다(2026-11-27 사용자 요청) */
 export const CONFIRM_START_LABEL = "시작하기";
 export const RESULTS_LINK_LABEL = RANKINGS_PAGE_TITLE;
+
+// ── 선정 부문 발표(/awards/picks). 문구는 2026-12-29 사용자 선택(조사 work/awards/research/buttons/research.md) ──
+/** 부문 넘기기. KRDS 단계 안내 구조: 「다음」, 마지막 단계만 「마치기」 */
+export const PICKS_NEXT_LABEL = "다음";
+export const PICKS_FINISH_LABEL = "마치기";
+/** 정리 화면에서 처음부터 다시 보기. 유튜브 한국어 플레이어 글자 그대로(붙여 씀) */
+export const PICKS_REPLAY_LABEL = "다시보기";
+/** 결과 화면에서 발표로 들어가는 버튼. 스포티파이 「Wrapped 연말결산」 구조(영문 이름 + 연말결산) */
+export const PICKS_LINK_LABEL = "야시로 Recap 연말결산";
 /** 결과 화면 제목. 주인공은 내가 고른 결과다(모두의 결과는 RANKINGS_PAGE_TITLE) */
 export const RESULT_TITLE = "내가 고른 우승작";
 /** "처음으로" 확인 대화상자. 내부 용어("대진") 대신 무엇을 잃는지 말한다. 기본 포커스는 계속 고르기(안전한 쪽) */

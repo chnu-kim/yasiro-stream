@@ -20,4 +20,4 @@
   - secret 없이 배포되면 /awards 페이지는 열리지만 시작하기가 503("어워즈 설정이 끝나지 않아 시작할 수 없어요.")이라 토너먼트를 시작할 수 없다. 제출도 503이고 로그에 요청마다 `awards-api secret missing`이 찍힌다. 순위 보기는 secret 없이 동작한다. secret을 넣으면 재배포 없이 복구된다.
   - 0013 적용 전에 배포되면 페이지·draw는 동작하지만 submit은 500(`awards-api unavailable Error`)이고 순위 보기는 "순위를 불러오지 못했어요."다. 그 사이 끝낸 판은 집계되지 않는다. 0013을 적용하면 복구된다.
   - 롤백: 0013은 테이블만 추가하므로 이전 코드로 롤백해도 안전하다. 쌓인 집계는 남는다.
-
+- 선정 부문 발표(`/awards/picks`, 관리자 전용): `loadAwardsPicksPage` → `repo.loadPicks`(award_picks 0015·0016 + award_pick_means 0017) → `picks.buildPickSections`(숨긴 게임 제외, 수상작 = 남은 후보 중 score 최대, 같으면 공동, 후보는 가나다순). 화면은 1차 시안 A(`work/selection/reveal-mock/mock.html?v=A`, 시간표 `PICK_CUES`): 입장 무대 완성 장면을 62% 어둡게 → 부문 이름·설명 줄 → 후보 넷 흑백 → 5.6초 수상작 색·금 테두리 → 숫자 줄 → 다음 부문, 끝나면 수상작 다섯을 모은 화면. 부문 이름·설명 줄·숫자 줄 꼴은 2026-12-28 사용자 확정 원문이라 바꾸려면 screen-copy 스킬을 거친다.
