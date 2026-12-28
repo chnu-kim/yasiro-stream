@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PICK_CUES, PICK_REVEAL, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_REVEAL, PICK_ROULETTE, rouletteHops, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -114,6 +114,29 @@ describe("pickReadyAt", () => {
   it("간격이 떠오르기보다 짧으면 다 떠오를 때까지 기다린다", () => {
     expect(pickReadyAt(4, 0.35)).toBeCloseTo(PICK_CUES.nominee + 3 * 0.35 + PICK_CUES.enter);
     expect(pickReadyAt(0, 0.35)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
+  });
+});
+
+describe("rouletteHops", () => {
+  it("세 바퀴 돈 뒤 수상작에서 멈추고, 0초에 시작해 run초에 끝난다", () => {
+    const t = rouletteHops(4, 1);
+    expect(t).toHaveLength(PICK_ROULETTE.laps * 4 + 1 + 1);
+    expect((t.length - 1) % 4).toBe(1);
+    expect(t[0]).toBe(0);
+    expect(t[t.length - 1]).toBeCloseTo(PICK_ROULETTE.run);
+  });
+  it("간격이 처음엔 줄고(빨라짐) 끝으로 가며 는다(느려짐)", () => {
+    const t = rouletteHops(4, 3);
+    const gaps = t.slice(1).map((x, i) => x - t[i]);
+    const mid = Math.floor(gaps.length / 2);
+    expect(gaps[0]).toBeGreaterThan(gaps[mid]);
+    expect(gaps[gaps.length - 1]).toBeGreaterThan(gaps[mid]);
+    for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThan(t[i - 1]);
+  });
+  it("수상작 자리를 범위 안으로 맞추고, 후보가 없으면 빈 목록", () => {
+    expect((rouletteHops(4, 9).length - 1) % 4).toBe(3);
+    expect((rouletteHops(4, -1).length - 1) % 4).toBe(0);
+    expect(rouletteHops(0, 0)).toEqual([]);
   });
 });
 

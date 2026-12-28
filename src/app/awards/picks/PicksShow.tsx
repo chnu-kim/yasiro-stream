@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, pickStep, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, pickStep, rouletteHops, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -48,6 +48,8 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // show: 후보 등장 중 → ready: 클릭을 기다림 → push: 눌러서 다가가는 중 → winner → done
   const [phase, setPhase] = useState<'show' | 'ready' | 'push' | 'winner' | 'done'>('show');
   const [pushed, setPushed] = useState(false);
+  // 누른 뒤 금빛 테두리가 지금 머문 후보(rouletteHops), 없으면 null
+  const [spot, setSpot] = useState<number | null>(null);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
   // 부문마다 같은 간격: 가장 긴 이름을 다 읽을 시간(pickStep)
@@ -67,6 +69,14 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
     const t = window.setTimeout(() => setPhase('ready'), reduced() ? 0 : pickReadyAt(count, step) * 1000);
     return () => window.clearTimeout(t);
   }, [stageReady, index, sections.length, count, step]);
+
+  // 누른 뒤: 테두리가 후보를 돌다 수상작에서 멈추고(PICK_ROULETTE), 머문 뒤 금빛 → 숫자 줄
+  const winnerAt = section === undefined ? 0 : section.nominees.findIndex((n) => n.winner);
+  useEffect(() => {
+    if (!pushed || reduced()) return;
+    const ts = rouletteHops(count, winnerAt).map((t, k) => window.setTimeout(() => setSpot(k % count), t * 1000));
+    return () => ts.forEach((t) => window.clearTimeout(t));
+  }, [pushed, index, count, winnerAt]);
 
   useEffect(() => {
     if (!pushed) return;
@@ -99,6 +109,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   const go = (i: number) => {
     setPhase('show');
     setPushed(false);
+    setSpot(null);
     setIndex(i);
   };
   const revealed = phase === 'winner' || phase === 'done';
@@ -119,6 +130,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           key={section.category}
           className={styles.show}
           data-push={pushed || undefined}
+          data-ready={phase === 'ready' || undefined}
           style={{ '--push-for': `${PICK_REVEAL.push}s` } as CSSProperties}
         >
           <header className={styles.head}>
@@ -131,6 +143,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 key={n.id}
                 className={styles.nominee}
                 data-state={revealed ? (n.winner ? 'win' : 'lose') : undefined}
+                data-spot={spot === i || undefined}
                 style={{ animationDelay: `${PICK_CUES.nominee + i * step}s`, animationDuration: `${PICK_CUES.enter}s` }}
               >
                 <span className={styles.poster} aria-hidden="true">

@@ -135,11 +135,37 @@ export function pickStep(names: readonly string[]): number {
   return Math.round((PICK_CUES.step + words * PICK_CUES.perWord) * 100) / 100;
 }
 
-/** 클릭한 때부터(초): 후보 줄로 다가감(합친 시안: 다가가기 + 금빛) → push에 수상작 금빛 → done에 숫자 줄과 다음 버튼 */
-export const PICK_REVEAL = {
-  push: 2.2,
-  done: 3.4,
+/**
+ * 누른 뒤 금빛 테두리가 후보를 왼쪽부터 차례로 돈다: 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
+ * laps 바퀴 돈 뒤 수상작 자리까지, run초 동안. 멈춘 뒤 hold초 머물고 금빛으로 켜진다
+ */
+export const PICK_ROULETTE = {
+  laps: 3,
+  run: 3.4,
+  hold: 0.5,
 } as const;
+
+/** 클릭한 때부터(초): 다가가며 테두리가 돌다 멈춤 → push에 수상작 금빛 → done에 숫자 줄과 다음 버튼 */
+export const PICK_REVEAL = {
+  push: PICK_ROULETTE.run + PICK_ROULETTE.hold,
+  done: PICK_ROULETTE.run + PICK_ROULETTE.hold + 1.2,
+} as const;
+
+/** easeInOutCubic의 역함수: 진행률 y(0~1)에 이르는 시간 비율 */
+function easeInOutCubicInverse(y: number): number {
+  return y < 0.5 ? Math.cbrt(y / 4) : 1 - Math.cbrt(2 * (1 - y)) / 2;
+}
+
+/**
+ * 테두리가 옮겨 가는 시각(초, 클릭부터). k번째 값에 후보 k % count로 옮긴다. 0번은 0초에 첫 후보, 마지막은 run초에 수상작.
+ * 위치가 easeInOutCubic을 따라 움직여 처음과 끝은 느리고 가운데가 가장 빠르다. 후보가 없으면 빈 목록
+ */
+export function rouletteHops(count: number, winner: number): number[] {
+  if (count <= 0) return [];
+  const w = Math.min(Math.max(0, winner), count - 1);
+  const hops = PICK_ROULETTE.laps * count + w;
+  return Array.from({ length: hops + 1 }, (_, k) => Math.round(PICK_ROULETTE.run * easeInOutCubicInverse(k / hops) * 1000) / 1000);
+}
 
 /** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */
 export const PICK_STAGE_WAIT_MS = 6000;
