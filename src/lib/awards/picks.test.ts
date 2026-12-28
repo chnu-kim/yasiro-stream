@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PICK_CUES, PICK_REVEAL, PICK_ROULETTE, rouletteHops, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_ROULETTE, pickReveal, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -117,32 +117,29 @@ describe("pickReadyAt", () => {
   });
 });
 
-describe("rouletteHops", () => {
-  it("세 바퀴 돈 뒤 수상작에서 멈추고, 0초에 시작해 run초에 끝난다", () => {
-    const t = rouletteHops(4, 1);
-    expect(t).toHaveLength(PICK_ROULETTE.laps * 4 + 1 + 1);
-    expect((t.length - 1) % 4).toBe(1);
-    expect(t[0]).toBe(0);
-    expect(t[t.length - 1]).toBeCloseTo(PICK_ROULETTE.run);
+describe("pickReveal", () => {
+  it("세 바퀴 돈 뒤 수상작에서 멈추고, 머문 뒤 금빛 → 숫자 줄", () => {
+    const r = pickReveal(4, 1);
+    expect(r.hops).toHaveLength(PICK_ROULETTE.laps * 4 + 1 + 1);
+    expect((r.hops.length - 1) % 4).toBe(1);
+    expect(r.hops[0]).toBe(0);
+    expect(r.winner).toBeCloseTo(r.hops[r.hops.length - 1] + PICK_ROULETTE.hold);
+    expect(r.done).toBeCloseTo(r.winner + PICK_ROULETTE.numbers);
   });
-  it("간격이 처음엔 줄고(빨라짐) 끝으로 가며 는다(느려짐)", () => {
-    const t = rouletteHops(4, 3);
-    const gaps = t.slice(1).map((x, i) => x - t[i]);
+  it("한 칸 머무는 시간이 처음엔 줄고(빨라짐) 끝으로 가며 늘고(느려짐), 수상작보다 오래 머무는 칸은 없다", () => {
+    const { hops } = pickReveal(4, 3);
+    const gaps = hops.slice(1).map((x, i) => x - hops[i]);
     const mid = Math.floor(gaps.length / 2);
     expect(gaps[0]).toBeGreaterThan(gaps[mid]);
     expect(gaps[gaps.length - 1]).toBeGreaterThan(gaps[mid]);
-    for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThan(t[i - 1]);
+    for (const g of gaps) {
+      expect(g).toBeGreaterThan(0);
+      expect(g).toBeLessThan(PICK_ROULETTE.hold);
+    }
   });
-  it("수상작 자리를 범위 안으로 맞추고, 후보가 없으면 빈 목록", () => {
-    expect((rouletteHops(4, 9).length - 1) % 4).toBe(3);
-    expect((rouletteHops(4, -1).length - 1) % 4).toBe(0);
-    expect(rouletteHops(0, 0)).toEqual([]);
-  });
-});
-
-describe("PICK_REVEAL", () => {
-  it("클릭 뒤 다가가기 → 수상작 → 숫자 줄 순서", () => {
-    expect(PICK_REVEAL.push).toBeGreaterThan(0);
-    expect(PICK_REVEAL.done).toBeGreaterThan(PICK_REVEAL.push);
+  it("수상작 자리를 범위 안으로 맞추고, 후보가 없으면 곧바로 금빛", () => {
+    expect((pickReveal(4, 9).hops.length - 1) % 4).toBe(3);
+    expect((pickReveal(4, -1).hops.length - 1) % 4).toBe(0);
+    expect(pickReveal(0, 0)).toEqual({ hops: [], winner: 0, done: PICK_ROULETTE.numbers });
   });
 });

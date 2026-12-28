@@ -137,34 +137,45 @@ export function pickStep(names: readonly string[]): number {
 
 /**
  * 누른 뒤 금빛 테두리가 후보를 왼쪽부터 차례로 돈다: 점점 빨라졌다가 느려지며 수상작에서 멈춘다(2026-12-29 사용자 아이디어).
- * laps 바퀴 돈 뒤 수상작 자리까지, run초 동안. 멈춘 뒤 hold초 머물고 금빛으로 켜진다
+ * laps 바퀴 돈 뒤 수상작 자리까지. 한 칸 머무는 시간은 start에서 min까지 줄었다가(처음 accel 구간) decelFrom부터 end까지 는다.
+ * 수상작에서는 hold초 머문 뒤 금빛으로 켜진다. hold > end라 가장 오래 머무는 칸은 늘 수상작이다
+ * (속도가 0까지 떨어지는 곡선은 수상작 바로 앞 칸에서 1초 가까이 머물러 "멈추는 척"처럼 보였다, 12-27 거절된 연출)
  */
 export const PICK_ROULETTE = {
   laps: 3,
-  run: 3.4,
-  hold: 0.5,
+  start: 0.3,
+  min: 0.08,
+  end: 0.42,
+  accel: 0.3,
+  decelFrom: 0.55,
+  hold: 0.7,
+  /** 금빛 뒤 숫자 줄과 다음 버튼까지 */
+  numbers: 1.2,
 } as const;
 
-/** 클릭한 때부터(초): 다가가며 테두리가 돌다 멈춤 → push에 수상작 금빛 → done에 숫자 줄과 다음 버튼 */
-export const PICK_REVEAL = {
-  push: PICK_ROULETTE.run + PICK_ROULETTE.hold,
-  done: PICK_ROULETTE.run + PICK_ROULETTE.hold + 1.2,
-} as const;
-
-/** easeInOutCubic의 역함수: 진행률 y(0~1)에 이르는 시간 비율 */
-function easeInOutCubicInverse(y: number): number {
-  return y < 0.5 ? Math.cbrt(y / 4) : 1 - Math.cbrt(2 * (1 - y)) / 2;
+/** 진행률 u(0~1)에서 한 칸 머무는 시간 */
+function rouletteGap(u: number): number {
+  const R = PICK_ROULETTE;
+  return R.min + (R.start - R.min) * Math.max(0, 1 - u / R.accel) ** 2 + (R.end - R.min) * Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** 2;
 }
 
 /**
- * 테두리가 옮겨 가는 시각(초, 클릭부터). k번째 값에 후보 k % count로 옮긴다. 0번은 0초에 첫 후보, 마지막은 run초에 수상작.
- * 위치가 easeInOutCubic을 따라 움직여 처음과 끝은 느리고 가운데가 가장 빠르다. 후보가 없으면 빈 목록
+ * 누른 뒤 시간표(초, 클릭부터). hops[k]에 테두리가 후보 k % count로 옮긴다(0번은 0초에 첫 후보, 마지막은 수상작).
+ * winner에 수상작 금빛, done에 숫자 줄과 다음 버튼. 후보가 없으면 hops는 비고 곧바로 금빛
  */
-export function rouletteHops(count: number, winner: number): number[] {
-  if (count <= 0) return [];
-  const w = Math.min(Math.max(0, winner), count - 1);
-  const hops = PICK_ROULETTE.laps * count + w;
-  return Array.from({ length: hops + 1 }, (_, k) => Math.round(PICK_ROULETTE.run * easeInOutCubicInverse(k / hops) * 1000) / 1000);
+export function pickReveal(count: number, winner: number): { hops: number[]; winner: number; done: number } {
+  const hops: number[] = [];
+  if (count > 0) {
+    const n = PICK_ROULETTE.laps * count + Math.min(Math.max(0, winner), count - 1);
+    let t = 0;
+    hops.push(0);
+    for (let k = 1; k <= n; k++) {
+      t += rouletteGap(k / n);
+      hops.push(Math.round(t * 1000) / 1000);
+    }
+  }
+  const land = hops.length === 0 ? 0 : hops[hops.length - 1] + PICK_ROULETTE.hold;
+  return { hops, winner: land, done: land + PICK_ROULETTE.numbers };
 }
 
 /** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
-import { PICK_CUES, PICK_REVEAL, PICK_STAGE_WAIT_MS, pickReadyAt, pickStep, rouletteHops, type PickSection } from '@/lib/awards/picks';
+import { PICK_CUES, PICK_STAGE_WAIT_MS, pickReadyAt, pickReveal, pickStep, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
 import AwardsStage from '../AwardsStage';
@@ -48,7 +48,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // show: 후보 등장 중 → ready: 클릭을 기다림 → push: 눌러서 다가가는 중 → winner → done
   const [phase, setPhase] = useState<'show' | 'ready' | 'push' | 'winner' | 'done'>('show');
   const [pushed, setPushed] = useState(false);
-  // 누른 뒤 금빛 테두리가 지금 머문 후보(rouletteHops), 없으면 null
+  // 누른 뒤 금빛 테두리가 지금 머문 후보(pickReveal hops), 없으면 null
   const [spot, setSpot] = useState<number | null>(null);
   const section = sections[index];
   const count = section?.nominees.length ?? 0;
@@ -72,22 +72,23 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
 
   // 누른 뒤: 테두리가 후보를 돌다 수상작에서 멈추고(PICK_ROULETTE), 머문 뒤 금빛 → 숫자 줄
   const winnerAt = section === undefined ? 0 : section.nominees.findIndex((n) => n.winner);
+  const plan = useMemo(() => pickReveal(count, winnerAt), [count, winnerAt]);
   useEffect(() => {
     if (!pushed || reduced()) return;
-    const ts = rouletteHops(count, winnerAt).map((t, k) => window.setTimeout(() => setSpot(k % count), t * 1000));
+    const ts = plan.hops.map((t, k) => window.setTimeout(() => setSpot(k % count), t * 1000));
     return () => ts.forEach((t) => window.clearTimeout(t));
-  }, [pushed, index, count, winnerAt]);
+  }, [pushed, index, count, plan]);
 
   useEffect(() => {
     if (!pushed) return;
     const k = reduced() ? 0 : 1000;
-    const a = window.setTimeout(() => setPhase('winner'), PICK_REVEAL.push * k);
-    const b = window.setTimeout(() => setPhase('done'), PICK_REVEAL.done * k);
+    const a = window.setTimeout(() => setPhase('winner'), plan.winner * k);
+    const b = window.setTimeout(() => setPhase('done'), plan.done * k);
     return () => {
       window.clearTimeout(a);
       window.clearTimeout(b);
     };
-  }, [pushed, index]);
+  }, [pushed, index, plan]);
 
   const reveal = () => {
     if (phase !== 'ready') return;
@@ -131,7 +132,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           className={styles.show}
           data-push={pushed || undefined}
           data-ready={phase === 'ready' || undefined}
-          style={{ '--push-for': `${PICK_REVEAL.push}s` } as CSSProperties}
+          style={{ '--push-for': `${plan.winner}s` } as CSSProperties}
         >
           <header className={styles.head}>
             <h1 className={styles.title}>{section.title}</h1>
