@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGamesTestDb, type TestD1 } from "../games/test-d1.ts";
 import type { GamesDb } from "../games/types.ts";
 import { listGames } from "../games/repo.ts";
-import { loadDivisionCandidates, loadPlayedDates, loadRankingRows, readLimitCount, recordRun, tallyRows, type RecordRunInput } from "./repo.ts";
+import { loadDivisionCandidates, loadPicks, loadPlayedDates, loadRankingRows, readLimitCount, recordRun, tallyRows, type RecordRunInput } from "./repo.ts";
 import { DRAW_TTL_SECONDS } from "./token.ts";
 import type { Bracket } from "./types.ts";
 
@@ -195,5 +195,42 @@ describe("loadDivisionCandidates / loadRankingRows", () => {
     expect((await loadRankingRows(d1.db, "2026", await visible())).rows.map((r) => r.id).sort()).toEqual(["a", "b"]);
     expect((await loadRankingRows(d1.db, "2026", await loadPlayedDates(d1.db))).rows.map((r) => r.id).sort()).toEqual(["a", "b"]);
     expect(await loadRankingRows(createGamesTestDb().db, "alltime", [])).toEqual({ runs: 0, rows: [] });
+  });
+});
+
+describe("loadPicks", () => {
+  it("0015~0017 운영 값을 그대로 읽는다", async () => {
+    const db = createGamesTestDb(["0015_award_picks.sql", "0016_award_picks_most_played_days.sql", "0017_award_pick_means.sql"]);
+    try {
+      const { rows, means } = await loadPicks(db.db, 2026);
+      expect(rows).toHaveLength(20);
+      expect(rows.find((r) => r.category === "most_played" && r.place === 1)).toEqual({
+        category: "most_played",
+        gameId: "league-of-legends",
+        place: 1,
+        score: 45,
+        hours: 193.97,
+        count: null,
+        playedOn: null,
+      });
+      expect(rows.find((r) => r.category === "longest_stream" && r.place === 1)?.playedOn).toBe("2026-12-17");
+      expect(means).toEqual({ scream: 5.1259, laugh: 11.4599, swear: 10.3231, longest_stream: 3.5542 });
+      expect(await loadPicks(db.db, 2027)).toEqual({ rows: [], means: {} });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("모르는 부문 값은 버린다", async () => {
+    const db = createGamesTestDb();
+    try {
+      db.sqlite.exec(`CREATE TABLE award_picks (year INTEGER, category TEXT, game_id TEXT, place INTEGER, score REAL, hours REAL, count INTEGER, played_on TEXT);
+        CREATE TABLE award_pick_means (year INTEGER, category TEXT, mean REAL);
+        INSERT INTO award_picks VALUES (2026, 'dance', 'a', 1, 1, 1, NULL, NULL);
+        INSERT INTO award_pick_means VALUES (2026, 'dance', 2);`);
+      expect(await loadPicks(db.db, 2026)).toEqual({ rows: [], means: {} });
+    } finally {
+      db.close();
+    }
   });
 });

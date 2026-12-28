@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { YASIRO_CHANNEL_ID } from "../games/admin.ts";
 import { setHidden } from "../games/repo.ts";
-import { createGamesTestDb, FAKE_ADMIN_ID, FAKE_USER_ID, findStringAnywhere, insertSession, type TestD1 } from "../games/test-d1.ts";
-import { handleDraw, handleRankings, handleSubmit, loadAwardsPage, loadAwardsRankingsPage, type AwardsDeps } from "./api.ts";
+import { applyMigrations, createGamesTestDb, FAKE_ADMIN_ID, FAKE_USER_ID, findStringAnywhere, insertSession, type TestD1 } from "../games/test-d1.ts";
+import { handleDraw, handleRankings, handleSubmit, loadAwardsPage, loadAwardsPicksPage, loadAwardsRankingsPage, type AwardsDeps } from "./api.ts";
 import { DIVISIONS, divisionEntries } from "./entries.ts";
 import { loadDivisionCandidates } from "./repo.ts";
 import { classifySubmit } from "./client.ts";
@@ -528,6 +528,32 @@ describe("2026 부문 = 2026년에 한 게임: 서버·클라이언트 일치, �
       throw new Error("no such table");
     });
     expect(await loadAwardsRankingsPage(deps({ db: { prepare: broken, batch: broken } }), `__Host-session=${ADMIN}`, "2026")).toEqual({ kind: "error" });
+  });
+
+  it("loadAwardsPicksPage: 관리자 ok·보이는 게임만 부문별 후보, 무대는 2026 후보, 그 밖 denied, 테이블이 없으면 error", async () => {
+    fixtures();
+    applyMigrations(d1, ["0015_award_picks.sql", "0017_award_pick_means.sql"]);
+    d1.sqlite.exec("DELETE FROM award_picks");
+    d1.sqlite.exec(`INSERT INTO award_picks (year, category, game_id, place, score, hours, count, played_on) VALUES
+      (2026, 'scream', 'a', 1, 40, 2.85, 114, NULL), (2026, 'scream', 'b', 2, 30, 1, 30, NULL), (2026, 'scream', 'g', 3, 50, 1, 50, NULL),
+      (2026, 'longest_stream', 'd', 1, 13.02, 13.02, NULL, '2026-12-17')`);
+    const page = await loadAwardsPicksPage(deps(), `__Host-session=${ADMIN}`);
+    if (page.kind !== "ok") throw new Error("page");
+    // g는 숨긴 게임이라 점수가 가장 높아도 빠지고, 남은 후보 중 a가 수상작
+    expect(page.sections.map((s) => [s.category, s.nominees.map((n) => [n.id, n.winner, n.line])])).toEqual([
+      ["scream", [["b", false, "시간당 약 30번 · 평균의 5.9배"], ["a", true, "시간당 약 40번 · 평균의 7.8배"]]],
+      ["longest_stream", [["d", true, "12월 17일 약 13시간 · 평균의 3.7배"]]],
+    ]);
+    expect(page.entries.map((e) => e.id).sort()).toEqual(["a", "b", "d", "f"]);
+    expect(JSON.stringify(page)).not.toContain("lastPlayed");
+
+    for (const cookie of [null, `__Host-session=${USER}`, `__Host-session=${EXPIRED}`]) {
+      expect(await loadAwardsPicksPage(deps(), cookie)).toEqual({ kind: "denied" });
+    }
+    d1.sqlite.exec("DROP TABLE award_picks");
+    logs = [];
+    expect(await loadAwardsPicksPage(deps(), `__Host-session=${ADMIN}`)).toEqual({ kind: "error" });
+    expect(logs).toEqual(["awards-api unavailable Error"]);
   });
 
   it("GET /api/awards/rankings도 첫 플레이 없이 마지막 플레이만 2026인 게임을 2026 순위에 넣는다", async () => {
