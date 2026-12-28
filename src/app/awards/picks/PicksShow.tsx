@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { PICKS_FINISH_LABEL, PICKS_NEXT_LABEL, PICKS_REPLAY_LABEL } from '@/lib/awards/labels';
 import { PICK_CUES, type PickSection } from '@/lib/awards/picks';
 import type { AwardEntry } from '@/lib/awards/types';
 import AwardArt from '../AwardArt';
@@ -98,7 +99,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           </ol>
           <div className={styles.actions} data-show={phase === 'done' || undefined} inert={phase !== 'done'}>
             <button type="button" className={stage.resultAction} onClick={() => go(index + 1)}>
-              다음
+              {index === sections.length - 1 ? PICKS_FINISH_LABEL : PICKS_NEXT_LABEL}
             </button>
           </div>
           <p className={stage.srOnly} role="status">
@@ -130,7 +131,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           </ul>
           <div className={styles.actions} data-show="">
             <button type="button" className={stage.resultAction} onClick={() => go(0)}>
-              처음부터
+              {PICKS_REPLAY_LABEL}
             </button>
             <Link href="/awards" className={`${stage.resultAction} ${styles.primary}`}>
               어워즈로 돌아가기

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import Link from 'next/link';
 import { FastForward, Pause, Play } from 'lucide-react';
 import { rankingsHref } from '@/lib/awards/entries';
-import { DIVISION_AWARD, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
+import { DIVISION_AWARD, PICKS_LINK_LABEL, RESULT_TITLE, RESULTS_LINK_LABEL } from '@/lib/awards/labels';
 import { photoCaption, stillMedia } from '@/lib/awards/media';
 import { orbitItems, PHOTO_ASPECT, PHOTO_TRIM } from '@/lib/awards/orbit';
 import {
@@ -311,6 +311,9 @@ export default function ResultScreen({
             </button>
             <Link href={rankingsHref(run.division)} className={styles.resultAction}>
               {RESULTS_LINK_LABEL}
+            </Link>
+            <Link href="/awards/picks" className={styles.resultAction}>
+              {PICKS_LINK_LABEL}
             </Link>
           </div>
           <p className={styles.resultNote} aria-live="polite" data-kind={submit?.kind}>
