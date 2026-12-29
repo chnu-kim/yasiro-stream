@@ -64,3 +64,8 @@ export function armed(shownAt: number, now: number): boolean {
 export function isHoldKey(key: string, repeat: boolean): boolean {
   return !repeat && (key === "Enter" || key === " ");
 }
+
+/** 하이라이트 재생 칸을 닫는 키(Esc). 다른 곳에서 이미 처리한 Esc(handled)와 전체 화면을 나가는 Esc(fullscreen)는 닫지 않는다 */
+export function isCloseKey(key: string, handled: boolean, fullscreen: boolean): boolean {
+  return key === "Escape" && !handled && !fullscreen;
+}
