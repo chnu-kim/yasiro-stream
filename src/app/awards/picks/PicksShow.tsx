@@ -62,6 +62,9 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
   // 무대(3D)가 준비되기 전에는 검게 가려 두고 발표도 시작하지 않는다(무대가 후보 등장 도중 한 번에 켜졌다).
   // 무대가 끝내 소식이 없어도 PICK_STAGE_WAIT_MS 뒤에는 시작한다
   const [stageReady, setStageReady] = useState(false);
+  // 미리 돌리기는 불투명한 3D 캔버스 뒤에서만(3D를 못 써 CSS 궤도로 대신하면 비쳐 보이므로 하지 않는다)
+  const [behindCanvas, setBehindCanvas] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const t = window.setTimeout(() => setStageReady(true), PICK_STAGE_WAIT_MS);
     return () => window.clearTimeout(t);
@@ -144,10 +147,40 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
       className={section === undefined ? `${stage.ceremony} ${styles.summaryStage}` : stage.ceremony}
       data-result=""
       data-ceremony=""
+      ref={sectionRef}
       onClick={reveal}
       style={phase === 'ready' ? { cursor: 'pointer' } : undefined}
     >
-      <AwardsStage entries={entries} intro="none" launching={false} skipKey={0} paused={false} onReady={() => setStageReady(true)} />
+      {/* 부문마다 그 부문 후보로 효과(테두리 빛·다가가기·금빛·빛줄기)를 무대(불투명 3D 캔버스) 뒤에서 미리 돌려 둔다. 처음 그릴 때만 드는 GPU 준비 비용으로
+          첫 부문은 누를 때 약 0.3초·금빛 때 약 0.25초, 둘째 부문은 누를 때 약 0.15초 멈췄다(성능 기록 2026-12-29). 보이지 않고 읽히지 않는다 */}
+      {behindCanvas && phase === 'show' && section !== undefined && (
+        <div className={styles.warm} aria-hidden="true" inert>
+          <div className={styles.show} data-push="" style={{ '--push-for': '1s' } as CSSProperties}>
+            <ol className={styles.row}>
+              {section.nominees.map((n) => (
+                <li key={n.id} className={styles.nominee} data-state={n.winner ? 'win' : 'lose'}>
+                  <span className={styles.poster}>
+                    <AwardArt entry={entryOf(n.id, n.name)} />
+                  </span>
+                  <span className={styles.name}>{n.name}</span>
+                  {n.winner && <span className={styles.num}>{n.line}</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+      <AwardsStage
+        entries={entries}
+        intro="none"
+        launching={false}
+        skipKey={0}
+        paused={false}
+        onReady={() => {
+          setStageReady(true);
+          setBehindCanvas(sectionRef.current?.querySelector('canvas') != null);
+        }}
+      />
       <div className={styles.dim} data-wait={!stageReady || undefined} aria-hidden="true" />
 
       {!stageReady ? null : section !== undefined ? (
@@ -156,6 +189,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           className={styles.show}
           data-push={pushed || undefined}
           data-ready={phase === 'ready' || undefined}
+          data-done={phase === 'done' || undefined}
           style={{ '--push-for': `${plan.winner}s` } as CSSProperties}
         >
           <header className={styles.head}>
@@ -173,7 +207,16 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 <span className={styles.poster} data-poster aria-hidden="true">
                   <AwardArt entry={entryOf(n.id, n.name)} />
                 </span>
-                <span className={styles.name}>{n.name}</span>
+                <span className={styles.name}>
+                  {n.name}
+                  {!n.winner && phase === 'done' && (
+                    <span className={`${styles.num} ${styles.peek}`}>
+                      <span>
+                        <NumLine line={n.line} />
+                      </span>
+                    </span>
+                  )}
+                </span>
                 {n.winner && <span className={styles.num}>{n.line}</span>}
               </li>
             ))}
