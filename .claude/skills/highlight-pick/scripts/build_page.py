@@ -12,7 +12,7 @@
 - 오류가 하나라도 있으면 아무 파일도 쓰지 않고 종료 코드 1:
     시각 형식(초 정수 또는 "h:mm:ss"만), 같은 게임 중복, 확정한 게임의 id·영상이 운영 조회에 없음,
     사용자 지정 시각(protected.json)과 다른 확정
-- 주의(파일은 쓴다): 핵심까지 60초 초과·핵심이 시작보다 앞, 게임 구간 밖, 운영에 다른 영상의 하이라이트가 있음
+- 주의(파일은 쓴다): 핵심까지 10초 초과·핵심이 시작보다 앞, 게임 구간 밖, 운영에 다른 영상의 하이라이트가 있음
 - ops에는 확정(decision)한 게임만, 운영 값과 달라지는 것만 넣는다. --ops는 확정이 하나라도 있을 때 준다
 - 만든 뒤 check_links.py <out.html> --ops <ops.json> 으로 한 번 더 검사한다(다른 방식의 검사)
 
@@ -84,8 +84,8 @@ for gi, g in enumerate(picks.get('games', []), 1):
         lead = min(keys) - start if keys else None
         if lead is not None and lead < 0:
             warns.append(f'{cw} {hms(start)}: 핵심 대사({hms(min(keys))})가 시작보다 앞이에요')
-        elif lead is not None and lead > 60:
-            warns.append(f'{cw} {hms(start)}: 핵심까지 {lead}초예요(기준은 30초~1분)')
+        elif lead is not None and lead > 10:
+            warns.append(f'{cw} {hms(start)}: 핵심까지 {lead}초예요(기준은 10초 이하)')
         if seg and not seg[0] <= start <= seg[1]:
             warns.append(f'{cw} {hms(start)}: 게임 구간 {hms(seg[0])}~{hms(seg[1])} 밖이에요')
         if not c.get('title') or not c.get('why'):
@@ -158,7 +158,7 @@ def cand_html(g, i, c):
 
 css = open(os.path.join(SKILL_DIR, 'assets', 'page.css'), encoding='utf-8').read()
 title = picks.get('pageTitle') or '하이라이트 후보'
-lede = picks.get('lede') or ('장르별 기준으로 어워즈 카드 하이라이트를 고르고 있어요. 게임 안 장면만, 핵심 순간까지 30초에서 1분, '
+lede = picks.get('lede') or ('장르별 기준으로 어워즈 카드 하이라이트를 고르고 있어요. 게임 안 장면만, 핵심 순간까지 10초 이하, '
                              '엔딩은 피하기예요. ▶ 보기를 누르면 그 시작 시각부터 재생돼요. 대사 시각은 받아쓰기 기준이에요. '
                              '운영에는 아직 반영하지 않았어요.')
 parts = [f'<title>{e(title)}</title>', '<meta name="claude:viewport-fit-sides" content="cover">',
