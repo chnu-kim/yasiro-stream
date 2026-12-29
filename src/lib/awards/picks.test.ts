@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
+import { PICK_CUES, PICK_ROULETTE, pickReveal, pickReadyAt, pickStep, wordCount, buildPickSections, isPickCategory, monthDay, numberLine, ratioText, type PickRow } from "./picks";
 
 const row = (p: Partial<PickRow> & Pick<PickRow, "category" | "gameId">): PickRow => ({
   place: 1,
@@ -86,5 +86,67 @@ describe("buildPickSections", () => {
     const s = buildPickSections(rows, {}, nameOf);
     expect(s).toHaveLength(1);
     expect(s[0]!.nominees).toEqual([{ id: "c", name: "다리", winner: true, line: "34번 방송 (총 1시간)" }]);
+  });
+});
+
+describe("wordCount", () => {
+  it("띄어쓰기로 나눈 어절 수", () => {
+    expect(wordCount("앙빅")).toBe(1);
+    expect(wordCount(" 우리, 찰떡일까? ")).toBe(2);
+    expect(wordCount("이용약관에  동의하고 싶어")).toBe(3);
+    expect(wordCount("  ")).toBe(0);
+  });
+});
+
+describe("pickStep", () => {
+  it("부문에서 가장 긴 이름을 읽을 시간만큼 간격을 늘린다", () => {
+    expect(pickStep(["앙빅", "포지택스", "우리, 찰떡일까?", "프랫폴"])).toBe(0.95);
+    expect(pickStep(["이용약관에 동의하고 싶어", "넷마블 윷놀이"])).toBe(1.25);
+    expect(pickStep([])).toBe(PICK_CUES.step);
+  });
+});
+
+describe("pickReadyAt", () => {
+  it("마지막 후보도 같은 간격만큼 보여 준 뒤 클릭을 받는다", () => {
+    expect(pickReadyAt(4, 0.95)).toBeCloseTo(PICK_CUES.nominee + 3 * 0.95 + 0.95);
+    expect(pickReadyAt(1, 1.25)).toBeCloseTo(PICK_CUES.nominee + 1.25);
+  });
+  it("간격이 떠오르기보다 짧으면 다 떠오를 때까지 기다린다", () => {
+    expect(pickReadyAt(4, 0.35)).toBeCloseTo(PICK_CUES.nominee + 3 * 0.35 + PICK_CUES.enter);
+    expect(pickReadyAt(0, 0.35)).toBeCloseTo(PICK_CUES.nominee + PICK_CUES.enter);
+  });
+});
+
+describe("pickReveal", () => {
+  it("바퀴를 돈 뒤 수상작에서 끝나고, 마지막 빛은 사라지지 않으며, run초에 닿아 hold초 뒤 금빛 → 숫자 줄(누른 뒤 금빛까지 5~8초)", () => {
+    const r = pickReveal(4, 1);
+    expect(r.glints).toHaveLength(PICK_ROULETTE.laps * 4 + 1 + 1);
+    expect(r.glints.map((g) => g.index).slice(0, 5)).toEqual([0, 1, 2, 3, 0]);
+    const last = r.glints[r.glints.length - 1];
+    expect(last.index).toBe(1);
+    expect(last.fade).toBeNull();
+    expect(last.at).toBeCloseTo(PICK_ROULETTE.run, 2);
+    expect(r.glints.slice(0, -1).every((g) => g.fade !== null)).toBe(true);
+    expect(r.winner).toBeCloseTo(PICK_ROULETTE.run + PICK_ROULETTE.hold);
+    expect(r.winner).toBeGreaterThanOrEqual(5);
+    expect(r.winner).toBeLessThanOrEqual(8);
+    expect(r.done).toBeCloseTo(r.winner + PICK_ROULETTE.numbers);
+  });
+  it("처음엔 느리게, 점점 촘촘하게, 다시 느려진다. 느릴 땐 힌트 3과 같은 스침(0.4초 밝아짐·0.5초 사라짐), 빠를 땐 간격에 맞춰 짧게", () => {
+    const { glints } = pickReveal(4, 3);
+    const gaps = glints.slice(1).map((g, i) => g.at - glints[i].at);
+    const mid = Math.floor(gaps.length / 2);
+    expect(gaps[0]).toBeGreaterThan(gaps[mid] * 3);
+    expect(gaps[gaps.length - 1]).toBeGreaterThan(gaps[mid] * 3);
+    for (const g of gaps) expect(g).toBeGreaterThan(0);
+    expect(glints[0].rise).toBe(PICK_ROULETTE.rise);
+    expect(glints[0].fade).toBe(PICK_ROULETTE.fade);
+    expect(glints[mid].rise).toBeLessThan(PICK_ROULETTE.rise);
+    expect(glints[mid].fade).toBeLessThanOrEqual(gaps[mid] * PICK_ROULETTE.fadeGaps + 0.001);
+  });
+  it("수상작 자리를 범위 안으로 맞추고, 후보가 없으면 곧바로 금빛", () => {
+    expect(pickReveal(4, 9).glints.at(-1)?.index).toBe(3);
+    expect(pickReveal(4, -1).glints.at(-1)?.index).toBe(0);
+    expect(pickReveal(0, 0)).toEqual({ glints: [], winner: 0, done: PICK_ROULETTE.numbers });
   });
 });

@@ -104,13 +104,101 @@ export function buildPickSections(
   return sections;
 }
 
-/** 발표 시간표(초, 부문 화면이 붙은 때부터). 시안 A: 어둡게 → 머리말 → 후보 넷 차례 → 수상작 색 → 숫자 줄 */
+/**
+ * 발표 시간표(초, 부문 화면이 붙은 때부터). 어둡게 → 머리말 → 후보 넷 차례 → 클릭을 기다림.
+ * 1등은 진행하는 사람이 화면을 눌러 연다(2026-12-29 사용자 결정, 후보가 다 선 뒤 멈춤). 그 뒤는 PICK_REVEAL
+ */
 export const PICK_CUES = {
   head: 0.3,
-  /** 첫 후보 등장, 그 뒤 하나씩 step 간격 */
+  /** 첫 후보 등장, 그 뒤 하나씩 pickStep 간격 */
   nominee: 1.4,
+  /** 간격의 바탕(이름을 읽는 시간을 이 위에 더한다) */
   step: 0.35,
-  winner: 5.6,
-  /** 숫자 줄과 다음 버튼 */
-  done: 6.8,
+  /** 한국어 한 어절을 읽는 시간: 성인 65명 묵독 평균 202.3 어절/분(PMC5469923) → 60/202.3 ≈ 0.30초 */
+  perWord: 0.3,
+  /** 후보 하나가 떠오르는 길이 */
+  enter: 0.8,
 } as const;
+
+/** 이름의 어절 수(띄어쓰기로 나눈 덩어리) */
+export function wordCount(name: string): number {
+  const t = name.trim();
+  return t === "" ? 0 : t.split(/\s+/).length;
+}
+
+/**
+ * 후보 사이 간격(초). 부문마다 같은 간격으로, 가장 긴 이름을 다 읽을 시간을 준다(2026-12-29 사용자 결정, 조사 work/awards/research/timing).
+ * = step + 가장 긴 이름의 어절 수 × perWord. 예: 비명(가장 긴 이름 「우리, 찰떡일까?」 2어절) 0.95초
+ */
+export function pickStep(names: readonly string[]): number {
+  const words = Math.max(0, ...names.map(wordCount));
+  return Math.round((PICK_CUES.step + words * PICK_CUES.perWord) * 100) / 100;
+}
+
+/**
+ * 누른 뒤 힌트 3 시안의 금빛(포스터 테두리가 부드럽게 밝아졌다 사라짐)이 왼쪽 포스터부터 차례로 스쳐 간다.
+ * 처음엔 한 장씩 느리게, 점점 촘촘하게(빨라짐), 다시 느려져 수상작에서 빛이 사라지지 않고 머문 채 금빛으로 켜진다
+ * (2026-12-29 사용자: "차례대로 스치는 속도가 가속되다가 감속되면서 1위에 머무르도록", "0에서 점점 가속하다가 감속, 약 5~8초").
+ * laps 바퀴 + 수상작 자리, 수상작 자리와 상관없이 run초. 한 칸 넘어가는 시간은 start → min → end(curve 제곱 곡선, 합을 run에 맞춤).
+ * 거절된 것: 칸마다 0.06초에 켜고 끄기(빠를 때 깜빡여 "렉 걸린 것 같다"), 테두리 하나가 미끄러져 가기(원한 것이 아님)
+ */
+export const PICK_ROULETTE = {
+  laps: 4,
+  run: 5.4,
+  start: 0.7,
+  min: 0.08,
+  end: 0.7,
+  /** 가속은 진행률 accel까지 accelCurve 제곱으로 완만하게(0.35·2.2제곱은 1.5초 만에 0.53→0.08초로 떨어져 "갑자기 빨라진다", 2026-12-29) */
+  accel: 0.5,
+  accelCurve: 1.5,
+  decelFrom: 0.5,
+  curve: 2.2,
+  /** 힌트 3의 스침 한 번: 밝아지는 데 rise초, 사라지는 데 fade초(느릴 때). 빠를 때는 넘어가는 간격의 riseGaps·fadeGaps배로 줄인다 */
+  rise: 0.4,
+  fade: 0.5,
+  riseGaps: 1,
+  fadeGaps: 2,
+  hold: 1.2,
+  /** 금빛 뒤 숫자 줄과 다음 버튼까지 */
+  numbers: 1.2,
+} as const;
+
+/** 진행률 u(0~1)에서 한 칸 넘어가는 시간(합을 맞추기 전) */
+function rouletteGap(u: number): number {
+  const R = PICK_ROULETTE;
+  const up = Math.max(0, 1 - u / R.accel) ** R.accelCurve;
+  const down = Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** R.curve;
+  return R.min + (R.start - R.min) * up + (R.end - R.min) * down;
+}
+
+export type Glint = { at: number; index: number; rise: number; fade: number | null };
+
+/**
+ * 누른 뒤 시간표(초, 클릭부터). glints[k]: at초에 후보 index 테두리가 rise초에 밝아지고 fade초에 사라진다.
+ * 마지막(수상작)은 fade가 null: 사라지지 않고 머문다. winner에 수상작 금빛, done에 숫자 줄과 다음 버튼
+ */
+export function pickReveal(count: number, winner: number): { glints: Glint[]; winner: number; done: number } {
+  if (count <= 0) return { glints: [], winner: 0, done: PICK_ROULETTE.numbers };
+  const R = PICK_ROULETTE;
+  const n = R.laps * count + Math.min(Math.max(0, winner), count - 1);
+  const gaps = Array.from({ length: n }, (_, k) => rouletteGap((k + 1) / n));
+  const scale = R.run / gaps.reduce((a, b) => a + b, 0);
+  const glints: Glint[] = [];
+  let t = 0;
+  for (let k = 0; k <= n; k++) {
+    const gap = k < n ? gaps[k] * scale : R.end;
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    glints.push({ at: r3(t), index: k % count, rise: r3(Math.min(R.rise, gap * R.riseGaps)), fade: k < n ? r3(Math.min(R.fade, gap * R.fadeGaps)) : null });
+    if (k < n) t += gap;
+  }
+  const land = R.run + R.hold;
+  return { glints, winner: land, done: land + R.numbers };
+}
+
+/** 무대(3D)를 기다리는 최대 시간(ms). 무대는 포스터를 최대 2.5초 읽고 셰이더를 예열한 뒤 준비를 알린다(createStage PRELOAD_MAX_MS) */
+export const PICK_STAGE_WAIT_MS = 6000;
+
+/** 클릭을 받기 시작하는 때: 마지막 후보도 같은 간격만큼 보여 준 뒤(떠오르기보다 짧지는 않게) */
+export function pickReadyAt(count: number, step: number): number {
+  return PICK_CUES.nominee + Math.max(0, count - 1) * step + Math.max(PICK_CUES.enter, step);
+}
