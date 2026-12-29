@@ -136,6 +136,10 @@
 }
 
 .nominee {
+  --nw: clamp(132px, min(12vw, 30vh), 190px);
+  width: var(--nw);
+  /* 호버 때 이름을 내리는 거리: 1.12배 포스터의 아래 끝이 높이(폭×4/3)의 6% = 폭의 8% 내려온다 */
+  --lift: calc(var(--nw) * 0.08);
   opacity: 0;
   animation: rise 0.8s ease forwards;
 }
@@ -296,6 +300,21 @@
   position: relative;
 }
 
+/* 포스터는 가운데 기준으로 1.12배라 아래 끝이 높이(폭×4/3)의 6% = 폭의 8%만큼 내려온다. 이름과 1위 숫자 줄도 그만큼 내려야
+   틈이 평소와 같다(--lift). 안 내리면 틈이 0~1px이고 휴대폰에서는 1위 포스터가 이름을 덮었다 */
+.show[data-done] .nominee .name,
+.show[data-done] .nominee > .num {
+  transition:
+    color 1.2s,
+    opacity 0.6s ease,
+    transform 0.6s ease;
+}
+
+.show[data-done] .nominee:hover .name,
+.show[data-done] .nominee:hover > .num {
+  transform: translateY(var(--lift));
+}
+
 .show[data-done] .nominee:hover {
   z-index: 3;
 }
@@ -341,7 +360,6 @@
 
 .show[data-done] .nominee[data-state='lose'] .name {
   position: relative;
-  transition: opacity 0.6s ease;
 }
 
 .show[data-done] .nominee[data-state='lose']:hover .name {
@@ -356,13 +374,15 @@
   left: 50%;
   width: max-content;
   display: block;
-  margin-top: 6px;
-  padding: 4px 8px;
+  margin-top: 5px;
+  padding: 1px 8px;
   white-space: nowrap;
   transform: translateX(-50%);
-  font: 500 16px / 1.5 'Noto Sans KR', sans-serif;
-  color: #f1e6c8;
-  background: rgba(0, 0, 0, 0.72);
+  /* 1위 숫자 줄(.num)과 같은 글자. 이름(명조) 안에 있어 글꼴을 다시 준다 */
+  font: 400 15px / normal 'Noto Sans KR', sans-serif;
+  color: #cbbf9f;
+  /* 1위 옆 후보는 1위 숫자 줄과 가로로 겹친다(1280에서 17px). 거의 불투명하게 덮는다 */
+  background: rgba(0, 0, 0, 0.88);
   pointer-events: none;
   transition: opacity 0.6s ease;
 }
@@ -450,8 +470,10 @@
     --w: min(170px, calc((100% - 14px) / 2), calc((100svh - 360px) * 0.375));
   }
 
+  /* --w에는 줄 폭 %가 들어 있어 이동 거리(translate의 %는 자기 높이 기준)에 못 쓴다. 390px 이상에서는 % 항이 고르지 않으므로 뺀 값으로 잰다 */
   .nominee {
     width: var(--w);
+    --lift: calc(min(170px, calc((100svh - 360px) * 0.375)) * 0.08);
   }
 
   .row {
