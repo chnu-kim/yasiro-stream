@@ -288,13 +288,14 @@
   white-space: normal;
 }
 
-/* 발표가 끝난 뒤(data-done) 떨어진 후보에 마우스를 올리면(휴대폰은 탭) 그 후보만 앞으로: 포스터가 아래를 기준으로 커지며 밝아지고,
-   나머지 화면은 어두워지고, 이름 아래에 숫자 줄이 나온다(2026-12-29 사용자가 고른 시안 A를 다듬음) */
-.show[data-done] .nominee[data-state='lose'] {
+/* 발표가 끝난 뒤(data-done) 후보에 마우스를 올리면(휴대폰은 탭) 그 후보만 앞으로: 포스터가 가운데를 기준으로 살짝 커지고,
+   나머지 화면은 어두워진다. 떨어진 후보는 밝아지고 이름 아래에 숫자 줄이 나온다. 1위도 같은 방식으로 커진다(1.08 → 1.12배).
+   커지는 정도는 1위보다 작게, 속도는 모두 0.6초로 맞췄다. 1.12배·아래 기준·0.3초·흰 테두리는 「따로 논다」였다(2026-12-30 사용자 판정) */
+.show[data-done] .nominee {
   position: relative;
 }
 
-.show[data-done] .nominee[data-state='lose']:hover {
+.show[data-done] .nominee:hover {
   z-index: 3;
 }
 
@@ -310,18 +311,23 @@
   pointer-events: none;
 }
 
-.show[data-done] .row:has(.nominee[data-state='lose']:hover)::before {
+.show[data-done] .row:has(.nominee:hover)::before {
   opacity: 1;
 }
 
-.show[data-done] .nominee[data-state='lose'] .poster {
+.show[data-done] .nominee .poster {
   transition:
     transform 0.6s ease,
     box-shadow 0.6s ease;
 }
 
 .show[data-done] .nominee[data-state='lose']:hover .poster {
+  transform: scale(1.04);
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.7);
+}
+
+.show[data-done] .nominee[data-state='win']:hover .poster {
+  transform: scale(1.12);
 }
 
 .show[data-done] .nominee[data-state='lose'] .poster > * {
@@ -339,11 +345,6 @@
 
 .show[data-done] .nominee[data-state='lose']:hover .name {
   opacity: 1;
-}
-
-/* 시안 a: 1위(1.08배, 가운데 기준)보다 작게 같은 기준으로 커진다. 시안 b는 크기를 바꾸지 않는다(2026-12-30 「커지는 포스터·움직임이 따로 논다」) */
-.show[data-peek='a'] .nominee[data-state='lose']:hover .poster {
-  transform: scale(1.04);
 }
 
 /* 숫자 줄은 이름에 매달아 얹는다. 자리를 차지하면 발표가 끝나는 순간 줄 전체가 위로 움직였다(측정 12px).
