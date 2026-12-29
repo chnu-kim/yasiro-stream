@@ -190,6 +190,7 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           data-push={pushed || undefined}
           data-ready={phase === 'ready' || undefined}
           data-done={phase === 'done' || undefined}
+          data-peek={new URLSearchParams(window.location.search).get('v') ?? 'a'}
           style={{ '--push-for': `${plan.winner}s` } as CSSProperties}
         >
           <header className={styles.head}>

@@ -306,7 +306,7 @@
   inset: -200vmax;
   background: rgba(0, 0, 0, 0.6);
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.6s ease;
   pointer-events: none;
 }
 
@@ -315,21 +315,17 @@
 }
 
 .show[data-done] .nominee[data-state='lose'] .poster {
-  transform-origin: 50% 100%;
   transition:
-    transform 0.3s ease,
-    box-shadow 0.3s ease;
+    transform 0.6s ease,
+    box-shadow 0.6s ease;
 }
 
 .show[data-done] .nominee[data-state='lose']:hover .poster {
-  transform: scale(1.12);
-  box-shadow:
-    0 0 0 1px rgba(233, 226, 210, 0.45),
-    0 14px 44px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.7);
 }
 
 .show[data-done] .nominee[data-state='lose'] .poster > * {
-  transition-duration: 0.3s;
+  transition-duration: 0.6s;
 }
 
 .show[data-done] .nominee[data-state='lose']:hover .poster > * {
@@ -338,11 +334,16 @@
 
 .show[data-done] .nominee[data-state='lose'] .name {
   position: relative;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.6s ease;
 }
 
 .show[data-done] .nominee[data-state='lose']:hover .name {
   opacity: 1;
+}
+
+/* 시안 a: 1위(1.08배, 가운데 기준)보다 작게 같은 기준으로 커진다. 시안 b는 크기를 바꾸지 않는다(2026-12-30 「커지는 포스터·움직임이 따로 논다」) */
+.show[data-peek='a'] .nominee[data-state='lose']:hover .poster {
+  transform: scale(1.04);
 }
 
 /* 숫자 줄은 이름에 매달아 얹는다. 자리를 차지하면 발표가 끝나는 순간 줄 전체가 위로 움직였다(측정 12px).
@@ -361,7 +362,7 @@
   color: #f1e6c8;
   background: rgba(0, 0, 0, 0.72);
   pointer-events: none;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.6s ease;
 }
 
 .nominee:hover .peek {
