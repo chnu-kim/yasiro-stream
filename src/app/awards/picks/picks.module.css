@@ -288,6 +288,76 @@
   white-space: normal;
 }
 
+/* 발표가 끝난 뒤(data-done) 떨어진 후보에 마우스를 올리면(휴대폰은 탭) 그 후보의 숫자 줄이 보이고 조금 밝아진다(2026-12-29 사용자 요청) */
+/* 한 줄로 두면 옆 1위 숫자 줄과 겹쳤다. 칸 폭 안에서 「 · 」 앞에서만 줄을 바꾼다(NumLine) */
+.peek {
+  display: block;
+  white-space: normal;
+  font: 400 15px / 1.5 'Noto Sans KR', sans-serif;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+/* 시안 A: 이름 바로 아래. 자리를 차지하면 발표가 끝나는 순간 줄 전체가 위로 움직여서(측정 12px) 이름에 매달아 얹는다.
+   휴대폰 2×2에서는 아랫줄 포스터 위로 올라오므로 어두운 바탕을 깐다 */
+.show[data-peek='a'] .name {
+  position: relative;
+}
+
+.show[data-peek='a'] .peek {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: -12px;
+  right: -12px;
+  margin-top: 4px;
+  padding: 2px 4px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.nominee:hover .peek {
+  opacity: 1;
+}
+
+.show[data-done] .nominee[data-state='lose'] .poster > * {
+  transition-duration: 0.25s;
+}
+
+.show[data-done] .nominee[data-state='lose']:hover .poster > * {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.show[data-done] .nominee[data-state='lose'] .name {
+  transition: opacity 0.25s ease;
+}
+
+.show[data-done] .nominee[data-state='lose']:hover .name {
+  opacity: 0.85;
+}
+
+/* 시안 B: 이름 아래가 아니라 포스터 아래쪽에 얹는다 */
+.show[data-peek='b'] .nominee {
+  position: relative;
+}
+
+.show[data-peek='b'] .peek {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 0;
+  padding: 0 8px 12px;
+  white-space: normal;
+  word-break: keep-all;
+  background: linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.8));
+  color: #f1e6c8;
+  pointer-events: none;
+}
+
 .numPart {
   white-space: nowrap;
 }
@@ -379,7 +449,8 @@
     font-size: 16px;
   }
 
-  .num {
+  .num,
+  .peek {
     font-size: 13px;
   }
 

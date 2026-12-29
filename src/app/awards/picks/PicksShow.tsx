@@ -189,6 +189,8 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
           className={styles.show}
           data-push={pushed || undefined}
           data-ready={phase === 'ready' || undefined}
+          data-done={phase === 'done' || undefined}
+          data-peek={new URLSearchParams(window.location.search).get('v') ?? 'a'}
           style={{ '--push-for': `${plan.winner}s` } as CSSProperties}
         >
           <header className={styles.head}>
@@ -206,7 +208,16 @@ export default function PicksShow({ sections, entries }: { sections: PickSection
                 <span className={styles.poster} data-poster aria-hidden="true">
                   <AwardArt entry={entryOf(n.id, n.name)} />
                 </span>
-                <span className={styles.name}>{n.name}</span>
+                <span className={styles.name}>
+                  {n.name}
+                  {!n.winner && phase === 'done' && (
+                    <span className={`${styles.num} ${styles.peek}`}>
+                      <span>
+                        <NumLine line={n.line} />
+                      </span>
+                    </span>
+                  )}
+                </span>
                 {n.winner && <span className={styles.num}>{n.line}</span>}
               </li>
             ))}
