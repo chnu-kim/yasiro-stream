@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARM_MS, armed, CHOSEN_EXIT_MS, CHOSEN_GAP_MS, CHOSEN_LABEL_OVERLAP_MS, CHOSEN_REDUCED_MS, chosenPlan, HOLD_MS, isHoldKey, LOSER_FADE_MS, ROUND_BEAT_MS, ROUND_CARD_AT_MS, ROUND_OVERLAP_MS, startsRound } from "./hold.ts";
+import { ARM_MS, armed, CHOSEN_EXIT_MS, CHOSEN_GAP_MS, CHOSEN_LABEL_OVERLAP_MS, CHOSEN_REDUCED_MS, chosenPlan, HOLD_MS, isCloseKey, isHoldKey, LOSER_FADE_MS, ROUND_BEAT_MS, ROUND_CARD_AT_MS, ROUND_OVERLAP_MS, startsRound } from "./hold.ts";
 
 describe("hold", () => {
   it("시간 상수: 꾹 누르기 0.5초, 고른 뒤 1.01초(진 쪽 0.2 + 이동 0.3 + 머묾 0.3 + 꺼짐 0.17 + 비움 0.04), 새 판 뒤 0.4초 잠금", () => {
@@ -17,6 +17,15 @@ describe("hold", () => {
     expect(isHoldKey(" ", false)).toBe(true);
     expect(isHoldKey("Enter", true)).toBe(false);
     expect(isHoldKey("a", false)).toBe(false);
+  });
+  it("isCloseKey: Esc만. 고르기 키(Enter·Space)와 겹치지 않는다", () => {
+    expect(isCloseKey("Escape", false, false)).toBe(true);
+    for (const key of ["Enter", " ", "a"]) expect(isCloseKey(key, false, false)).toBe(false);
+    expect(isHoldKey("Escape", false)).toBe(false);
+  });
+  it("isCloseKey: 다른 곳에서 이미 처리한 Esc와 전체 화면을 나가는 Esc는 재생을 닫지 않는다", () => {
+    expect(isCloseKey("Escape", true, false)).toBe(false);
+    expect(isCloseKey("Escape", false, true)).toBe(false);
   });
   it("chosenPlan: 이동 0.3 + 머묾 0.3 + 꺼짐 0.17 + 비움 0.04", () => {
     expect(chosenPlan(false)).toEqual({ ms: 970, moveMs: 300, exitAtMs: 800 });
