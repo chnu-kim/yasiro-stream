@@ -144,12 +144,14 @@ export function pickStep(names: readonly string[]): number {
  */
 export const PICK_ROULETTE = {
   laps: 4,
-  run: 5,
+  run: 5.4,
   start: 0.7,
   min: 0.08,
   end: 0.7,
-  accel: 0.35,
-  decelFrom: 0.45,
+  /** 가속은 진행률 accel까지 accelCurve 제곱으로 완만하게(0.35·2.2제곱은 1.5초 만에 0.53→0.08초로 떨어져 "갑자기 빨라진다", 2026-12-29) */
+  accel: 0.5,
+  accelCurve: 1.5,
+  decelFrom: 0.5,
   curve: 2.2,
   /** 힌트 3의 스침 한 번: 밝아지는 데 rise초, 사라지는 데 fade초(느릴 때). 빠를 때는 넘어가는 간격의 riseGaps·fadeGaps배로 줄인다 */
   rise: 0.4,
@@ -164,7 +166,7 @@ export const PICK_ROULETTE = {
 /** 진행률 u(0~1)에서 한 칸 넘어가는 시간(합을 맞추기 전) */
 function rouletteGap(u: number): number {
   const R = PICK_ROULETTE;
-  const up = Math.max(0, 1 - u / R.accel) ** R.curve;
+  const up = Math.max(0, 1 - u / R.accel) ** R.accelCurve;
   const down = Math.max(0, (u - R.decelFrom) / (1 - R.decelFrom)) ** R.curve;
   return R.min + (R.start - R.min) * up + (R.end - R.min) * down;
 }
