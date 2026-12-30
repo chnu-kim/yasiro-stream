@@ -35,7 +35,7 @@ work/
 
 ## 치지직 클립 받기
 
-사용자가 만든 앱 'VOD 클립 다운로더'의 CLI를 쓴다: `%LOCALAPPDATA%\VOD 클립 다운로더\chzzk-cli.exe`(다른 곳이면 환경 변수 `CHZZK_CLI`). 명령은 `info`·`download <클립 주소> --out <폴더>`·`status`·`login`.
+사용자가 만든 앱 'VOD 클립 다운로더'의 CLI를 쓴다: `%LOCALAPPDATA%\VOD Clip Downloader\chzzk-cli.exe`(예전 폴더 이름은 `VOD 클립 다운로더`)(다른 곳이면 환경 변수 `CHZZK_CLI`). 명령은 `info`·`download <클립 주소> --out <폴더>`·`status`·`login`.
 
 - 앱이 열려 있으면 CLI가 종료 코드 5로 끝난다. 사용자에게 닫아 달라고 한다(멋대로 프로세스를 끝내지 않는다).
 - 같은 폴더의 `credentials.json`·`session.json`은 열지 않는다.

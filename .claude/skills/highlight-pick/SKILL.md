@@ -113,9 +113,21 @@ bash $S/run_batch.sh work/trial/batchN.tsv > work/trial/batchN.log 2>&1     # �
 
 게임마다 `work/trial/packets/<key>.v2.txt`를 읽는다. 후보 묶음마다 점수, 신호, 겹치는 클립(제목·조회수), 앞 40초 대사가 있다.
 
+**대본을 처음부터 끝까지 읽는다**(2026-12-30부터). 점수로 뽑은 후보 묶음만 보면 놓치는 장면이 많다(강한 웃음·비명 중 묶음에 든 것이 16~19%였다). 묶음은 참고 자료다.
+
+```bash
+$PY $S/make_script.py work work/trial/batchN.tsv work/picks/batchN-scripts   # 줄 단위 대본 + 〔웃음〕〔비명〕〔욕〕〔클립〕 표시
+$PY $S/voice_moments.py work work/trial/batchN.tsv                           # 비명·웃음·욕이 몰린 곳 → packets/<key>.voice.txt
+$PY $S/check_parts.py work/trial/batchN.tsv work/picks/batchN-parts [gameId...]  # 결과를 받아쓰기와 대조. 어긋나면 !!
+```
+
+- 에이전트에게 맡길 때는 `reference/judge-brief.md`를 읽게 하고, 대본 폴더·결과 폴더·맡은 게임(3개 안팎)만 알려 준다. 받은 결과는 `check_parts.py`와 `peek.py`로 직접 대조하고, `footnote`의 '뺀 장면'에 되살릴 것이 있는지 본다.
+- 〔웃음〕〔비명〕 표시는 `work/selection/final_*.npz`·`extra_*.npz`에 있는 영상에만 붙는다. 표시는 놓친 장면을 찾는 데만 쓰고 순위 근거로 쓰지 않는다(고른 34개로 재 보니 맞지 않았다).
+- 받아쓰기가 몇 개 끝날 때마다 판정까지 이어 간다. 묶음 전체가 끝나기를 기다리지 않는다.
+
 1. 장르를 정한다.
 2. 클립이 겹치는 묶음부터 본다. 조회수를 적어 둔다.
-3. 후보 2~4개를 고르고 순위를 매긴다. 후보마다 초 단위로 확인한다: `$PY $S/peek.py work <key> <h:mm:ss> <h:mm:ss>`.
+3. 후보 4~6개(정말 없으면 3개)를 고르고 순위를 매긴다. 후보마다 초 단위로 확인한다: `$PY $S/peek.py work <key> <h:mm:ss> <h:mm:ss>`.
 4. 시작 시각을 정한다(핵심에서 거꾸로 5초, 길어도 10초).
 5. 기준에 맞는지 다시 본다: 게임 안 장면인가, 핵심까지 10초 안인가, 엔딩이 아닌가.
 6. 뺀 강한 후보가 있으면 빼지 말고 `flags`를 달아 넣는다.
@@ -187,6 +199,8 @@ pnpm -s games:edit work\ops\ops-batchN.json --apply    # 운영 반영 — 사�
 | `scripts/fetch_audio.sh` · `run_batch.sh` · `keep_awake.ps1` | 오디오 받기 · 묶음 처리 · 절전 막기 |
 | `scripts/calib_clips.py` · `clips_for_video.py` · `align_clip.py` · `laugh_panns.py` · `asr_windows.py` · `build_packets.py` | `run_batch.sh`가 부르는 단계(사용법은 각 파일 머리말) |
 | `scripts/peek.py` | 한 구간의 대사를 단어 시각으로 보기 |
+| `scripts/make_script.py` · `voice_moments.py` · `check_parts.py` | 판정용 대본 · 비명·웃음·욕이 몰린 곳 · 판정 결과를 받아쓰기와 대조 |
+| `reference/judge-brief.md` | 판정 에이전트에게 주는 안내문 |
 | `scripts/build_page.py` · `check_links.py` | 페이지·ops 만들기 · 링크 검사 |
 | `scripts/fetch_clips.py` | 치지직 클립 목록 새로 받기 |
 | `protected.json` | 사용자가 직접 정한 시각 |
