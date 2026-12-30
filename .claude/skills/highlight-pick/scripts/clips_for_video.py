@@ -3,7 +3,7 @@
 사용: python clips_for_video.py <work_dir> <video_id> <방송날짜> <게임시작초> <게임끝초> [방송시작 "YYYY-MM-DD HH:MM:SS"]
 - 방송 날짜 08시~다음 날 08시에 만든 클립 중, 추정 위치가 게임 구간(±5분) 안이거나 방송 시작을 모르면 전부 받는다
 - chzzk-cli로 clips/<vid>/에 받고 align_clip.py로 맞춘다(추정이 있으면 ±10분, 없으면 게임 구간 전체)
-- chzzk-cli 위치: 환경 변수 CHZZK_CLI, 없으면 %LOCALAPPDATA%/VOD 클립 다운로더/chzzk-cli.exe
+- chzzk-cli 위치: 환경 변수 CHZZK_CLI, 없으면 %LOCALAPPDATA%/VOD Clip Downloader(예전 이름 VOD 클립 다운로더)/chzzk-cli.exe
   앱(VOD 클립 다운로더)이 열려 있으면 종료 코드 5 → 바로 멈춘다(종료 코드 5, 결과 파일을 쓰지 않는다)
 출력: trial/clips/<vid>.json (환경 변수 HL_KEY가 있으면 그 이름)  [{clipUID,title,duration,readCount,category,start,end,score,ratio,ok,strong}]
   ok = 상관 0.5 이상·두 번째 대비 1.5배 이상(후보로 씀), strong = 상관 0.9 이상·1.5배 이상(초 단위로 믿음)
@@ -17,7 +17,9 @@ import sys
 
 W, vid, day, g0, g1 = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])
 st = D.datetime.fromisoformat(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] else None
-CLI = os.environ.get('CHZZK_CLI') or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'VOD 클립 다운로더', 'chzzk-cli.exe')
+# 앱이 2026-12-29 업데이트에서 설치 폴더 이름을 바꿨다. 새 이름을 먼저 보고, 없으면 예전 이름
+_CANDS = [os.path.join(os.environ.get('LOCALAPPDATA', ''), d, 'chzzk-cli.exe') for d in ('VOD Clip Downloader', 'VOD 클립 다운로더')]
+CLI = os.environ.get('CHZZK_CLI') or next((p for p in _CANDS if os.path.exists(p)), _CANDS[0])
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not os.path.exists(CLI):
     sys.exit(f'chzzk-cli를 찾지 못했어요: {CLI} (CHZZK_CLI 환경 변수로 지정)')

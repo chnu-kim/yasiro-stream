@@ -20,7 +20,7 @@ description: yasiro-stream /awards(어워즈) 대결 카드의 '하이라이트 
 5. **운영 D1에 쓰지 않는다.** `games:edit … --apply`와 원격 마이그레이션은 Claude가 실행하지 않는다. ops 파일과 명령만 만든다. 운영 SELECT 조회도 이번 대화에서 사용자가 허락했을 때만 한다.
 6. **사용자가 직접 정한 시각은 덮어쓰지 않는다.** 목록은 `protected.json`(고독방송:심 3:30:30, 컵헤드 3:21:22, 후즈 앳 더 도어 4:03:48, 고독방송 6:22:40). 사용자가 새로 직접 정하면 여기에 추가한다.
 7. **강한 후보를 내 취향으로 빼지 않는다.** 클립 조회가 압도적인 장면은 선정적이어 보여도 '선정적일 수 있음' 표시(`flags`)를 달아 보여 주고 사용자가 정하게 한다.
-8. `%LOCALAPPDATA%\VOD 클립 다운로더` 안의 `credentials.json`·`session.json`, 레포의 `.dev.vars`는 열지 않는다. 관리자 채널 ID는 어디에도 쓰지 않는다.
+8. `%LOCALAPPDATA%\VOD Clip Downloader`(예전 이름 `VOD 클립 다운로더`) 안의 `credentials.json`·`session.json`, 레포의 `.dev.vars`는 열지 않는다. 관리자 채널 ID는 어디에도 쓰지 않는다.
 
 ## 고르는 기준
 
