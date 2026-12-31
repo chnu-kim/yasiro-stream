@@ -778,6 +778,13 @@ function moveLook(kit: OpeningKit, q: number, t: number, wave0: number, rise = 1
   f.uniforms.keyRange.value = 30;
 }
 
+/** T2b 와이드(트로피·92편)를 떠오름 rise(0~1)로 그린다. 앱 오프닝은 켜지는 길이를 스스로 정하고 카메라도 따로 쓴다 */
+export function wideRise(kit: OpeningKit, t: number, rise: number) {
+  kit.camera.portraitFov = 1;
+  kit.dofOnCompact = false;
+  moveLook(kit, 1, t, 6.0, rise);
+}
+
 export function moveClip(v: MoveVariant, t: number, kit: OpeningKit, run: OpeningRun) {
   kit.camera.portraitFov = 1;
   kit.dofOnCompact = false;
