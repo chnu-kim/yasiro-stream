@@ -1,8 +1,8 @@
 // 오프닝 5차 실제 앱 안무(시작하기 → 첫 판). 12-13 확정안(시안 37, 보드 33차). 시안 1–36은 태그 awards-before-opening5-cleanup에 남아 있다.
 //   시작하기 → 입장 화면(무대·글자·위촉장)이 검게 덮인다(DOM 검은 막 0.35초) → 검정 → A4가 어둠에서 떠오른다(막이 걷힘 0.7초)
 //   → A4 근접(고정 카메라, 트로피 3°/초, 끝은 '2026 · YASIRO'). 회전이 끝나기 전부터 어두워진다
-//   → 검정(대결 화면을 이때 숨겨 얹는다) → 꿀붕이(반짝임에서 켜짐, 트로피 3°/초, 느린 다가감) → 하드 컷
-//   → T2b 와이드(트로피·92편) → 카메라가 와이드부터 한 번의 긴 이동으로 꿀붕이 머리로 다가가다 꺼지지 않은 채 쭉 위로 올라가고
+//   → 검정(대결 화면을 이때 숨겨 얹는다) → 꿀붕이(반짝임에서 켜짐, 트로피 3°/초, 느린 다가감) → 서서히 어두워져 검정
+//   → T2b 와이드(트로피·92편)가 3초에 걸쳐 켜진다 → 카메라가 와이드부터 한 번의 긴 이동으로 꿀붕이 머리로 다가가다 꺼지지 않은 채 쭉 위로 올라가며 고개도 들고
 //   → 꿀붕이가 화면 아래로 빠져나가면 위에서 첫 판 두 포스터가 빨라지며 내려와 세게 서는 동안 무대가 꺼지고 → 그 자리를 대결 화면 카드가 덮는다(2026-12-14 개정).
 // 들어가기 검은 막: 위촉장(top layer) 위를 덮어야 해서 모달 <dialog>(SetupScreen)다. 불투명도는 무대가 매 프레임 veil(t)로 정한다.
 // 위촉장을 투명도로 페이드하면 GPU 래스터 파이프라인을 만들며 약 0.12초 멈췄다(컷1 계측). 단색 막의 불투명도는 그 멈춤이 없다.
@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { OpeningKit } from './index';
 import { O5, around, beginO5 } from './O5';
 import type { Opening, OpeningRun } from './run';
-import { FnPath, MOVE_LEN, audHouse, audRotated, darken, hideWide, moveClip, wideCamera } from './O5wide';
+import { FnPath, MOVE_LEN, audHouse, audRotated, darken, hideWide, moveClip, wideCamera, wideRise } from './O5wide';
 
 export { cardSlot, type OpeningRun } from './run';
 
@@ -36,21 +36,24 @@ const A4_DARK = 4.4;
 const A4_RAKE_LOW = 0.7;
 /** A4 뒤 검정: 대결 화면 마운트·첫 그리기 멈춤(약 0.45초)이 다 들어가게 길게 */
 const BLACK_MOUNT = 0.45;
-/** 꿀붕이 장면 길이, 떠오름, 끝의 하드 컷까지 더 머무는 시간 */
-// 2026-12-14 사용자 요청: 보이는 길이(SHOT_LEN + BLACK) 4.0초 → 2.35초(루즈하다, 후보 넷 중 사용자 선택)
-const SHOT_LEN = 2.05;
+/** 꿀붕이 장면: 떠오름, 어두워지기 시작(장면 안 시각), 검정까지 걸리는 시간.
+ *  2026-12-31 사용자 결정(비교 영상): 예전 하드 컷은 "툭 끊긴다, 갑자기 어두워진다" → 1.5초 페이드아웃(0.7초 안 대신). 어두워지는 동안에도 다가가기·회전은 같은 빠르기 */
 const FADE_IN = 0.7;
-const CUT_HOLD = 0.15;
-/** 꿀붕이 장면 뒤 검정(장면 길이 계산용. 끝은 하드 컷이라 검정은 보이지 않는다) */
-const BLACK = 0.3;
+const KKUL_FADE0 = 1.8;
+const KKUL_FADE = 1.5;
 const A4_BLACK = A4_AT + A4_DARK;
 const KKUL_AT = A4_BLACK + BLACK_MOUNT;
-/** 와이드가 떠오르기 시작하는 때 = T2b 시계 5.4 */
-const WIDE_AT = KKUL_AT + SHOT_LEN + BLACK;
-const T2B_RISE = 5.4;
+/** 꿀붕이가 검정이 되고 와이드가 켜지기 시작하는 때 */
+const WIDE_AT = KKUL_AT + KKUL_FADE0 + KKUL_FADE;
+/** 와이드가 켜지는 시간(초). 2026-12-31 사용자 결정: 약 1초는 "너무 짧아서 갑자기 나온 듯" → 3초. 포스터 물결(T2b 6.0~)과 상승은 이만큼 늦다 */
+const WIDE_RISE = 3;
+/** 와이드가 다 켜지는 때(T2b 시계). 앞의 시각은 안무가 없는 구간이라 당겨 써도 된다 */
+const T2B_LIT = 6.6;
+/** 켜지는 곡선을 이만큼 앞에서 시작해 검정이 길어 보이지 않게 한다(초) */
+const RISE_LEAD = 0.16;
 const T2B_LEN = MOVE_LEN.T2b;
 /** T2b 시계 = 앱 시각 − WOFF */
-const WOFF = WIDE_AT - T2B_RISE;
+const WOFF = WIDE_AT + WIDE_RISE - T2B_LIT;
 const CARDS_AT = WOFF + T2B_LEN;
 /** 이음 뒤 그레인이 돌아오기 시작하는 때(판을 b ≥ 0.35에 거둔 뒤)와 걸리는 시간(초). REST_AFTER 안에 끝나야 한다(무대 시계가 멈춘다) */
 const GRAIN_BACK = 0.4;
@@ -93,14 +96,18 @@ const TAIL = {
   clearWide: 1.45,
   clearTall: 1.18,
   handoff: 2.4 + 0.8 + 0.15,
-  /** 와이드 컷부터 출발(start)까지 이미 다가오던 처음 속도(m/초, 기기와 무관). 2026-12-14 사용자 요청: 컷 뒤에 줌을 시작하지 말고
+  /** 올라가는 동안 고개를 드는 각도와 시작·끝(c). 2026-12-31 사용자 요청("올라갈 때 카메라 각도도 위로"). 꿀붕이가 빠질 때까지 약 14도 */
+  tilt: deg(16),
+  tilt0: -1.75,
+  tilt1: 0.95,
+  /** 와이드가 켜질 때부터 출발(start)까지 이미 다가오던 처음 속도(m/초, 기기와 무관). 2026-12-14 사용자 요청: 컷 뒤에 줌을 시작하지 말고
    *  컷보다 먼 곳에서 다가오던 카메라를 이어받아 화면이 열리자마자 움직이게. 0.6m/초는 데스크톱 와이드 거리 18.6m에서
    *  확대 약 3%/초로, 받아들여진 꿀붕이 컷 직후(약 2%/초)와 같은 크기다. V1 비율(0.1)로 두면 V1이 4.0m/초인 모바일은 0.4m/초로
    *  느려져(녹화 vfp1-m 실측) m/초로 둔다. 기기별 V1 비율은 fly()의 v0. 램프 뒤 속도는 V1 그대로(상승 1.5배 유지) */
   v0Speed: 0.6,
 } as const;
-/** 와이드 컷 순간의 c(= CARDS_AT부터 초). 이때부터 비행 경로를 쓴다(그 전 구간은 와이드 자리 뒤에서 v0로 다가온다) */
-const PRE_FROM = -(CARDS_AT - WIDE_AT - CUT_HOLD);
+/** 와이드가 켜지기 시작하는 순간의 c(= CARDS_AT부터 초). 이때부터 비행 경로를 쓴다(출발 전에는 와이드 자리 뒤에서 v0로 다가온다) */
+const PRE_FROM = -(CARDS_AT - WIDE_AT);
 /** 대결 화면 글자가 차례로 나타나는 시간(awards.module.css data-arriving)과 맞춘 고르기 시작 */
 const PICK_AFTER = 1.2;
 /** 이음 뒤 무대 시계를 멈추는 때 */
@@ -205,7 +212,7 @@ function lightsOut(kit: OpeningKit, k: number) {
   kit.exposure = Math.max(sm(0, 0.25, k), 0.0001);
 }
 
-/** 꿀붕이 장면(u = 장면 안 시각). 룩은 A4와 같은 근접 상태(O5 3.0초) 위에 림·키 두 빛. 끝은 끄지 않는다(하드 컷) */
+/** 꿀붕이 장면(u = 장면 안 시각). 룩은 A4와 같은 근접 상태(O5 3.0초) 위에 림·키 두 빛. 끝은 노출로 서서히 끈다 */
 function kkulShot(kit: OpeningKit, u: number) {
   O5.choreograph(3.0, kit, NO_RUN);
   hideWide(kit);
@@ -233,6 +240,15 @@ function kkulShot(kit: OpeningKit, u: number) {
   kit.macroKeyLevel = 0.22;
   kit.macroEnvLevel = 0.42;
   lightsOut(kit, GLINT + (1 - GLINT) * sm(0, FADE_IN, u));
+  // 제곱: 눈에 보이는 밝기가 고르게 준다(그대로 두면 끝에서 한꺼번에 꺼져 보인다)
+  const dark = sm(KKUL_FADE0, KKUL_FADE0 + KKUL_FADE, u);
+  kit.exposure = Math.max(kit.exposure * (1 - dark) * (1 - dark), 0.0001);
+  // 무대(createStage applyLights)는 gains를 다음 프레임에 쓴다. 근접 장면 값을 남기면 와이드 첫 프레임이 한 번 번쩍인다(평균 휘도 0 → 0.72 → 0.02, 녹화)
+  const g = kit.ctx.gains;
+  g.lights *= 1 - dark;
+  g.halo *= 1 - dark;
+  g.dust *= 1 - dark;
+  g.haze *= 1 - dark;
 }
 
 /** 0→1, u < a: 가속(c1·u²), 그 뒤 감속(1 − c2·(1−u)³). 값·기울기가 a에서 이어진다 */
@@ -247,7 +263,7 @@ type Pose = { pos: THREE.Vector3; look: THREE.Vector3; fov: number; focus: numbe
 
 /** 끝 비행(2026-12-14 사용자 요청: 멈추지 말고 쭉 위로, 올라갈 때 가속, 카메라 각도는 꿀붕이를 바라보지 않는다,
  *  꿀붕이가 안 보이면 바로 두 포스터. 오프닝이 짧아져도 된다).
- *  자리: 와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 climb0, 그 뒤로는 끝 방향 그대로 직선. 방향은 와이드 그대로 고정.
+ *  자리: 와이드 → (꿀붕이 머리 앞을 조종점으로 하는 2차 베지어) → 머리 위 climb0, 그 뒤로는 끝 방향 그대로 직선. 방향은 와이드에서 위로만 든다(flyDir).
  *  속도: 출발 램프(accel초) → 첫 속도 V1(이전 판 등속 × speed)에서 초당 rate×V1씩 빨라짐 → 포스터가 내려오는 drop..stop에서만 감속.
  *  drop은 기기마다 꿀붕이 머리 끝이 화면 아래로 빠지는 때 + exitPad(flyTimes). 끝 장면의 다른 사건(객석·빛 끄기, 이음)은 drop을 따라 옮긴다 */
 function flyGeom(kit: OpeningKit) {
@@ -266,8 +282,16 @@ function bez(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, s: number): T
 }
 /** 이전 판의 속도 단위 합(시간 5.6초, 램프 1.4초, 감속 0.6초, 등속). V1 = 베지어 길이 / 이 값 */
 const FLY_UNITS0 = 5.6 - 1.4 / 2 - 0.6 / 2;
-/** drop: 판이 내려오기 시작, brake: 카메라 감속 시작(= 꿀붕이가 빠지는 때, 판은 카메라에 붙어 있어 감속과 무관), stop: 멈춤(= 이음) */
-type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; v0: number; drop: number; brake: number; stop: number };
+/** 와이드 방향에서 고개를 든 방향(c) */
+function flyDir(g: ReturnType<typeof flyGeom>, c: number): THREE.Vector3 {
+  const u = clamp01((c - TAIL.tilt0) / (TAIL.tilt1 - TAIL.tilt0));
+  const a = TAIL.tilt * u * u * u * (u * (6 * u - 15) + 10);
+  const right = new THREE.Vector3().crossVectors(g.dir, new THREE.Vector3(0, 1, 0)).normalize();
+  return g.dir.clone().applyAxisAngle(right, a);
+}
+/** dim: 불 끄기의 기준(고개를 들지 않았을 때 꿀붕이가 빠지는 때. 고개를 들어도 꺼지는 시각은 그대로 둔다: 2026-12-31 사용자 지적),
+ *  drop: 판이 내려오기 시작(고개를 든 화면에서 꿀붕이가 빠지는 때), brake: 카메라 감속 시작(= 꿀붕이가 빠지는 때, 판은 카메라에 붙어 있어 감속과 무관), stop: 멈춤(= 이음) */
+type Fly = { g: ReturnType<typeof flyGeom>; len: number[]; L: number; v1: number; v0: number; dim: number; drop: number; brake: number; stop: number };
 /** 출발 뒤 t초에 간 거리(V1 단위, 감속 없이)와 그때 속도. t < 0(컷 ~ 출발)은 처음 속도 V0(V1 대비)로 다가오는 중(거리는 음수 = 와이드 자리 뒤) */
 function flyFree(t: number, V0: number): { x: number; v: number } {
   const A = TAIL.accel;
@@ -311,34 +335,44 @@ function fly(kit: OpeningKit): Fly {
   const L = len[FLY_N];
   for (let i = 0; i <= FLY_N; i++) len[i] /= L;
   const v1 = (TAIL.speed * L) / FLY_UNITS0;
-  const f: Fly = { g, len, L, v1, v0: Math.min(1, TAIL.v0Speed / v1), drop: TAIL.drop, brake: TAIL.drop, stop: TAIL.handoff };
+  const f: Fly = { g, len, L, v1, v0: Math.min(1, TAIL.v0Speed / v1), dim: TAIL.drop, drop: TAIL.drop, brake: TAIL.drop, stop: TAIL.handoff };
   // 꿀붕이 머리 끝이 화면 아래 가장자리 밖으로 나가는 때(감속 없는 움직임으로 1/60초씩)
   const cam = new THREE.PerspectiveCamera(g.w.fov, kit.ctx.camera.aspect, 0.1, 200);
   const top = new THREE.Vector3();
-  for (let c = TAIL.start + TAIL.accel; c < TAIL.drop; c += 1 / 60) {
-    const pos = flyPosAt(f, f.v1 * flyFree(c - TAIL.start, f.v0).x);
-    cam.position.copy(pos);
-    cam.lookAt(pos.clone().add(g.dir));
-    cam.updateMatrixWorld();
-    if (top.set(0, KKUL_TOP, 0).project(cam).y < -1) {
-      f.drop = Math.min(TAIL.drop, c + TAIL.exitPad);
-      f.brake = Math.max(f.drop, c);
-      break;
+  const exitAt = (dirAt: (c: number) => THREE.Vector3): number | null => {
+    for (let c = TAIL.start + TAIL.accel; c < TAIL.drop; c += 1 / 60) {
+      const pos = flyPosAt(f, f.v1 * flyFree(c - TAIL.start, f.v0).x);
+      cam.position.copy(pos);
+      cam.lookAt(pos.clone().add(dirAt(c)));
+      cam.updateMatrixWorld();
+      if (top.set(0, KKUL_TOP, 0).project(cam).y < -1) return c;
     }
+    return null;
+  };
+  const level = exitAt(() => g.dir);
+  if (level !== null) f.dim = Math.min(TAIL.drop, level + TAIL.exitPad);
+  const tilted = exitAt((c) => flyDir(g, c));
+  if (tilted !== null) {
+    f.drop = Math.min(TAIL.drop, tilted + TAIL.exitPad);
+    f.brake = Math.max(f.drop, tilted);
   }
   f.stop = f.drop + (TAIL.handoff - TAIL.drop);
   Object.assign(flyRec, { kit, key, f });
   return f;
 }
-/** 기기별 끝 장면 시각 이동(초, 0 이하): 기본 TAIL.drop보다 꿀붕이가 일찍 빠지면 그만큼 앞당긴다 */
+/** 기기별 판·이음 시각 이동(초, 0 이하): 기본 TAIL.drop보다 꿀붕이가 일찍 빠지면 그만큼 앞당긴다 */
 function tailShift(kit: OpeningKit): number {
   return fly(kit).drop - TAIL.drop;
+}
+/** 불 끄기(객석·트로피 빛·그레인)의 시각 이동. 고개를 드는 것과 무관하다 */
+function dimShift(kit: OpeningKit): number {
+  return fly(kit).dim - TAIL.drop;
 }
 function flyPose(kit: OpeningKit, c: number): Pose {
   const f = fly(kit);
   const pos = flyPosAt(f, f.v1 * flyUnitsAt(f, c));
-  // 방향은 와이드 그대로(꿀붕이를 바라보지 않는다). 움직이는 동안 심도는 쓰지 않는다
-  return { pos, look: pos.clone().addScaledVector(f.g.dir, 10), fov: f.g.w.fov, focus: 10, aperture: 0 };
+  // 방향은 와이드에서 고개만 든다(꿀붕이를 바라보지 않는다). 움직이는 동안 심도는 쓰지 않는다
+  return { pos, look: pos.clone().addScaledVector(flyDir(f.g, c), 10), fov: f.g.w.fov, focus: 10, aperture: 0 };
 }
 const flyPathRec: { kit: OpeningKit | null; c: number; path: FnPath | null } = { kit: null, c: 0, path: null };
 function flyPath(kit: OpeningKit, c: number): FnPath {
@@ -372,8 +406,9 @@ export function makeO5App(): O5AppOpening {
     // 무대가 걷히는 0.5초 동안 그림이 어두워지고 잡음이 빠졌다(2026-12-15 사용자 지적). 판이 내려오기 전에 객석과 함께 뺐다가,
     // 판을 거둔 뒤(불투명한 카드 뒤 바탕에만 얹힌다) 천천히 되돌린다: 대결 배경(그레인 낀 검정 ≈ 페이지 바탕 #07070A)은 그대로
     grain(t, kit) {
-      const e = t - CARDS_AT - tailShift(kit);
-      return Math.max(1 - sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, e), sm(TAIL.handoff + GRAIN_BACK, TAIL.handoff + GRAIN_BACK + GRAIN_BACK_LEN, e));
+      const c = t - CARDS_AT;
+      const b = c - TAIL.handoff - tailShift(kit);
+      return Math.max(1 - sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, c - dimShift(kit)), sm(GRAIN_BACK, GRAIN_BACK + GRAIN_BACK_LEN, b));
     },
     handoffAt: HANDOFF,
     pickableAt: HANDOFF + PICK_AFTER,
@@ -383,7 +418,7 @@ export function makeO5App(): O5AppOpening {
     // 숨은 대결 화면은 투명도 0.002로 그려 두어 이음 순간에 처음 그리며 멈추지 않게 한다(awards.module.css)
     mountAt: A4_BLACK + 0.02,
     // 입장(막 뒤)·A4·잠김·꿀붕이·와이드 떠오름·92편·이음 직전·이음
-    warmTimes: [0.2, A4_AT + 1.0, A4_AT + 3.9, KKUL_AT + 1.5, WIDE_AT + 0.6, WIDE_AT + 2.6, CARDS_AT + 0.4, CARDS_AT + 1.2, HANDOFF - 0.5, HANDOFF, HANDOFF + 1.0],
+    warmTimes: [0.2, A4_AT + 1.0, A4_AT + 3.9, KKUL_AT + 1.5, WOFF + 6.0, WOFF + 8.0, CARDS_AT + 0.4, CARDS_AT + 1.2, HANDOFF - 0.5, HANDOFF, HANDOFF + 1.0],
     // 92편 물결이 끝나는 때(세로가 늦다, 약 T2b 8.6) ~ 두 판이 떠나기 전
     allPostersWindow: [WOFF + 8.6, CARDS_AT],
     prepare: (kit) => O5.prepare(kit),
@@ -415,7 +450,7 @@ export function makeO5App(): O5AppOpening {
         darken(kit, 1 - sm(A4_FADE0, A4_DARK, a));
         return;
       }
-      if (t < WIDE_AT + CUT_HOLD) {
+      if (t < WIDE_AT) {
         const u = t - KKUL_AT;
         kkulShot(kit, u);
         kit.backdrop.seam = 1;
@@ -423,13 +458,11 @@ export function makeO5App(): O5AppOpening {
         kit.camera.path = zoomed(kit.camera.path as CamSampler, KKUL_RATE * Math.max(0, u));
         return;
       }
-      moveClip('T2b', Math.min(t - WOFF, T2B_LEN), kit, run);
+      wideRise(kit, Math.min(t - WOFF, T2B_LEN), sm(-RISE_LEAD, WIDE_RISE, t - WIDE_AT));
       const c = t - CARDS_AT;
-      // 컷 프레임부터 비행 경로(이미 다가오던 카메라). 이 줄에 오는 t는 모두 컷 이후다(부동소수 오차만 허용)
-      if (c >= PRE_FROM - 1e-6) kit.camera.path = flyPath(kit, c);
-      const sh = tailShift(kit);
-      if (!kit.posters || c < Math.min(0, TAIL.houseOff + sh)) return;
-      tail(c, c - TAIL.handoff - sh, kit, run);
+      kit.camera.path = flyPath(kit, c);
+      if (!kit.posters || c < Math.min(0, TAIL.houseOff + dimShift(kit))) return;
+      tail(c, c - TAIL.handoff - tailShift(kit), kit, run);
     },
     timesFor(kit) {
       const sh = tailShift(kit);
@@ -461,8 +494,9 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   // 판은 내려올 때부터 대결 카드 명암(posters grade)을 지녀 이음에서 명암이 툭 생기지 않는다
   f.grade.fill(0);
   kit.camera.path = flyPath(kit, c);
-  // 객석·빛 끄기·판 내려오기는 기기별 drop을 따라 옮긴 시각 e로
-  const e = c - tailShift(kit);
+  // 객석·빛 끄기는 e, 판 내려오기는 d(둘 다 기기별로 옮긴 시각)
+  const e = c - dimShift(kit);
+  const d = c - tailShift(kit);
   const houseOff = sm(TAIL.houseOff, TAIL.houseOff + TAIL.houseLen, e);
   // 벽 포스터 그림·금 틀·원호 링·계단 금선을 한 곡선(houseOff)으로 함께 끈다. 예전에는 그림 면이 비행 진행으로 따로 어두워져
   // tail() 첫 프레임에 화면 평균 휘도가 한 번에 31% 떨어졌고(녹화 base-d 10.72초), 금 틀은 트로피 빛(lightK)에서야,
@@ -485,7 +519,7 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   kit.floorReflect *= lightK;
   // 내려오는 판은 대결 카드(DOM, bloom 없음)와 같은 색으로 그려야 해서 bloom을 끈다
   // 꿀붕이가 다 빠진 뒤에(drop − exitPad) 끈다. 더 일찍 끄면 아직 보이는 꿀붕이 빛 번짐이 툭 사라진다
-  if (e >= TAIL.drop - TAIL.exitPad) kit.bloomThreshold = 100;
+  if (d >= TAIL.drop - TAIL.exitPad) kit.bloomThreshold = 100;
   const lifts = run.lifts?.() ?? [1, 1];
   if (!pair || !cards) return;
   // 카드 자리는 멈춘 카메라(handoff) 앞 월드 자리다. 카메라가 아직 감속하며 움직이는 동안 그대로 두면 판이 내려오며 커졌다
@@ -495,7 +529,7 @@ function tail(c: number, b: number, kit: OpeningKit, run: OpeningRun) {
   pair.forEach((pi, j) => {
     const sl = f.slots[pi];
     // DOM 카드가 다 덮은 뒤 무대 판을 거둔다
-    const u = clamp01((e - TAIL.drop) / TAIL.dropLen);
+    const u = clamp01((d - TAIL.drop) / TAIL.dropLen);
     if (b >= 0.35 || u <= 0) {
       sl.s = 0;
       return;
